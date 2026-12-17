@@ -14,8 +14,10 @@ funcional vive en [`Features.md`](./Features.md); las decisiones de arquitectura
 ## Arquitectura (hexagonal)
 
 El dominio es el núcleo puro: sin UI, sin storage y sin identidad de usuarios. El storage se
-consume a través de contratos (puertos) con adapters intercambiables; el backend es tonto
-(auth + persistencia + relay de sync, cero lógica de negocio):
+consume a través de contratos (puertos) con adapters intercambiables: lo local es SQLite y la
+DB online puede ser **cualquiera** — el proyecto trae adapters para **Postgres, MongoDB y SQL
+Server**, y se selecciona uno en `storage.config.json`. El auth/membership vive en una capa
+de infraestructura aparte (Supabase, futuro); cero lógica de negocio en el servidor:
 
 ```mermaid
 flowchart TB
@@ -26,21 +28,34 @@ flowchart TB
 
     subgraph Packages["Paquetes compartidos"]
         DOMAIN["packages/domain<br/>Reglas puras TS ⚠️<br/>(sin UI, sin storage, sin identidad)"]
-        STORAGE["packages/storage<br/>Contratos (puertos):<br/>LocalStore · OnlineAdapter<br/>registry.ts + suite de conformidad"]
+        STORAGE["packages/storage<br/>Contratos (puertos):<br/>LocalStore · OnlineAdapter<br/>registry.ts + suite de conformidad<br/>(el adapter se elige en storage.config.json)"]
     end
 
-    subgraph Adapters["Adapters de storage"]
-        SQLITE["SQLite local (expo-sqlite)"]
-        SUPA["Supabase (plan futuro)<br/>PostgREST + Auth + RLS por libro"]
+    subgraph Adapters["Adapters de storage (intercambiables)"]
+        SQLITE["LocalStore<br/>SQLite (expo-sqlite)"]
+        PG["OnlineAdapter<br/>postgres"]
+        MONGO["OnlineAdapter<br/>mongo"]
+        MSSQL["OnlineAdapter<br/>mssql"]
     end
+
+    AUTH["Supabase (futuro)<br/>auth · membership · vínculo de pareja"]
 
     MOBILE --> DOMAIN
     MOBILE --> STORAGE
     WEB --> DOMAIN
     WEB --> STORAGE
     STORAGE -->|LocalStore| SQLITE
-    STORAGE -->|OnlineAdapter| SUPA
+    STORAGE -->|OnlineAdapter| PG
+    STORAGE -->|OnlineAdapter| MONGO
+    STORAGE -->|OnlineAdapter| MSSQL
+    MOBILE -.->|auth| AUTH
+    WEB -.->|auth| AUTH
 ```
+
+La DB real se aprovisiona **por fuera** del proyecto: cada usuario trae la suya (o usa un
+Postgres gestionado), y dentro del repo solo viven los adapters y la selección en el config.
+Todos los adapters deben pasar la suite de conformidad — eso es lo que hace creíble el
+"funciona con cualquier DB", no una promesa.
 
 El monorepo (pnpm workspaces):
 
