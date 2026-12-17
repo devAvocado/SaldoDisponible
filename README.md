@@ -38,7 +38,7 @@ flowchart TB
         MSSQL["OnlineAdapter<br/>mssql"]
     end
 
-    AUTH["Supabase (futuro)<br/>auth · membership · vínculo de pareja"]
+    AUTH["Supabase (futuro, opcional)<br/>auth solo para compartir<br/>(pareja · sync entre dispositivos)"]
 
     MOBILE --> DOMAIN
     MOBILE --> STORAGE
@@ -56,6 +56,10 @@ La DB real se aprovisiona **por fuera** del proyecto: cada usuario trae la suya 
 Postgres gestionado), y dentro del repo solo viven los adapters y la selección en el config.
 Todos los adapters deben pasar la suite de conformidad — eso es lo que hace creíble el
 "funciona con cualquier DB", no una promesa.
+
+La app **funciona sin autenticarse**: el modo por defecto es una sola persona con su propia
+DB (no hay identidad que verificar para conectar), y el auth (Supabase, futuro) solo se
+requiere para compartir — Modo Pareja o sync entre dispositivos vía backend.
 
 El monorepo (pnpm workspaces):
 

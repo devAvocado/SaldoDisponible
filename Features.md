@@ -4,6 +4,8 @@
 > sobrevive a cualquier rediseño de UI, stack o arquitectura. Es **autocontenido**: no
 > depende de ningún otro archivo para entenderse. Los IDs entre paréntesis (HU-xx) son
 > etiquetas históricas heredadas del proyecto anterior y sirven solo como referencia.
+> La **numeración actual** de las historias de usuario está en `Backlog.md` (HU-01 en
+> adelante): ese archivo es la referencia viva del backlog.
 > Las reglas de negocio marcadas con ⚠️ son decisiones de producto que **no deben
 > perderse** en un rediseño.
 
@@ -240,6 +242,10 @@ tomadas y se registran en `AGENTS.md`; esta sección es el mapa de capacidades.
 
 ### 11.1 Configuración de la pareja
 
+- 🆕 **El uso de una sola persona no requiere autenticación**: la app funciona sin
+  login con la DB propia del usuario (una sola persona). El auth (cuentas y vínculo de
+  pareja) solo se requiere al **compartir**: configurar la pareja o sincronizar datos
+  entre dispositivos. Sin pareja configurada, la UI es la de hoy (monousuario).
 - 🆕 Para compartir datos se requiere que **el otro usuario ya exista en la DB del server**
   (el proyecto se despliega con server propio: cada quien trae su DB y su backend). La
   configuración de pareja se hace en el servidor (dos cuentas, un libro que las vincula);
@@ -348,7 +354,8 @@ tomadas y se registran en `AGENTS.md`; esta sección es el mapa de capacidades.
 - **Modo Pareja (sección 11)** es una funcionalidad futura nueva sin HU asignada todavía:
   las decisiones de producto ya están tomadas (quién decide, contribuciones con monto fijo
   o %, colchón conjunto, comportamiento offline con fecha de snapshot, sync por scope con
-  timestamps y aviso de conflicto al reconectar). Se documenta aquí como mapa de
+  timestamps, aviso de conflicto al reconectar y uso sin autenticación para una sola
+  persona). Se documenta aquí como mapa de
   capacidades y se implementará después, con pedido explícito.
 - **Eliminaciones de alcance aplicadas en este documento**:
   - HU-17 (recordatorios personalizados con push + snooze): fuera de alcance — el menor valor para los objetivos del producto y el más costoso de implementar.

@@ -1,0 +1,1334 @@
+# Backlog.md — Historias de usuario de SaldoDisponible
+
+> Backlog derivado de `Features.md` (fuente de verdad funcional) y de las decisiones de
+> producto de `AGENTS.md`. Redactado y validado con la skill `historias-de-usuario`
+> (formato Como/quiero/para + validación INVEST).
+>
+> **Nota sobre los IDs:** los `HU-xx` entre paréntesis dentro de `Features.md` son
+> etiquetas **históricas** del proyecto anterior y solo sirven como referencia. Los IDs
+> de este archivo (`HU-01` en adelante) son la numeración actual del backlog y **no** se
+> corresponden con las históricas.
+>
+> Convenciones: 🟢 MVP · ⏳ futuro · 🆕 nueva/rediseñada · ⚠️ regla crítica preservada
+> como criterio de aceptación (no se "arregla", se codifica).
+> Tamaños: **S** ≤½ día · **M** 1-2 días · **L** ~3 días (proyecto de un solo autor: sin
+> story points; el tamaño guía la agrupación en sprints).
+>
+> **Sprints de 3 semanas** (proyecto de tiempos libres: se asume ~3 días de trabajo
+> efectivo por semana → ~7-9 días de trabajo por sprint). El orden de sprints es la
+> guía; el ancho se ajusta al ritmo real sin cambiar el orden de dependencias.
+>
+> **Paridad móvil/web:** todo lo que se puede hacer en la app móvil se puede hacer en
+> la web — mismo dominio compartido (HU-01), y la UI de cada plataforma cubre las
+> mismas funcionalidades de su épica.
+
+## Índice de épicas (orden de dependencias)
+
+| Épica | Nombre | Features.md | Sprints | Depende de |
+|---|---|---|---|---|
+| É0 | Fundaciones técnicas + cuenta de usuario (auth) | AGENTS.md (stack/arquitectura) | 1 | — |
+| É1 | Cuentas, ingresos, gastos y tarjetas | §1 y §2 | 2-3 | É0 |
+| É2 | Presupuestos y liquidez | §5.6 y §6 | 4 | É1 |
+| É3 | Ahorros | §5.1-5.5, 5.7 | 4-6 | É1, É2 |
+| É4 | Modo Súper | §3 | 6-7 | É2, É1 |
+| É5 | Tasa 0 | §4 | 7-8 | É1, É2 |
+| É6 | Dashboard y salud financiera | §7 | 7-10 | É1, É2, É3 |
+| É7 | Insights de gasto | §8 | 10 | É1 |
+| É8 | Ahorro asistido | §5.8 | 10-11 | É3, É2, É6 |
+| É9 | Deudas | §10 | 11-12 | É1, É5, É6 |
+| É10 | Modo Emergencia | §9 | 13 | É3, É6 |
+| É11 | Modo Pareja ⏳ | §11 (pedido explícito) | futuro | todo |
+
+Los enablers de É0 son historias técnicas cuyo beneficiario es el autor del proyecto y su
+valor habilitar el resto del backlog; son legítimas como technical stories (el Product
+Owner es el autor). El resto de las épicas sigue el orden de dependencias: datos
+fundamentales → reglas del dominio ⚠️ → features que las consumen.
+
+**MVP (acordado en AGENTS.md):** las 🟢 de `Features.md` más 3 🆕 base: saldo inicial de
+cuentas (HU-09), campo comercio en gastos (HU-12) y modo de advertencia configurable de
+límite (HU-17/HU-18). El resto de ⏳/🆕 es futuro y se planea por sprints sin implementar
+sin pedido explícito (en particular É11, Modo Pareja).
+
+---
+
+## É0 — Fundaciones técnicas y cuenta de usuario · Sprint 1
+
+> Las 2 historias de auth (HU-07, HU-08) son **iniciales del proyecto** por decisión del
+> autor (dic 2026). No bloquean las fundaciones técnicas: se pueden hacer en paralelo o
+> al final del sprint si la capacidad se ajusta (É0 suma ~10,5 días de trabajo).
+
+### HU-01 · Monorepo con dominio compartido (M · enabler)
+**Como** autor del proyecto **quiero** un monorepo pnpm con un dominio TypeScript
+compartido entre la app móvil (Expo) y la web (Angular) **para** escribir las reglas de
+negocio una sola vez y que ambas apps calculen el mismo dinero con el mismo código.
+
+**Criterios de aceptación**
+- [ ] Estructura: `packages/domain/`, `packages/storage/`, `apps/mobile/`, `apps/web/`.
+- [ ] El dominio es TS puro: sin dependencias de UI ni de storage (diseño hexagonal).
+- [ ] Ambas apps importan el mismo paquete de dominio; no hay lógica de negocio duplicada por plataforma.
+- [ ] Auth/membership no aparece en el dominio (vive en la capa de adapters).
+
+*Traza: AGENTS.md "Stack" y "Arquitectura de almacenamiento".*
+
+### HU-02 · Modelo de dinero entero en el dominio (M · enabler)
+**Como** autor del proyecto **quiero** que el dominio represente el dinero como enteros
+de colones (₡) sin céntimos **para** que nunca aparezcan errores de redondeo ni decimales
+en ningún cálculo de la app.
+
+**Criterios de aceptación**
+- [ ] El tipo de dinero del dominio es entero (sin decimales) y único para toda la app.
+- [ ] Tests del dominio verifican que ninguna operación (suma, resta, reparto de períodos) produce decimales.
+- [ ] El contrato de storage usa enteros (INTEGER en SQLite, BIGINT en Postgres/SQL Server, Long en Mongo).
+
+*Traza: AGENTS.md "Dinero"; Features.md convención de moneda.*
+
+### HU-03 · Contratos de storage con scope y sync (M · enabler)
+**Como** autor del proyecto **quiero** dos contratos de almacenamiento (`OnlineAdapter` y
+`LocalStore`) con `book_id`, `updated_at` y `user_id` nullable desde el día 1
+**para** que el Modo Pareja y el sync multi-dispositivo sean aditivos (sin reescritura) y
+la app pueda funcionar sin autenticarse.
+
+**Criterios de aceptación**
+- [ ] Contratos `OnlineAdapter` y `LocalStore` definidos como puertos (hexagonal), sin lógica de negocio.
+- [ ] Cada registro del contrato de storage lleva `book_id` (scope personal o conjunto, aunque hoy sea usuario único).
+- [ ] Cada registro lleva `updated_at` para last-write-wins por registro.
+- [ ] Pull "desde timestamp": trae registros con `updated_at > last_synced_at`.
+- [ ] Push idempotente por registro, sin transacciones multi-registro (compatible con Mongo standalone).
+- [ ] El identificador `user_id` del cliente es **nullable**: `null` = uso sin autenticarse (DB personal), caso normal del adapter.
+- [ ] Cero lógica de negocio en el contrato: el manejo de sync lo hace el adapter cliente.
+
+*Traza: AGENTS.md "OnlineAdapter: multi-DB + auth" y "Reservado gratis desde el día 1".*
+
+### HU-04 · Adapter local SQLite + suite de conformidad (M · enabler)
+**Como** autor del proyecto **quiero** un adapter `LocalStore` sobre expo-sqlite con una
+suite de conformidad única que todo adapter deba pasar **para** garantizar que el
+almacenamiento del móvil es confiable y que cualquier adapter online es intercambiable.
+
+**Criterios de aceptación**
+- [ ] Adapter `LocalStore` con expo-sqlite (adapter por defecto del móvil).
+- [ ] `conformance-tests.ts` como suite única: todo adapter la pasa (dinero entero por motor, `book_id`, `updated_at`, pull desde timestamp, push idempotente, cero lógica de negocio).
+- [ ] La suite se mantiene al día cuando cambia el contrato.
+
+*Traza: AGENTS.md "Arquitectura de almacenamiento" (híbrido offline-first, suite única).*
+
+### HU-05 · Selección de adapter vía config (S · enabler)
+**Como** autor del proyecto **quiero** seleccionar el adapter de storage desde un
+`storage.config.json` mediante un registry **para** que el móvil funcione 100% offline
+sin sección `online` y pueda conmutar a DBs self-hosted (postgres/mongo/mssql) sin tocar
+el código de las apps.
+
+**Criterios de aceptación**
+- [ ] `storage.config.json` + `registry.ts` resuelven el adapter por nombre.
+- [ ] Sin sección `online` en el config, el móvil opera 100% offline con el adapter local.
+- [ ] Los adapters se agregan en `packages/storage/adapters/<nombre>/` (a futuro: `postgres`, `mongo`, `mssql`; la DB se aprovisiona por fuera del repo).
+
+*Traza: AGENTS.md "Arquitectura de almacenamiento".*
+
+### HU-06 · Tests automatizados con comando documentado (S · enabler)
+**Como** autor del proyecto **quiero** una suite de tests automatizada para el dominio y
+la capa de storage con los comandos exactos documentados **para** verificar cualquier
+cambio antes de mergearlo y no regressar las reglas ⚠️.
+
+**Criterios de aceptación**
+- [ ] Runner de tests configurado en el monorepo (dominio + storage).
+- [ ] Los comandos de build/test quedan documentados en `AGENTS.md` con el orden de verificación.
+- [ ] Las reglas ⚠️ del dominio tienen tests dedicados (se rompen en CI si alguien las "arregla").
+
+*Traza: AGENTS.md "Convenciones del repo" y "Estado actual".*
+
+### HU-07 · Cuenta para compartir: registro, sesión y re-login biométrico (M · 🆕 · enabler)
+**Como** usuario que quiere compartir su información con otra persona (pareja) o entre
+dispositivos **quiero** crear mi cuenta en la app, mantener mi sesión abierta entre usos
+y, si la cierro, volver a entrar rápido con huella o Face ID **para** que el auth no me
+frene el uso de la parte de la app que requiere compartir.
+
+**Criterios de aceptación**
+- [ ] Registro: el usuario puede crear su cuenta desde la app con datos nuevos y el
+  flujo de confirmación/validación del proveedor.
+- [ ] Inicio de sesión explícito: el usuario entra con sus credenciales; credenciales
+  incorrectas muestran un error claro sin revelar detalles internos.
+- [ ] Sesión abierta: la sesión persiste entre aperturas de la app; al reabrirla, el
+  usuario sigue logueado sin volver a ingresar credenciales.
+- [ ] Cierre de sesión explícito: el usuario puede salir de sesión; tras hacerlo, el
+  re-login es rápido mediante biometría (huella / Face ID) vinculada a la cuenta, sin
+  re-escribir usuario y contraseña.
+- [ ] Paridad móvil/web: en móvil el re-login usa la biometría del dispositivo; en web
+  (sin biometría nativa) el re-login es con credenciales — la paridad se mantiene por
+  cuenta/sesión, no por mecanismo.
+- [ ] El auth vive en la capa de adapters/infraestructura (fuera del hexágono): el
+  dominio nunca ve el `user_id` ni el estado de sesión (mismo criterio de HU-08).
+- [ ] El uso de una sola persona sigue funcionando sin autenticarse (HU-08): esta HU
+  solo aplica cuando hay auth configurado (compartir o sync entre dispositivos).
+- [ ] Caveat de Supabase free tier manejado y documentado: se pausa tras 7 días de
+  inactividad; con uso normal (abrir la app) no se duerme, y la app comunica el estado
+  de la cuenta sin romper el flujo local.
+
+*Traza: AGENTS.md "OnlineAdapter: multi-DB + auth"; decisión del autor (dic 2026): el
+auth es inicial del proyecto (É0) y cubre registro, inicio de sesión, sesión abierta,
+cierre de sesión y re-login con biometría.*
+
+### HU-08 · Uso sin autenticación para una sola persona (M · 🆕 · enabler)
+**Como** usuario de una sola persona con su propia DB **quiero** usar la app sin login
+**para** que no haya identidad que verificar para conectar vía adapter: mi DB es personal
+y el auth solo se requiere al compartir (pareja o sync entre dispositivos).
+
+**Criterios de aceptación**
+- [ ] La app funciona sin autenticarse: la DB es personal (adapter con `user_id = null`,
+  caso normal del contrato de HU-03).
+- [ ] Sin pareja configurada, la UI es la de hoy (monousuario), sin cambios.
+- [ ] No estar logueado no cambia ningún cálculo ni regla ⚠️ (el dominio nunca ve el
+  `user_id`); solo cambia qué zonas pueden sincronizar.
+
+*Traza: Features.md §11.1 🆕; AGENTS.md "La app funciona sin autenticarse"; decisión del
+autor (dic 2026): parte del inicio del proyecto (É0).*
+
+---
+
+## É1 — Cuentas, ingresos, gastos y tarjetas · Sprints 2-3
+
+### HU-09 · Cuentas con saldo inicial (M · 🟢+🆕 · Sprint 2)
+**Como** dueño de mis cuentas bancarias y efectivo **quiero** registrar cada cuenta con
+su saldo inicial, nombre, tasa de interés y monto mínimo opcional (y poder editarla o
+eliminarla) **para** que toda la app (Plata por Día, colchón, riesgo) calcule sobre una
+base real y no sobre una base falsa.
+
+**Criterios de aceptación**
+- [ ] Crear/editar/eliminar cuentas con: nombre, tasa de interés y monto mínimo opcional.
+- [ ] 🆕 Al registrar la cuenta se indica el **saldo inicial** con el que arranca (sin él todo se calcula sobre base falsa).
+- [ ] El saldo inicial alimenta los cálculos de liquidez y colchón desde el primer día.
+
+*Traza: Features.md §1 (HU-01 histórica). 🆕 base del MVP acordado.*
+
+### HU-10 · Ingresos periódicos y puntuales (M · 🟢 · Sprint 2)
+**Como** quien recibe salario o ingresos extra **quiero** añadir ingresos (periódicos o
+puntuales), asignarlos a una cuenta y marcarlos como recurrentes (ej. quincenal)
+**para** que la app conozca mi flujo de dinero real y pueda proyectar mi liquidez.
+
+**Criterios de aceptación**
+- [ ] Registrar ingresos puntuales o periódicos con monto y fecha.
+- [ ] Asignar el ingreso a una cuenta existente.
+- [ ] Marcar ingresos como recurrentes con frecuencia (semanal / quincenal / mensual).
+- [ ] Los ingresos recurrentes se generan determinista e idempotentemente al vencer cada instancia, al abrir la app (sin scheduler en background).
+
+*Traza: Features.md §1 (HU-02 histórica); AGENTS.md (generación determinista).*
+
+### HU-11 · Corregir ingresos registrados (M · 🆕 · Sprint 2)
+**Como** usuario que comete errores al registrar **quiero** editar o eliminar ingresos
+ya registrados **para** corregir datos, con la app advirtiendo cuando se editan montos.
+
+**Criterios de aceptación**
+- [ ] Editar y eliminar ingresos registrados.
+- [ ] ⚠️ Al editar un **monto**, la app advierte que la edición está pensada para corregir errores con datos reales y que no se debe editar números para "mejorar" el historial, porque contaminaría los insights de gasto y las comparativas.
+- [ ] El aviso de edición de montos se muestra antes de guardar el cambio.
+
+*Traza: Features.md §1 ⚠️.*
+
+### HU-12 · Gastos rápidos con comercio (M · 🟢+🆕 · Sprint 2)
+**Como** quien compra cosas a diario **quiero** registrar un gasto rápido con fecha
+automática, monto, categoría, subcategoría opcional, detalle y el comercio/establecimiento
+(opcional) **para** saber qué gasté y en qué tienda, base para los insights de gasto.
+
+**Criterios de aceptación**
+- [ ] Registro rápido de gasto: fecha automática, monto, categoría, subcategoría opcional y detalle.
+- [ ] 🆕 Campo **comercio/establecimiento** opcional en cada gasto.
+- [ ] Los gastos se pueden buscar/filtrar por comercio (habilita HU-56 y HU-58).
+
+*Traza: Features.md §2 (HU-03 histórica). 🆕 base del MVP acordado.*
+
+### HU-13 · Corregir gastos y gestionar categorías (M · 🆕 · Sprint 2)
+**Como** usuario con historial imperfecto **quiero** editar o eliminar gastos y gestionar
+mis categorías personalizadas **para** mantener mi historial correcto sin contaminar los
+insights.
+
+**Criterios de aceptación**
+- [ ] Editar y eliminar gastos registrados.
+- [ ] Crear/editar/eliminar categorías y subcategorías personalizadas.
+- [ ] ⚠️ Al editar un **monto** de gasto, la app advierte que la edición está pensada para corregir errores con datos reales y que editar números para "mejorar" el historial contaminaría los insights de gasto y las comparativas.
+
+*Traza: Features.md §2 ⚠️.*
+
+### HU-14 · Tarjetas de crédito y débito (M · 🟢+🆕 · Sprint 3)
+**Como** usuario con tarjetas **quiero** guardar mis tarjetas con fecha de corte
+(quincenal configurable, días 1 y 15 por defecto), días de gracia y límite de crédito
+**para** que la app conozca mi riesgo de endeudamiento sin que yo tenga que hacerlo.
+
+**Criterios de aceptación**
+- [ ] Guardar tarjetas con fecha de corte, días de gracia y límite de crédito.
+- [ ] La fecha de corte puede ser **quincenal configurable** (días 1 y 15 por defecto).
+- [ ] ⚠️ **Nunca se guardan números de tarjeta ni CVV** (solo encriptación en tránsito); verificar que el contrato de storage y el adapter local no tienen campos para esos datos.
+
+*Traza: Features.md §2 (HU-04 histórica).*
+
+### HU-15 · Pool de crédito compartido (S · 🟢 · Sprint 3)
+**Como** usuario con varias tarjetas que comparten límite **quiero** compartir límites
+entre tarjetas (pool de crédito) **para** que la app evalúe mi riesgo real en conjunto y
+no tarjeta por tarjeta aislada.
+
+**Criterios de aceptación**
+- [ ] Agrupar tarjetas en un pool de límite compartido.
+- [ ] El límite disponible del pool se descuenta con el gasto en cualquiera de sus tarjetas.
+
+*Traza: Features.md §2 (HU-04 histórica).*
+
+### HU-16 · Forma de pago al registrar gastos (M · 🟢 · Sprint 3)
+**Como** quien paga con cuenta o tarjeta **quiero** seleccionar la forma de pago al
+registrar un gasto, con descuento automático del límite disponible **para** que mis
+utilizaciones de crédito se reflejen sin trabajo extra.
+
+**Criterios de aceptación**
+- [ ] Al registrar un gasto se selecciona la forma de pago: cuenta o tarjeta.
+- [ ] El límite disponible de la tarjeta/pool se descuenta automáticamente con el gasto.
+- [ ] El gasto queda ligado a su medio de pago (habilita el desglose de pago de É7).
+
+*Traza: Features.md §2 (HU-05 histórica).*
+
+### HU-17 · Advertencia de límite: modos A y C (M · 🆕 · Sprint 3)
+**Como** usuario con tarjetas **quiero** configurar el modo de disparo de la advertencia
+de utilización del límite de crédito —% personalizado o preset recomendado por los
+estándares de la industria— **para** recibir la señal de riesgo que se ajuste a mi forma
+de endeudarme, en lugar del 90% fijo de antes.
+
+**Criterios de aceptación**
+- [ ] Modo **A) % personalizado**: el usuario fija el % del límite usado que dispara la advertencia (sugerencia por defecto: 30%).
+- [ ] Modo **C) Recomendado**: preset de la industria (Experian, CFPB, NerdWallet, Chase, Amex): amarillo al usar **30%** del límite y rojo al acercarse al límite.
+- [ ] ⚠️ La evaluación es **por tarjeta y en total** (pool): una sola tarjeta acercándose a su límite es señal de riesgo aunque el total esté sano.
+- [ ] El modo elegido se persiste como configuración del usuario (no como dato financiero del historial).
+
+*Traza: Features.md §2 🆕 (reemplaza el 90% fijo de HU-05/HU-20 históricas). 🆕 base del MVP acordado.*
+
+### HU-18 · Advertencia de límite: modo B basado en ingresos (M · 🆕 · Sprint 3)
+**Como** usuario que quiere saber si su deuda es sostenible **quiero** una advertencia
+que se dispare cuando el saldo pendiente de mis tarjetas alcance X% de mi ingreso mensual
+**para** responder "¿esta deuda es sostenible con mi ingreso?" sin memorizar estándares.
+
+**Criterios de aceptación**
+- [ ] Modo **B) % basado en ingresos**: la advertencia se dispara cuando el saldo pendiente alcanza X% del ingreso mensual (sugerencia por defecto del estándar de la industria: **30%**, BBVA).
+- [ ] Si el usuario tiene menos de 3 meses de datos de ingresos en la app, se le **pregunta** por sus ingresos recurrentes.
+- [ ] ⚠️ Con datos manuales la app se lo indica claramente: **no es recomendable** (se prefieren datos reales del uso de la app).
+- [ ] ⚠️ Los datos manuales **solo se usan para el cálculo** de la advertencia: nunca se guardan como transacciones ni entran al historial/insights.
+
+*Traza: Features.md §2 ⚠️ (mismas reglas que el simulador de tasa 0).*
+
+### HU-19 · Estado de cuenta y recordatorio de corte (M · 🆕 · Sprint 3)
+**Como** usuario con tarjetas **quiero** ver el estado de cuenta de cada tarjeta (monto
+pendiente y próxima fecha de corte) y recibir un recordatorio del corte **para** pagar mi
+estado cuando el banco lo pide, con la orientación de pagar el estado completo y no el mínimo.
+
+**Criterios de aceptación**
+- [ ] Ver por tarjeta el monto pendiente y la próxima fecha de corte.
+- [ ] Recordatorio del corte al aproximarse la fecha.
+- [ ] El recordatorio incluye la orientación: **pagar el estado completo, no el mínimo** (pagar solo el mínimo genera intereses y erosiona beneficios — estándar de la industria: BBVA, Banco de España, CONDUSEF). Es solo texto de orientación al pagar.
+- [ ] ⚠️ La app **no rastrea compra por compra qué está pagado y qué no**: una compra cercana al corte no siempre entra en ese período. El recordatorio es el apoyo; el pago del estado se hace como lo hace el banco.
+
+*Traza: Features.md §2 ⚠️ y 🆕.*
+
+### HU-20 · Badges de alerta de tarjeta (S · ⏳ · Sprint 3)
+**Como** usuario con tarjetas **quiero** ver badges de alerta cuando la fecha de corte
+está cerca (amarillo) o se alcanza la advertencia de utilización configurada (rojo)
+**para** ver el riesgo de mis tarjetas de un vistazo en el dashboard.
+
+**Criterios de aceptación**
+- [ ] Badge amarillo cuando la fecha de corte está cerca.
+- [ ] Badge rojo cuando se alcanza la advertencia de utilización **siguiendo el modo configurado por el usuario** (A/B/C de HU-17/HU-18), no un porcentaje fijo.
+
+*Traza: Features.md §2 ⏳ (HU-20 histórica, rediseñada).*
+
+---
+
+## É2 — Presupuestos y liquidez · Sprint 4
+
+### HU-21 · Presupuesto mensual por categoría (M · 🟢 · Sprint 4)
+**Como** usuario que quiere controlar cuánto gasto por tipo de gasto **quiero** definir un
+presupuesto máximo mensual por categoría con alerta roja al superarlo **para** detectar
+en el momento cuando me paso de mi propio límite.
+
+**Criterios de aceptación**
+- [ ] Definir un presupuesto máximo mensual por categoría.
+- [ ] Alerta roja cuando los gastos del período superan el presupuesto de la categoría.
+- [ ] La alerta alimenta el panel de alertas priorizado (HU-52).
+
+*Traza: Features.md §5.6 (HU-16 histórica).*
+
+### HU-22 · Destino del sobrante de presupuesto (M · 🟢+🆕 · Sprint 4)
+**Como** usuario con sobrantes de presupuesto **quiero** configurar a dónde va el sobrante
+al cerrar el período (plata libre, Ahorro General o un ahorro específico) **para** que mi
+plata extra trabaje sola sin que yo tenga que moverla cada mes.
+
+**Criterios de aceptación**
+- [ ] Configurar el destino del sobrante al cerrar el período: plata libre, Ahorro General o un ahorro específico.
+- [ ] Fallback automático al Ahorro General si la meta elegida se elimina.
+- [ ] Los sobrantes pueden entrar como aportes normal a cualquier ahorro (Features.md §5.7).
+
+*Traza: Features.md §5.6 (HU-14B histórica).*
+
+### HU-23 · Gastos futuros esenciales y no esenciales (M · 🟢 · Sprint 4)
+**Como** usuario con facturas que vienen **quiero** registrar gastos futuros marcándolos
+como Esenciales o No esenciales **para** que ya afecten la proyección de mi liquidez desde
+su creación y no solo cuando ocurren.
+
+**Criterios de aceptación**
+- [ ] Registrar gastos futuros con fecha y marca Esencial/No esencial.
+- [ ] Los gastos futuros afectan la proyección de liquidez (Plata por Día, HU-46) desde su creación.
+- [ ] La marca Esencial/No esencial es visible y editable (conecta con el desglose esencial, HU-49).
+
+*Traza: Features.md §6 (HU-17 histórica). Candado de infraestructura para HU-50.*
+
+### HU-24 · Transacciones recurrentes (M · 🟢 · Sprint 4)
+**Como** usuario con pagos fijos mensuales (ej. internet) **quiero** crear transacciones
+recurrentes que se generen automáticamente al vencer cada instancia **para** no volver a
+capturar el mismo gasto cada mes.
+
+**Criterios de aceptación**
+- [ ] Crear transacciones recurrentes con frecuencia y monto.
+- [ ] Se generan determinista e idempotentemente al abrir la app al vencer cada instancia (sin scheduler en background); el push pendiente no duplica los ya generados.
+
+*Traza: Features.md §6 (HU-18 histórica); AGENTS.md (generación determinista e idempotente por período).*
+
+---
+
+## É3 — Ahorros: tipos, planes y depósitos · Sprints 4-6
+
+### HU-25 · Tipos de ahorro y Ahorro General (M · 🆕 · Sprint 4)
+**Como** ahorrador con metas concretas y listas de compras **quiero** crear ahorros de
+tipo SIMPLE (meta fija de monto) o LISTA (lista de elementos con precio esperado y precio
+final opcional) **para** ajustar la herramienta de ahorro a cómo ahorro de verdad.
+
+**Criterios de aceptación**
+- [ ] Crear ahorros SIMPLE: meta fija de monto y ya.
+- [ ] Crear ahorros LISTA: lista de elementos, cada uno con precio esperado y precio final opcional hasta conocerlo; cada elemento se puede comprar por aparte.
+- [ ] El **Ahorro General** existe como un ahorro SIMPLE creado automáticamente, renombrable pero **no eliminable**.
+- [ ] ⚠️ El Ahorro General es el destino por defecto de aportes libres y de sobrantes de presupuesto configurados así (HU-22).
+- [ ] La frecuencia de aportes de todos los ahorros es **semanal, quincenal o mensual** (la opción "diaria" queda fuera de alcance).
+
+*Traza: Features.md §5.1 ⚠️ y 🆕.*
+
+### HU-26 · Arranque del plan de ahorro y períodos fijos (M · 🆕 · Sprint 5)
+**Como** usuario que ahorra para una meta **quiero** elegir cómo arranca mi plan —fijar la
+cantidad de períodos o fijar cuánto ahorrar por período— **para** planear el ahorro desde
+el ángulo que yo conozca mejor.
+
+**Criterios de aceptación**
+- [ ] Modo **A) Fija la cantidad de períodos** (N semanas/quincenas/meses) → la app deriva cuánto ahorrar por período.
+- [ ] Modo **B) Fija cuánto ahorrar por período** → la app deriva cuántos períodos se necesitan.
+- [ ] ⚠️ Una vez iniciado el ahorro, la cantidad de períodos (N) queda **fija en ambos modos**; lo que varía es el monto por período (X). El plan solo termina cuando se compran todos los elementos de la lista (LISTA) o se alcanza la meta (SIMPLE).
+
+*Traza: Features.md §5.2 ⚠️ y 🆕.*
+
+### HU-27 · Recálculo automático del monto por período (M · 🆕 · Sprint 5)
+**Como** ahorrador con lista que cambia de precios **quiero** que la app recalcule el
+monto por período (X) al agregarse/quitarse elementos, fijarse/cambiarse precios finales,
+comprarse un elemento o depositarse **para** que mi plan se mantenga realista sin recalcular
+yo la fórmula.
+
+**Criterios de aceptación**
+- [ ] Recálculo automático de X al: agregar/quitar un elemento, fijar o cambiar un precio final, comprar un elemento, o depositar.
+- [ ] Fórmula conceptual: `precio_efecto = precio_final si existe, si no precio_esperado`; `total_restante = suma de precio_efecto de NO comprados`; `periodos_restantes = N − períodos completados`; `X = (total_restante − total_ahorrado) repartido entre los períodos restantes` (redondeo hacia arriba).
+- [ ] ⚠️ El recálculo **nunca toca el monto ya ahorrado** (`total_ahorrado`): comprar un elemento más barato reduce X, pero los ahorros previos quedan intactos.
+- [ ] ⚠️ Si el recálculo da un monto ≤ 0 (sobres de ahorro), los aportes automáticos se **pausan** y el extra queda disponible para retiro (HU-32).
+
+*Traza: Features.md §5.2 ⚠️ y 🆕. Tests dedicados en el dominio (regla intocable).*
+
+### HU-28 · Aportes automáticos como transacciones (M · 🆕 · Sprint 5)
+**Como** ahorrador con plan activo **quiero** que mis ahorros tengan aportes automáticos
+semanales/quincenales/mensuales registrados como transacciones **para** que mi ahorro se
+mueva solo sin que yo tenga que transferir manualmente cada período.
+
+**Criterios de aceptación**
+- [ ] Todos los ahorros tienen aportes automáticos con frecuencia semanal / quincenal / mensual.
+- [ ] Los aportes se registran como transacciones: egreso de la cuenta e ingreso a la bóveda de ahorros.
+- [ ] Generación determinista e idempotente por período al abrir la app (sin scheduler en background).
+
+*Traza: Features.md §5.1/§5.3 🆕; AGENTS.md.*
+
+### HU-29 · Montos extraordinarios de ahorro con validación (M · 🆕 · Sprint 5)
+**Como** usuario que decides ahorrar más de lo planificado **quiero** agregar un monto
+extra a cualquier ahorro en cualquier período **para** aprovechar un mes bueno sin
+romper mi plan, con la app validando que el dinero exista de verdad.
+
+**Criterios de aceptación**
+- [ ] En cualquier ahorro (SIMPLE o LISTA) el usuario puede agregar un monto extra cuando decide ahorrar más de lo planificado en ese período.
+- [ ] El depósito extra **no cambia N ni el monto base del plan**: solo suma al `total_ahorrado`.
+- [ ] ⚠️ Los montos extraordinarios están **sujetos a validación de presupuesto** (misma regla que la compra de elementos, HU-31): deben caber en la plata disponible del período.
+- [ ] ⚠️ **No se permite un ahorro extra cuando el presupuesto no lo permite**: el ahorro solo crece cuando el dinero existe de verdad. Si no cabe, el depósito extra se bloquea y se informa al usuario.
+
+*Traza: Features.md §5.3 ⚠️ y 🆕.*
+
+### HU-30 · Modo de ahorro manual con sugerencias (M · 🆕 · Sprint 5)
+**Como** usuario que necesita separar el dinero en sobres para no tentarme **quiero**
+activar el modo de "ahorro manual" y recibir una sugerencia de reparto cuando llega un
+ingreso recurrente **para** decidir yo cuánto aportar a cada ahorro, total o parcial, sin
+que la app aplique nada sola.
+
+**Criterios de aceptación**
+- [ ] Opción de "ahorro manual" configurable por ahorro o global, con esta explicación al activarla: *es para usuarios que necesitan separar el dinero en sobres o cuentas para evitar tentaciones*.
+- [ ] Cuando llega un ingreso recurrente, la app muestra una **sugerencia de reparto** (cuánto aportar a cada ahorro) — ⚠️ **nunca aplica nada sola**.
+- [ ] El usuario escoge manualmente qué ahorros aplicar y cuánto: **total o parcial por ahorro**.
+- [ ] Caso típico soportado: ahorros con período mensual e ingresos quincinales → aportar la mitad en cada quincena y acumular hasta completar el aporte del mes.
+- [ ] Si el usuario no activa la opción → aportes automáticos normal, sin intervención.
+
+*Traza: Features.md §5.3 🆕.*
+
+### HU-31 · Compra de un elemento de la lista (L · 🆕 · Sprint 6)
+**Como** ahorrador con una LISTA **quiero** comprar un elemento con la app mostrando
+primero cuánto hay ahorrado y, si no alcanza, darme opciones válidas **para** concretar
+mi compra de la forma que mi situación real permita, sin que la app invente dinero.
+
+**Criterios de aceptación**
+- [ ] El flujo muestra primero cuánto hay ahorrado y el precio del elemento.
+- [ ] **Si el ahorro alcanza:** se marca el elemento comprado, se crea una transacción de retiro vinculada al ahorro (sin tocar presupuestos) y el monto ahorrado se reduce con el precio del elemento (típicamente queda en 0).
+- [ ] **Si no alcanza**, el usuario elige entre 3 opciones:
+  - **A. Cubrir la diferencia ahora:** la app valida cuánto presupuesto queda disponible usando la Plata por Día y el presupuesto del período; idealmente se cubre con la plata diaria; si no alcanza del todo, la app indica cómo se modificaría el presupuesto diario (ej. "tu Plata por Día bajaría de ₡X a ₡Y") antes de confirmar.
+  - ⚠️ Si la diferencia **no cabe en el presupuesto del período actual**, la opción A queda **bloqueada** y se le informa al usuario que no le alcanza dentro del presupuesto del período actual.
+  - Cuando sí cabe: depósito extra **puntual** del período actual; los períodos siguientes se recalculan con la fórmula de HU-27 y el depósito **no modifica** el monto base del plan de forma permanente.
+  - **B. No hacer la compra:** el elemento queda pendiente en la lista.
+  - **C. Comprar con tarjeta y devolver en el siguiente período:** el elemento se marca comprado y se registra la transacción con la tarjeta (respetando corte y límite); el aporte del período actual queda normal y se agenda un **aporte extra para el siguiente período** que cubre la diferencia. Solo disponible si la tarjeta elegida tiene **fecha de corte dentro del siguiente período** del ahorro.
+  - ⚠️ El aporte extra del siguiente período está **sujeto a la misma validación de presupuesto** que la opción A; si no alcanza, la opción queda **bloqueada** y se le informa al usuario. No se permite un ahorro extra cuando el presupuesto no lo permite.
+  - Cuando sí cabe: la diferencia queda registrada como pendiente, ligada al ahorro y al período destino.
+
+*Traza: Features.md §5.4 ⚠️ y 🆕. Regla de asimetría con el Modo Súper (HU-37): los ahorros sí se bloquean.*
+
+### HU-32 · Retiros de ahorro sin tocar presupuestos (S · 🟢 · Sprint 6)
+**Como** ahorrador que ya concretó su meta (ej. lentes) **quiero** retirar dinero de un
+ahorro para una compra **para** usar mi ahorro sin que afecte mi presupuesto operativo
+mensual ni mi Plata por Día.
+
+**Criterios de aceptación**
+- [ ] Retirar dinero de un ahorro reduce solo el saldo del ahorro; no afecta el presupuesto operativo mensual.
+- [ ] ⚠️ El retiro **no afecta** el cálculo de la Plata por Día (HU-46).
+- [ ] Si el ahorro queda en 0, se desactiva hasta nuevo aporte.
+- [ ] El retiro se habilita también para el sobrante de un plan con recálculo ≤ 0 (HU-27).
+
+*Traza: Features.md §5.5 (HU-15 histórica) ⚠️.*
+
+### HU-33 · Pausar y reactivar un plan de ahorro (S · 🆕 · Sprint 6)
+**Como** usuario con un plan de ahorro congelado temporalmente **quiero** pausar y
+reactivar el plan **para** detener los aportes automáticos sin perder el progreso ni
+renovar el plan desde cero.
+
+**Criterios de aceptación**
+- [ ] Pausar un plan (SIMPLE o LISTA): los aportes automáticos se detienen y el plan queda congelado (montos, elementos y dinero ahorrado intactos).
+- [ ] Reactivar el plan retoma los aportes desde el estado congelado.
+
+*Traza: Features.md §5.5 🆕.*
+
+### HU-34 · Eliminar un ahorro con advertencia explícita (S · 🆕 · Sprint 6)
+**Como** usuario que cierra un ahorro **quiero** eliminar un ahorro SIMPLE libremente y,
+en un LISTA con elementos ya comprados, recibir una advertencia explícita antes de borrar
+**para** no perder de vista que el dinero ya retirado fue gasto real.
+
+**Criterios de aceptación**
+- [ ] Un SIMPLE se puede eliminar libremente.
+- [ ] En un LISTA con elementos ya comprados, el dinero ya retirado **permanece retirado** (fue gasto real del usuario).
+- [ ] ⚠️ Antes de borrar un LISTA con compras, se muestra una **advertencia explícita** y el plan se cierra solo con confirmación del usuario.
+
+*Traza: Features.md §5.5 🆕.*
+
+---
+
+## É4 — Modo Súper (la funcionalidad estrella) · Sprints 6-7
+
+### HU-35 · Carrito del Modo Súper con importancia (M · 🟢 · Sprint 6)
+**Como** usuario que va de compras **quiero** abrir el Modo Súper y añadir productos con
+precio e importancia (1 = esencial … 5 = prescindible) con suma dinámica del carrito
+**para** armar mi compra sabiendo qué es imprescindible y qué puedo sacrificar.
+
+**Criterios de aceptación**
+- [ ] Activar el Modo Súper y añadir productos con precio e importancia (escala 1-5).
+- [ ] Suma dinámica del carrito al añadir/quitar/modificar productos.
+- [ ] La importancia 1-5 se usa luego para el 50/30/20 (HU-53) y las sugerencias de quitar (HU-36).
+
+*Traza: Features.md §3 (HU-06 histórica).*
+
+### HU-36 · Sugerencias de qué quitar del carrito (M · 🟢 · Sprint 6)
+**Como** usuario cuyo carrito supera el presupuesto de la categoría **quiero** recibir
+sugerencias de productos para quitar, ordenadas por menor importancia y mayor precio como
+desempate **para** decidir rápido qué sacrificar sin calcular yo.
+
+**Criterios de aceptación**
+- [ ] Sugerencias de productos a quitar cuando el carrito supera el presupuesto de la categoría.
+- [ ] Orden: menor importancia primero; mayor precio como desempate.
+- [ ] Al quitar un producto el carrito se recalcula en vivo.
+
+*Traza: Features.md §3 (HU-07 histórica).*
+
+### HU-37 · Alerta obligatoria al exceder el presupuesto (M · 🟢+🆕 · Sprint 7)
+**Como** usuario que va a exceder el presupuesto de la categoría **quiero** una alerta
+obligatoria con opciones y con el impacto doble (presupuesto y Plata por Día) **para**
+tomar una decisión explícita informada, sabiendo que la app nunca me bloquea la compra.
+
+**Criterios de aceptación**
+- [ ] Alerta **obligatoria** al exceder el presupuesto, con opciones: eliminar productos sugeridos (recalculando en vivo) o "Continuar de todos modos".
+- [ ] 🆕 La alerta también muestra el impacto en la **Plata por Día** (HU-46): el usuario ve ambos efectos (presupuesto de la categoría y plata diaria), no solo uno.
+- [ ] ⚠️ La app **nunca bloquea la compra** aunque se supere el presupuesto: solo obliga a mostrar la advertencia y exige una decisión explícita del usuario.
+- [ ] ⚠️ Si tras quitar productos el carrito sigue excedido, la alerta **reaparece** (no se puede silenciar dentro de la misma sesión de compra).
+- [ ] ⚠️ **Asimetría intencional con los ahorros:** el Modo Súper nunca bloquea (el gasto es libertad del usuario, con advertencia), pero los aportes y depósitos extra de ahorro sí se bloquean cuando el presupuesto no alcanza (HU-29/HU-31). Si un rediseño "arregla" esta inconsistencia, se rompen ambas reglas — el test de dominio debe proteger las dos caras.
+
+*Traza: Features.md §3 ⚠️ y 🆕 (HU-07B histórica). Regla intocable.*
+
+### HU-38 · Finalizar la compra con forma de pago (M · 🟢+🆕 · Sprint 7)
+**Como** usuario que terminó su carrito **quiero** finalizar la compra como una sola
+transacción con el detalle de los ítems y elegir la forma de pago **para** que el Modo
+Súper quede registrado igual que cualquier gasto, con la misma decisión de pago.
+
+**Criterios de aceptación**
+- [ ] Finalizar la compra y convertirla en una sola transacción con el detalle de los ítems.
+- [ ] 🆕 Al finalizar se selecciona la **forma de pago** (cuenta, tarjeta o tasa 0): es la misma decisión que el usuario toma en cualquier gasto.
+- [ ] El gasto resultante conserva la marca de categoría para presupuestos e insights.
+
+*Traza: Features.md §3 (HU-08 histórica) y 🆕.*
+
+---
+
+## É5 — Tasa 0: compras a plazos · Sprints 7-8
+
+### HU-39 · Configurar un plan tasa 0 (M · 🟢 · Sprint 7)
+**Como** usuario que compra a plazos con mi tarjeta **quiero** configurar una compra en
+"Tasa 0" con meses, monto y fee si el comercio no es asociado **para** comprometer mi
+crédito de forma consciente y tener la app que controle las cuotas.
+
+**Criterios de aceptación**
+- [ ] Configurar un plan con: meses, monto y fee si el comercio no es asociado.
+- [ ] Múltiples planes activos por tarjeta.
+- [ ] El plan se registra como deuda que la app ya conoce (conecta con la vista de deudas, HU-65).
+
+*Traza: Features.md §4 (HU-09 histórica).*
+
+### HU-40 · Simulador de decisión previo a una tasa 0 (L · 🆕 · Sprint 8)
+**Como** usuario que evalúa una compra a plazos **quiero** que la app me muestre, en una
+sola pantalla, cuotas por escenario, fee, límite disponible tras el plan, cuándo cae la
+primera cuota, el impacto en presupuesto y alerta de riesgo y la comparación con mi Plata
+por Día **para** decidir con la información más útil, porque tasa 0 + gasto alto es la
+combinación que produce endeudamiento.
+
+**Criterios de aceptación**
+- [ ] Cuota mensual por escenario (3/6/9/12 meses) y el **fee** si el comercio no es asociado.
+- [ ] Cómo queda el **límite de crédito disponible** tras comprometer el plan.
+- [ ] Cuándo cae la **primera cuota** respecto a la fecha de corte de la tarjeta.
+- [ ] **Impacto en el presupuesto y en la alerta de riesgo de endeudamiento (HU-51):** "con este plan tu gasto del período subiría a ₡X y la alerta pasaría a amarillo/rojo".
+- [ ] Comparación con la **Plata por Día** (HU-46): ¿puedo pagar la cuota sin comprometer el mes?
+- [ ] Datos de base del cálculo de impacto: datos reales de **al menos los últimos 3 meses** de gastos esenciales e ingresos (ver HU-41 para el caso insuficiente).
+
+*Traza: Features.md §4 🆕.*
+
+### HU-41 · Modo manual del simulador con aviso de no recomendable (M · 🆕 · Sprint 8)
+**Como** usuario nuevo sin historial en la app **quiero** que el simulador me pregunte por
+mis ingresos recurrentes y gastos esenciales por categoría cuando no tengo datos
+suficientes **para** poder igualmente proyectar el impacto de un plan, con la app indicándome
+claramente que ese modo manual no es recomendable.
+
+**Criterios de aceptación**
+- [ ] Si el usuario **no tiene datos suficientes** (al menos los últimos 3 meses de gastos esenciales e ingresos), el simulador no improvisa: le **pregunta** por sus ingresos recurrentes y sus gastos esenciales por categoría, y hace el cálculo con esos datos.
+- [ ] ⚠️ En ese modo manual la app se lo indica claramente: **esta opción no es recomendable** — lo recomendable es usar datos reales proporcionados por el usuario al usar la app regularmente (cuanto más historial, mejor la proyección); el cálculo con datos manuales **sí se puede hacer**.
+- [ ] ⚠️ Los datos manuales de este modo **solo se usan para el cálculo del simulador**: no se guardan como transacciones reales ni entran al historial de gastos/ingresos (contaminar el historial degradaría los insights de gasto y las comparativas).
+- [ ] Los datos manuales son efímeros y per-usuario (nunca se comparten ni se persisten; aplica también al Modo Pareja, HU-79).
+
+*Traza: Features.md §4 ⚠️. Regla intocable; mismo criterio en HU-18 y HU-70.*
+
+### HU-42 · Crear el plan directo desde el simulador (S · 🆕 · Sprint 8)
+**Como** usuario que ya vio el simulador y quiere el plan **quiero** crearlo sin
+recapturar nada **para** que la pantalla de decisión y la pantalla de creación sean la
+misma, usando exactamente la combinación que estaba viendo.
+
+**Criterios de aceptación**
+- [ ] Crear el plan con la combinación de parámetros que estaba viendo en pantalla (meses, monto, fee si aplica, tarjeta), sin recapturar nada.
+- [ ] El simulador es la pantalla de decisión y creación al mismo tiempo, no una vista separada.
+
+*Traza: Features.md §4 🆕.*
+
+### HU-43 · Detalle de cuotas y adelanto de plan (S · 🟢 ⏳ · Sprint 8)
+**Como** usuario con un plan tasa 0 activo **quiero** ver el detalle de cuotas pendientes
+y adelantar el pago total del plan **para** liberar mi límite de crédito antes cuando pueda.
+
+**Criterios de aceptación**
+- [ ] Ver el detalle de cuotas pendientes del plan.
+- [ ] Adelantar el pago total de un plan (Should Have).
+
+*Traza: Features.md §4 (HU-12 histórica, ⏳).*
+
+### HU-44 · Restauración automática del límite al pagar cuotas (S · 🟢 · Sprint 8)
+**Como** usuario con planes tasa 0 **quiero** que el límite de crédito se restaure
+automáticamente al pagarse cada cuota **para** que mi límite disponible siempre refleje la
+realidad sin que yo lo ajuste.
+
+**Criterios de aceptación**
+- [ ] El límite de crédito se restaura automáticamente al pagarse cada cuota del plan.
+- [ ] La restauración se refleja en el cálculo de utilización y en las advertencias (HU-17/HU-18).
+
+*Traza: Features.md §4 (HU-13 histórica).*
+
+---
+
+## É6 — Dashboard y salud financiera · Sprints 7-10
+
+### HU-45 · Gráfico de gastos por categoría (M · 🟢 · Sprint 8)
+**Como** usuario que quiere ver a dónde va mi dinero **quiero** un gráfico de gastos por
+categoría con drill-down a subcategorías y toggle anual/mensual, actualizado en tiempo
+real **para** ver mi patrón de gasto sin esperar a que se actualice nada.
+
+**Criterios de aceptación**
+- [ ] Gráfico de gastos por categoría con drill-down a subcategorías.
+- [ ] Toggle anual/mensual.
+- [ ] Actualización en tiempo real con cada gasto registrado.
+
+*Traza: Features.md §7 (HU-21 histórica). Base para los insights de É7.*
+
+### HU-46 · Plata por Día (M · 🟢 · Sprint 7)
+**Como** usuario que vive al día **quiero** ver mi **Plata por Día** (dinero disponible ÷
+días restantes del mes, tras restar gastos futuros esenciales) **para** saber cuánto tengo
+realmente para gastar hoy sin comprometer el mes.
+
+**Criterios de aceptación**
+- [ ] Cálculo: dinero disponible ÷ días restantes del mes, tras restar gastos futuros esenciales (HU-23).
+- [ ] Visible en el dashboard y consumido por el Modo Súper (HU-37), la tasa 0 (HU-40) y la validación de depósitos extra (HU-29/HU-31).
+- [ ] ⚠️ Los retiros de ahorro (HU-32) **no** afectan este cálculo.
+
+*Traza: Features.md §7 (HU-22 histórica). Referencia transversal de varias reglas ⚠️.*
+
+### HU-47 · Colchón de Emergencia con meta por defecto (M · 🟢+🆕 · Sprint 9)
+**Como** usuario que quiere seguridad ante lo imprevisible **quiero** ver mi Colchón de
+Emergencia en meses de respaldo y definir mi meta de meses **para** saber cuánto me
+respalda mi ahorro frente a mi gasto esencial mínimo, con una meta inicial accesible.
+
+**Criterios de aceptación**
+- [ ] Ver el Colchón: meses de respaldo que cubren sus ahorros vs. su gasto esencial mínimo (suma el `total_ahorrado` de **todos** los ahorros, incluidos LISTA — Features.md §5.7).
+- [ ] Definir la meta de meses de colchón (ej. 6 meses).
+- [ ] 🆕 La app sugiere **3-6 meses** como meta por defecto (estándar de la industria: Fidelity, NerdWallet, CFPB, CONDUSEF) y muestra un hito **"primer mes"** como progreso inicial — empezar con una meta pequeña y accesible evita desmotivar.
+
+*Traza: Features.md §7 (HU-23/HU-21B históricas).*
+
+### HU-48 · Simulador del colchón con slider (S · 🟢 · Sprint 9)
+**Como** usuario indeciso sobre mi meta de colchón **quiero** un simulador con slider
+(1, 3, 6, 12 meses…) que me muestre la situación bajo cada meta y guarde el valor elegido
+como nueva meta **para** fijar mi meta con evidencia y no por intuición.
+
+**Criterios de aceptación**
+- [ ] Slider con valores 1, 3, 6, 12 meses… que proyecta la situación bajo cada meta.
+- [ ] Guardar el valor simulado como nueva meta de colchón.
+
+*Traza: Features.md §7 (HU-21C histórica).*
+
+### HU-49 · Desglose de gastos esenciales (M · 🟢 · Sprint 9)
+**Como** usuario cuyo colchón se mide contra el gasto esencial **quiero** abrir el desglose
+de gastos esenciales usado en el cálculo y cambiar la marca Esencial/No esencial de cada
+transacción con recálculo inmediato **para** que el colchón y las proyecciones reflejen mi
+realidad actual sin esperar un mes.
+
+**Criterios de aceptación**
+- [ ] Abrir el desglose de gastos esenciales usado en el cálculo del colchón y la Plata por Día.
+- [ ] Cambiar la marca Esencial/No esencial de cada transacción con recálculo inmediato de los cálculos que la usan.
+- [ ] El desglose se usa luego en la guía del colchón (HU-63) y el 50/30/20 (HU-53).
+
+*Traza: Features.md §7 (HU-21D histórica).*
+
+### HU-50 · Proyección de saldo a 30 días (M · ⏳ · Sprint 9)
+**Como** usuario con gastos futuros ya registrados **quiero** ver la proyección de mi
+saldo a 30 días con alertas si baja de ₡0 **para** anticipar el hueco antes de que ocurra.
+
+**Criterios de aceptación**
+- [ ] Proyección de saldo a 30 días en el dashboard.
+- [ ] Alertas si la proyección baja de ₡0.
+- [ ] ⚠️ Candado de alcance: solo se implementa si la infraestructura de gastos futuros y recurrentes (HU-23/HU-24) ya está sólida; antes de esa base, no se construye.
+
+*Traza: Features.md §7 (HU-24 histórica, ⏳ con candado).*
+
+### HU-51 · Alerta "Peligro Alto" en rojo (M · 🟢 · Sprint 9)
+**Como** usuario cuyo gasto del período puede superarme **quiero** una alerta en rojo de
+"Peligro Alto" con período configurable (mensual o quincenal) y persistente **para** que
+la señal más crítica de mi salud financiera no se pierda entre alertas menores.
+
+**Criterios de aceptación**
+- [ ] Alerta en rojo de "Peligro Alto" cuando los gastos del período superan los ingresos.
+- [ ] Período configurable: mensual o quincenal.
+- [ ] Persistente en el dashboard hasta resolverse.
+- [ ] La tasa 0 proyecta sobre esta alerta (HU-40: "la alerta pasaría a amarillo/rojo").
+
+*Traza: Features.md §7 (HU-25 histórica).*
+
+### HU-52 · Panel de alertas priorizado (M · 🆕 · Sprint 9)
+**Como** usuario con varias alertas coexistentes **quiero** un panel que las muestre en
+orden de prioridad (rojo > amarillo > info) con su patrón de persistencia **para** ver
+primero lo más urgente y saber a qué apelar cada alerta.
+
+**Criterios de aceptación**
+- [ ] El panel agrupa las alertas coexistentes: presupuesto rojo (HU-21), utilización del límite configurada (HU-17/HU-18), deuda sobre el 30% del ingreso (HU-70), corte cercano (HU-20), peligro alto (HU-51), colchón bajo meta (HU-63).
+- [ ] Orden de prioridad: rojo > amarillo > info.
+- [ ] Patrón de persistencia de HU-51: la alerta se mantiene visible hasta resolverse.
+- [ ] (Modo Pareja) cada alerta lleva su origen personal/pareja (HU-87).
+
+*Traza: Features.md §7 🆕.*
+
+### HU-53 · Análisis 50/30/20 del presupuesto (M · 🆕 · Sprint 10)
+**Como** usuario que no sabe de memoria la regla de reparto **quiero** que la app analice
+mi presupuesto con la regla 50/30/20 (o variantes) mostrando mi distribución real contra
+la regla y la comparativa con el período anterior **para** responder "¿mi reparto es sano?"
+sin estudiar finanzas.
+
+**Criterios de aceptación**
+- [ ] Opción "Analizar mi presupuesto con la regla 50/30/20" en el menú de salud financiera.
+- [ ] Muestra la distribución real de los ingresos (esenciales / no esenciales / ahorro) y la compara contra la regla elegida — por defecto **50/30/20** (BBVA, Banco de España, CONDUSEF, State Farm), con variantes **70/20/10** y **50/20/30**.
+- [ ] Comparativa con el período anterior.
+- [ ] Usa los datos que ya existen: marca esencial/no esencial (HU-49), importancia 1-5 del Modo Súper (HU-35) y los ahorros.
+- [ ] (Modo Pareja) se corre sobre el libro conjunto con el ingreso conjunto (HU-86).
+
+*Traza: Features.md §7 🆕.*
+
+---
+
+## É7 — Insights de gasto · Sprint 10
+
+### HU-54 · Comparativa temporal de gastos (M · 🆕 · Sprint 10)
+**Como** usuario que quiere saber si un monto es alto o normal *para mí* **quiero** ver el
+total del período y el de cada categoría contra el período anterior con variación en
+porcentaje **para** entender mi patrón, no solo el dato (ej. "este mes gastaste 18% más
+que el anterior en Comestibles").
+
+**Criterios de aceptación**
+- [ ] Comparativa del total del período y de cada categoría contra el período anterior.
+- [ ] Variación en porcentaje por categoría y total.
+- [ ] Sin comparación, el usuario no sabe si un monto es alto o normal para él: la comparativa es el núcleo del insight.
+
+*Traza: Features.md §8 🆕.*
+
+### HU-55 · Desglose por medio de pago (S · 🆕 · Sprint 10)
+**Como** usuario consciente de mi riesgo de deuda **quiero** ver el desglose de mis gastos
+por medio de pago (efectivo / débito / crédito) por período **para** saber cómo son mis
+gastos y dónde está mi riesgo, porque el gasto con tarjeta es el que puede generar deuda.
+
+**Criterios de aceptación**
+- [ ] Desglose por medio de pago por período, usando la forma de pago del gasto (HU-16).
+- [ ] Conecta con la alerta de riesgo (HU-51).
+
+*Traza: Features.md §8 🆕.*
+
+### HU-56 · Búsqueda y filtrado de gastos (M · 🆕 · Sprint 10)
+**Como** usuario que busca un gasto concreto del historial **quiero** buscar y filtrar por
+categoría, rango de monto, fecha, comercio y medio de pago **para** responder "¿qué fue ese
+gasto de ₡25,000 hace 3 semanas?" sin scrollear todo el historial.
+
+**Criterios de aceptación**
+- [ ] Buscar/filtrar por: categoría, rango de monto, fecha, comercio (campo de HU-12) y medio de pago.
+- [ ] Los resultados son sobre gastos ya registrados (sin crear datos nuevos).
+
+*Traza: Features.md §8 🆕.*
+
+### HU-57 · Destacados automáticos del período (S · 🆕 · Sprint 10)
+**Como** usuario que no revisa cada gasto **quiero** destacados automáticos —mi mayor gasto
+del mes, categorías que suben varios meses seguidos, gastos inusuales— **para** enterarme
+de lo relevante de mi patrón sin buscarlo yo.
+
+**Criterios de aceptación**
+- [ ] "Tu mayor gasto del mes".
+- [ ] "Esta categoría subió N meses seguidos" (usa la comparativa de HU-54).
+- [ ] Gastos inusuales: monto atípico para la categoría histórica del usuario.
+
+*Traza: Features.md §8 🆕.*
+
+### HU-58 · Top comercios del período (S · 🆕 · Sprint 10)
+**Como** usuario que quiere saber en qué tiendas se va su dinero **quiero** un ranking de
+los comercios con mayor gasto del período **para** ver mi concentración de gasto sin
+esfuerzo extra.
+
+**Criterios de aceptación**
+- [ ] Ranking de comercios con mayor gasto del período (usa el campo comercio de HU-12).
+- [ ] Solo comercios registrados en gastos ya existentes.
+
+*Traza: Features.md §8 🆕.*
+
+### HU-59 · Buscar gastos hormiga (S · 🆕 · Sprint 10)
+**Como** usuario preocupado por las fugas pequeñas **quiero** una opción "Buscar gastos
+hormiga" que muestre gastos chicos con alta frecuencia y su total anualizado **para** ver
+cuánto impacta lo que parece insignificante (ej. "tus gastos de ₡2,000 o menos sumaron ₡X
+este año", estándar BBVA).
+
+**Criterios de aceptación**
+- [ ] Opción "Buscar gastos hormiga" en el menú de gastos.
+- [ ] Muestra gastos chicos con alta frecuencia y su **total anualizado**.
+- [ ] Usa monto, categoría y comercio de los gastos ya registrados (no crea datos).
+
+*Traza: Features.md §8 🆕.*
+
+---
+
+## É8 — Ahorro asistido por la app · Sprints 10-11
+
+### HU-60 · Sugerencia de aporte con el sobrante (M · 🆕 · Sprint 10)
+**Como** usuario con holgadura este mes **quiero** que la app sugiera cuánto mandar a cada
+ahorro sin comprometer el mes, con acción de un clic **para** aprovechar mi plata libre sin
+calcular yo ni romper el plan, sabiendo que la sugerencia es opcional.
+
+**Criterios de aceptación**
+- [ ] Cuando la Plata por Día (HU-46) indica holgadura, la app sugiere cuánto mandar a cada ahorro **sin comprometer el mes**.
+- [ ] Acción de un clic para aplicar la sugerencia (usa el mecanismo de monto extraordinario de HU-29, con su validación de presupuesto).
+- [ ] ⚠️ **Nunca aplica nada sola:** la sugerencia es opcional; si el usuario no la toma, no pasa nada.
+
+*Traza: Features.md §5.8 ⚠️ y 🆕.*
+
+### HU-61 · Progreso con ETA por ahorro (S · 🆕 · Sprint 10)
+**Como** ahorrador con varios planes activos **quiero** ver la barra de progreso de cada
+ahorro con "completarías esta meta en N meses al ritmo actual" **para** saber qué tan
+lejos estoy de cada meta sin hacer cuentas.
+
+**Criterios de aceptación**
+- [ ] Barra de progreso de cada ahorro.
+- [ ] "Completarías esta meta en N meses al ritmo actual", derivado de la fórmula de períodos de HU-27.
+- [ ] El ETA se recalcula con los datos vigentes del plan (N fija, X variable).
+
+*Traza: Features.md §5.8 🆕.*
+
+### HU-62 · Simulador "¿qué pasa si compro esto ahora?" (S · 🆕 · Sprint 11)
+**Como** ahorrador tentado de comprar un elemento de mi lista **quiero** proyectar antes
+de comprar cómo quedarían el monto por período (X) y los períodos restantes **para** ver
+el efecto de la compra sin registrar nada y decidir con la proyección a la vista.
+
+**Criterios de aceptación**
+- [ ] Para un elemento de la lista, proyecta **antes de comprar** cómo quedarían X y los períodos restantes.
+- [ ] Es una lectura de la fórmula de HU-27, **sin registrar nada** (ni transacciones ni cambios de estado del plan).
+
+*Traza: Features.md §5.8 🆕.*
+
+### HU-63 · Guía del colchón cuando está bajo meta (M · 🆕 · Sprint 11)
+**Como** usuario cuyo colchón está por debajo de su meta **quiero** que la app sugiera de
+qué categorías recortar, priorizando las de mayor gasto no esencial **para** subir mi
+colchón con decisiones concretas y no con un "ahorra más" genérico.
+
+**Criterios de aceptación**
+- [ ] Si el colchón de emergencia está por debajo de la meta (HU-47), la app sugiere de qué categorías recortar.
+- [ ] Prioriza las categorías de mayor gasto **no esencial**.
+- [ ] Usa el desglose de gastos esenciales ya existente (HU-49).
+- [ ] La sugerencia es opcional (la app no recorta nada sola).
+
+*Traza: Features.md §5.8 🆕.*
+
+---
+
+## É9 — Deudas · Sprints 11-12
+
+### HU-64 · Registro manual de deudas (M · 🆕 · Sprint 11)
+**Como** usuario con un préstamo o saldo de tarjeta **quiero** registrar mi deuda
+manualmente (monto total, cuota mensual, cantidad de cuotas y fecha de pago; tasa de
+interés opcional e informativa) **para** que la app conozca mi deuda real sin prometer
+precisión que no puede garantizar.
+
+**Criterios de aceptación**
+- [ ] Registrar deudas con: monto total, cuota mensual, cantidad de cuotas y fecha de pago; la tasa de interés es opcional y solo informativa.
+- [ ] ⚠️ **Las deudas con intereses son full manuales:** la app no conoce la tasa real ni el método de cálculo del banco, así que **no calcula intereses ni genera calendarios de cuotas** — el usuario registra todo y lo mantiene al día (mismo criterio que con cashback: no se promete precisión que no se puede garantizar).
+- [ ] La app no genera fechas de cuota derivadas de una tasa: todas las fechas las indica el usuario.
+
+*Traza: Features.md §10 ⚠️ y 🆕. Regla intocable.*
+
+### HU-65 · Planes tasa 0 entran a la vista de deudas (S · 🆕 · Sprint 11)
+**Como** usuario con planes tasa 0 activos **quiero** que esos planes aparezcan en la
+vista de deudas sin recapturar datos **para** ver mi deuda total en un solo lugar sin
+duplicar información.
+
+**Criterios de aceptación**
+- [ ] Los planes tasa 0 (É5) son deudas que la app ya conoce: entran a la vista de deudas **sin recapturar** los datos.
+- [ ] La deuda total para la regla del 30% (HU-70) incluye deudas registradas + saldo pendiente de tarjetas + cuotas tasa 0 activas.
+
+*Traza: Features.md §10 🆕.*
+
+### HU-66 · Pago extra de una deuda con efecto indicado (M · 🆕 · Sprint 11)
+**Como** usuario que paga más de la cuota mensual de una deuda **quiero** que la app me
+pregunte cómo quedó la deuda (¿la cuota bajó? ¿hay menos cuotas?) y actualice con ese dato
+**para** que mi registro de deuda refleje lo que hizo el banco, no lo que la app asume.
+
+**Criterios de aceptación**
+- [ ] Cuando el usuario paga más de la cuota mensual, la app le **pregunta cómo quedó la deuda**: ¿la cuota bajó? ¿hay menos cuotas?
+- [ ] El usuario indica el efecto y la deuda se actualiza con ese dato.
+- [ ] ⚠️ La app **no asume** cómo se recalculan las cuotas con intereses: el usuario indica el efecto real (como lo hace el banco o el préstamo) y la app solo lo registra y lo muestra.
+
+*Traza: Features.md §10 ⚠️ y 🆕. Regla intocable.*
+
+### HU-67 · Recordatorios de pago de deudas (M · 🆕 · Sprint 12)
+**Como** usuario con deudas con fecha de pago **quiero** un recordatorio en el panel de
+alertas al llegar la fecha, que al tocarlo me lleve a la pantalla de esa deuda con las
+opciones "ya pagado" / "no pagado" **para** atender mis pagos desde la app sin push
+personalizados (que quedan fuera de alcance).
+
+**Criterios de aceptación**
+- [ ] Recordatorio interno en el panel de alertas al llegar la fecha de pago de la deuda.
+- [ ] Al tocar el recordatorio se entra a la pantalla de esa deuda, con opciones:
+  - **Ya pagado:** se registra el pago y la deuda se actualiza.
+  - **No pagado:** se muestra la simulación de atraso (HU-68).
+- [ ] Son recordatorios internos ligados a la fecha de pago; los push personalizados (HU-19 histórica) siguen fuera de alcance.
+
+*Traza: Features.md §10 🆕.*
+
+### HU-68 · Primer atraso: simulación de inmediato sin regaño (M · 🆕 · Sprint 12)
+**Como** usuario que tropezó con el pago de una deuda **quiero** que la app me muestre de
+inmediato cómo queda mi deuda si el monto mensual sube y/o cambian las cuotas **para** ver
+mi salida posible en el momento del tropiezo, con un tono que acompaña y nunca regaña.
+
+**Criterios de aceptación**
+- [ ] Si el usuario indica "No pagado" (o vence la fecha sin atender el recordatorio), la app muestra la simulación de cómo se modifica la deuda si el **monto mensual sube** y/o si las **cuotas cambian** (renegociar / alargar el plazo): saldo restante, nuevo esquema de pagos, impacto en el análisis del 30% y en el panel de alertas.
+- [ ] La deuda se marca como "en atraso" y se refleja en el panel de alertas.
+- [ ] ⚠️ **No se exige confirmación en el primer atraso:** el usuario puede continuar; la información es apoyo, no un bloqueo.
+- [ ] ⚠️ **El tono nunca juzga:** los textos del atraso son de acompañamiento ("vamos a ver cómo queda tu deuda y cómo salir de esto"), nunca de culpa o regaño. La investigación sobre estigmatización de la deuda muestra que el usuario que siente vergüenza **oculta la deuda y evita buscar ayuda** — un tono punitivo empuja a cerrar la app justo cuando más ayuda se necesita.
+
+*Traza: Features.md §10 ⚠️ y 🆕. Regla intocable (dos ⚠️).*
+
+### HU-69 · Atraso repetido: simulación + confirmación (M · 🆕 · Sprint 12)
+**Como** usuario cuyo atraso se repite **quiero** que la app escale y me pida confirmar la
+nueva situación de la deuda **para** que el patrón (no el tropiezo) requiera una decisión
+explícita y la deuda se actualice solo con el estado que yo confirmo.
+
+**Criterios de aceptación**
+- [ ] Cuando el atraso se repite (segundo atraso consecutivo, o una fecha vencida que sigue sin resolverse), la app escala: muestra la misma simulación de HU-68.
+- [ ] ⚠️ Se le **pide al usuario confirmar la nueva situación** de la deuda: la deuda se actualiza solo con el estado que el usuario confirma, **nunca con una suposición de la app**.
+- [ ] La firmeza se reserva para el patrón, no para el tropiezo (el primer atraso sigue sin exigir confirmación, HU-68).
+- [ ] El tono de la confirmación sigue siendo de apoyo, nunca juzga (mismo criterio que HU-68).
+
+*Traza: Features.md §10 ⚠️ y 🆕. Regla intocable.*
+
+### HU-70 · Analizar mis deudas con la regla del 30% (M · 🆕 · Sprint 12)
+**Como** usuario con varias deudas **quiero** una opción "Analizar mis deudas con la regla
+del 30%" en el menú de salud financiera que compare mi deuda total contra mi ingreso
+mensual **para** saber si mi carga de deuda es sana (≤30% del ingreso, estándar BBVA) sin
+memorizar la regla.
+
+**Criterios de aceptación**
+- [ ] Opción en el menú de salud financiera que compara la deuda total (deudas registradas + saldo pendiente de tarjetas + cuotas tasa 0 activas) contra el ingreso mensual.
+- [ ] Saludable: **≤30%** del ingreso (BBVA); por encima, la deuda se refleja como alerta en el panel (HU-52).
+- [ ] ⚠️ Mismas reglas de datos que el simulador de tasa 0 (HU-41): datos reales de **al menos los últimos 3 meses**; si no hay suficientes, se pregunta al usuario y se le indica claramente que **no es recomendable**; los datos manuales se usan **solo para el cálculo** (nunca se persisten ni contaminan el historial).
+- [ ] (Modo Pareja) la deuda conjunta se evalúa contra el ingreso conjunto (sumas de contribuciones) y la personal contra el personal (HU-86).
+
+*Traza: Features.md §10 ⚠️ y 🆕.*
+
+---
+
+## É10 — Modo Emergencia · Sprint 13
+
+### HU-71 · Activar el Modo Emergencia con estado de ingresos (M · 🆕 · Sprint 13)
+**Como** usuario que se queda sin ingreso **quiero** activar manualmente el Modo
+Emergencia e indicar el estado de mis ingresos recurrentes (pausados o cuáles siguen
+activos) **para** que la app cambie el foco a vivir solo de mi colchón y recalcule mi
+situación con los datos reales de mi emergencia.
+
+**Criterios de aceptación**
+- [ ] El usuario lo activa **manualmente**; la app cambia el foco a gastar solo del Colchón de Emergencia (HU-47), sin tocar los demás ahorros ni los presupuestos operativos.
+- [ ] Al activarlo se indica el estado de los ingresos recurrentes:
+  - Si se **pausan** (ej. despido): la app deja de proyectar ingresos y recalcula la situación con solo el colchón.
+  - Si **siguen activos:** se indica **cuáles** continúan (ej. otro trabajo, alquiler que se recibe) y se siguen usando en los cálculos.
+- [ ] ⚠️ La activación es siempre manual: la app no lo activa sola ante ninguna señal.
+
+*Traza: Features.md §9 🆕 y ⚠️ (activación manual; ver también HU-74 para desactivación).*
+
+### HU-72 · Comportamiento ante gastos no esenciales en el modo (M · 🆕 · Sprint 13)
+**Como** usuario en Modo Emergencia **quiero** elegir si los gastos no esenciales se
+bloquean o solo se recuerdan **para** que la app se ajuste a qué tan estricto quiero
+vivir de mi colchón.
+
+**Criterios de aceptación**
+- [ ] El usuario elige el comportamiento ante gastos **no esenciales** durante el modo:
+  - **Bloquear:** la app no permite registrar gastos no esenciales mientras dure el modo.
+  - **Solo recordar:** la app permite el gasto pero se lo recuerda al usuario en cada uno.
+- [ ] La elección se puede cambiar dentro del modo.
+
+*Traza: Features.md §9 🆕.*
+
+### HU-73 · Alerta si suben los gastos esenciales en el modo (S · 🆕 · Sprint 13)
+**Como** usuario en Modo Emergencia cuyo colchón se deprime con cada gasto esencial
+**quiero** una alerta cuando los gastos esenciales aumentan durante el modo **para**
+detectar las alzas que me están comiendo mi respaldo.
+
+**Criterios de aceptación**
+- [ ] ⚠️ **Alerta cuando los gastos esenciales aumentan** durante el Modo Emergencia: el gasto esencial es el que deprime el colchón, así que cualquier alza se señaliza.
+- [ ] Usa el desglose esencial existente (HU-49).
+
+*Traza: Features.md §9 ⚠️.*
+
+### HU-74 · Desactivación manual del Modo Emergencia (S · 🆕 · Sprint 13)
+**Como** usuario que resolvió su situación de emergencia **quiero** desactivar el Modo
+Emergencia manualmente **para** que la app nunca me saque del modo por su cuenta y yo
+decida cuándo termina.
+
+**Criterios de aceptación**
+- [ ] ⚠️ El Modo Emergencia se **desactiva manualmente** cuando la situación se resuelve; la app **nunca lo apaga sola** (ni por recuperación de ingresos ni por otros eventos).
+- [ ] Al desactivar, se dispara la propuesta de reposición del colchón (HU-75).
+
+*Traza: Features.md §9 ⚠️. Regla intocable.*
+
+### HU-75 · Reponer el colchón tras el Modo Emergencia (M · 🆕 · Sprint 13)
+**Como** usuario que usó su colchón en una emergencia **quiero** que al desactivar el modo
+la app muestre cuánto bajó y sugiera cómo reponerlo **para** no quedar desprotegido ante
+la próxima crisis, que es clave de la salud financiera (BBVA).
+
+**Criterios de aceptación**
+- [ ] Al desactivar el Modo Emergencia, la app muestra cuánto bajó el colchón durante el modo.
+- [ ] Sugiere cómo reponerlo vía montos extraordinarios de ahorro (HU-29) o sobrantes de presupuesto (HU-22).
+- [ ] La sugerencia es opcional (la app no repone sola).
+- [ ] (Modo Pareja) el colchón conjunto se repone con sus propios datos del libro conjunto (HU-81).
+
+*Traza: Features.md §9 🆕.*
+
+---
+
+## É11 — Modo Pareja ⏳ · futuro (se implementa con pedido explícito)
+
+> Alcance limitado a parejas (2 miembros): sin grupos, sin N usuarios, sin jerarquía de
+> roles. Las decisiones de producto ya están tomadas en `AGENTS.md` y `Features.md` §11;
+> las reglas ⚠️ del dominio **no cambian** con el modo pareja: el dominio es puro y opera
+> sobre datos, no con identidad ni usuarios. El auth (Supabase: HU-07/HU-08 en É0) y el
+> membership viven en la capa de adapters, fuera del hexágono. El `book_id` del contrato de storage
+> (HU-03) es la reserva desde el día 1 que hace el sharing aditivo, no una reescritura.
+
+### HU-76 · Configuración de la pareja en el servidor (L · 🆕 · futuro)
+**Como** pareja con dos usuarios ya existentes en la DB de su server **quiero** configurar
+la pareja en el servidor (dos cuentas, un libro que las vincula) **para** poder compartir
+datos sin que el dominio se entera de la configuración ni existan jerarquías de roles.
+
+**Criterios de aceptación**
+- [ ] Para compartir se requiere que **el otro usuario ya exista en la DB del server** (cada quien despliega su server propio con su DB y backend).
+- [ ] La configuración de pareja se hace en el servidor (dos cuentas, un libro conjunto que las vincula); el **dominio no se entera** de la configuración (auth/membership es infraestructura de adapters, fuera del hexágono).
+- [ ] ⚠️ **Quien ejecuta la acción, decide:** las confirmaciones explícitas del producto (atraso de deuda HU-69, Modo Súper HU-37, depósitos extra de ahorro HU-29/HU-31, Modo Emergencia HU-71/HU-74) las hace el miembro que está ejecutándolas en ese momento. No hay jerarquía de roles entre miembros.
+- [ ] El alcance es solo parejas (2 miembros): sin grupos, sin N usuarios.
+
+*Traza: Features.md §11.1 ⚠️ y 🆕; AGENTS.md "Modo Pareja".*
+
+### HU-77 · Dashboard con zonas personales y en pareja (M · 🆕 · futuro)
+**Como** miembro de una pareja **quiero** que mi dashboard muestre dos zonas claramente
+etiquetadas —datos personales y datos en pareja— **para** distinguir qué número es mío y
+qué es de los dos en todo momento.
+
+**Criterios de aceptación**
+- [ ] Al configurar la pareja, la interfaz cambia: el dashboard muestra dos zonas claramente etiquetadas (datos personales / datos en pareja).
+- [ ] Cada dato del dashboard se muestra en su zona según su scope (`book_id`).
+- [ ] Sin pareja configurada, la UI es la de hoy (monousuario), sin cambios.
+
+*Traza: Features.md §11.1 🆕.*
+
+### HU-78 · Contribuciones recurrentes con sugerencia (L · 🆕 · futuro)
+**Como** miembro de una pareja con ingreso propio **quiero** definir cuánto de mi ingreso
+va a la cuenta en conjunto —monto fijo por período o % del ingreso, por contribución— con
+la app sugiriendo cambios cuando varía mi ingreso **para** mantener mi autonomía personal
+y la visibilidad conjunta de lo compartido, sin que la app aplique sola.
+
+**Criterios de aceptación**
+- [ ] La contribución es una **transferencia recurrente** de cuenta personal a cuenta de pareja, con la frecuencia del ingreso (semanal / quincenal / mensual).
+- [ ] Puede definirse como **monto fijo por período** (default) o como **% del ingreso de ese período**; el usuario elige por contribución.
+- [ ] ⚠️ La app **sugiere y nunca aplica sola:** al detectar un cambio de ingreso recurrente, sugiere actualizar la contribución (monto nuevo o %); el usuario confirma (misma filosofía ⚠️ de sugerencia siempre opcional).
+- [ ] ⚠️ El ingreso personal se registra en el libro personal de cada usuario y **no se comparte completo:** lo que se comparte es la contribución. El dashboard conjunto muestra lo contribuido, con aviso de "tu ingreso personal es X" para dar contexto sin exponer el libro personal.
+- [ ] Las contribuciones se generan determinista e idempotentemente al abrir la app, también offline (HU-84).
+
+*Traza: Features.md §11.2 ⚠️ y 🆕; AGENTS.md "Contribuciones".*
+
+### HU-79 · Qué se comparte y qué queda personal (M · 🆕 · futuro)
+**Como** miembro de una pareja **quiero** marcar como compartido lo que registro (gastos,
+presupuestos, planes de ahorro, deudas, Modo Súper al guardarlo) y que lo personal quede
+como hoy **para** controlar exactamente qué ve mi pareja sin duplicar registros.
+
+**Criterios de aceptación**
+- [ ] Compartido (libro de pareja): cuenta de pareja, gastos con marca "compartido" al registrarlos, presupuestos y categorías conjuntas, planes de ahorro y deudas conjuntos, colchón conjunto (HU-81), Modo Súper marcado como compartido al guardarlo.
+- [ ] Personal (queda como hoy): cuentas personales, gastos personales, presupuestos/categorías personales, planes personales, deudas personales, colchón personal (HU-47, sin cambios).
+- [ ] ⚠️ Los **datos manuales de los simuladores** (tasa 0 HU-41, advertencia de límite modo B HU-18, regla 30% HU-70) son per-usuario y efímeros por diseño: **nunca se comparten ni se persisten**.
+- [ ] Cada registro lleva su scope explícito desde el día 1 (`book_id`, ya reservado en HU-03): retrofitarlo después sería migrar todo.
+
+*Traza: Features.md §11.3 ⚠️ y 🆕; AGENTS.md "Qué se comparte".*
+
+### HU-80 · Modo Súper en pareja (M · 🆕 · futuro)
+**Como** miembro que inicia una compra en pareja **quiero** que las alertas me salgan a mí
+(y solo a mí) y poder guardar la compra como del libro de pareja **para** que quien ejecuta
+la acción decida, sin que cambien las reglas ⚠️ del Modo Súper.
+
+**Criterios de aceptación**
+- [ ] Lo abre el usuario que lo inicia y a él le salen las alertas (quien ejecuta la acción decide; sin jerarquía de roles).
+- [ ] Al guardarlo puede marcarlo como **compartido** y entonces queda como transacción del libro de pareja.
+- [ ] ⚠️ Las reglas del Modo Súper **no cambian**: nunca bloquea (HU-37), la alerta reaparece (HU-37), asimetría con ahorros (HU-29/HU-31).
+
+*Traza: Features.md §11.3 ⚠️ y 🆕.*
+
+### HU-81 · Colchón conjunto con la misma fórmula (M · 🆕 · futuro)
+**Como** miembro de una pareja **quiero** crear un colchón conjunto sin perder mi colchón
+personal, con la misma fórmula de meses de respaldo sobre los datos del libro conjunto
+**para** tener protección conjunta cero regla nueva: la misma función del dominio con
+distinto scope de datos.
+
+**Criterios de aceptación**
+- [ ] El usuario **no pierde su colchón personal**: sigue con el suyo (HU-47) y además puede crear un colchón conjunto.
+- [ ] El colchón conjunto aplica la **misma fórmula** de HU-47 (ahorro vs. gasto esencial mínimo) con los datos del libro conjunto (ahorro de pareja ÷ gasto esencial conjunto).
+- [ ] La meta de meses (HU-47), el simulador con slider (HU-48) y el desglose esencial (HU-49) aplican igual con scope conjunto.
+- [ ] La reposición tras el Modo Emergencia (HU-75) usa los datos del colchón correspondiente al scope.
+
+*Traza: Features.md §11.4 🆕; AGENTS.md "Colchón conjunto".*
+
+### HU-82 · Estado de sync por scope con timestamps (M · ⏳ ⚠️ · futuro)
+**Como** miembro de una pareja **quiero** que el estado de sync de mis datos de pareja se
+maneje por scope con dos timestamps y una cola de cambios pendiente **para** saber desde
+cuándo está viejo el snapshot y cuántos cambios tengo sin subir, porque con 2 miembros un
+booleano no puede decir eso.
+
+**Criterios de aceptación**
+- [ ] ⚠️ El estado de sync **no es un bit**: se maneja por scope con dos timestamps — el store local guarda `last_synced_at` por libro y el server mantiene `last_change_at` por libro (el máximo de los `updated_at` de sus registros).
+- [ ] "¿Me faltan datos de pareja?" = una sola comparación: `server.last_change_at > local.last_synced_at` → sí, sin escaneo por registro. El scope personal no necesita `last_synced_at` (sus escrituras son locales y siempre actuales).
+- [ ] Cola de cambios pendiente (>0 = cambios propios sin subir).
+- [ ] Estados de UI por zona (tri-estado): al día / snapshot con fecha visible / *n* cambios pendientes de push.
+- [ ] El indicador de datos de pareja **no es un check verde:** es la fecha de la última actualización ("datos de pareja hasta dd/mm/yyyy hh:mm").
+
+*Traza: Features.md §11.5 ⚠️; AGENTS.md "Sync y estado de sync en modo pareja".*
+
+### HU-83 · Banner offline con fecha del snapshot (M · ⏳ ⚠️ · futuro)
+**Como** miembro de una pareja con el teléfono offline **quiero** un banner visible y
+tappable que explique qué pasa y por qué, mostrando la fecha de la información que veo
+**para** saber que lo que se ve de mi pareja corresponde a la información obtenida hasta
+esa fecha, con un tono de apoyo que nunca juzga.
+
+**Criterios de aceptación**
+- [ ] ⚠️ Los datos en pareja **requieren conexión** (viven en el server); los datos personales sí funcionan offline (local-first): registrar gastos personales sin señal es un problema resuelto.
+- [ ] Banner **visible y tappable** en modo pareja con el teléfono offline.
+- [ ] Al tap, explica qué pasa y por qué: *"estás en modo pareja; como hay otra persona, los datos de tu pareja necesitan conexión. Lo que ves de tu pareja corresponde a la información obtenida hasta dd/mm/yyyy hh:mm"*.
+- [ ] Las escrituras de datos de pareja offline **no bloquean** el flujo personal; cada zona muestra su estado de forma independiente.
+- [ ] El tono del banner es de apoyo, nunca juzga.
+
+*Traza: Features.md §11.5 ⚠️; AGENTS.md "Banner offline en modo pareja".*
+
+### HU-84 · Escrituras offline encoladas en modo pareja (M · ⏳ ⚠️ · futuro)
+**Como** miembro que registra gastos o contribuciones sin señal **quiero** que mis
+escrituras de datos de pareja se encolen y se suban al reconectar, y que las contribuciones
+recurrentes se generen igual que en modo solo **para** no perder nada ni duplicar nada al
+reconectar.
+
+**Criterios de aceptación**
+- [ ] Las escrituras a datos de pareja offline se **encolan** (cola de cambios existente) y se push al reconectar.
+- [ ] Las contribuciones recurrentes se generan determinista e idempotentemente al abrir la app, igual que en modo solo.
+- [ ] El push pendiente no duplica registros ya generados ni ya subidos (idempotencia por registro, contrato de HU-03).
+- [ ] Los datos personales se escriben directo a SQLite local (siempre), sin depender de la señal.
+
+*Traza: Features.md §11.5 ⚠️; AGENTS.md "Escrituras offline en modo pareja".*
+
+### HU-85 · Aviso de conflicto al reconectar (M · ⏳ ⚠️ · futuro)
+**Como** miembro de una pareja cuyo otro miembro modificó un registro conjunto mientras yo estaba offline
+**quiero** que la app me avise en vez de sobreescribir calladamente **para** revisar el
+cambio con mi pareja antes de perder un write de dinero, con la decisión quedando en mis
+manos.
+
+**Criterios de aceptación**
+- [ ] ⚠️ Si al hacer push el server tiene un registro conjunto con `updated_at` más reciente que la base local, la app **avisa** ("tu pareja modificó X después de tu última sincronización — revisa") en vez de sobreescribir calladamente con last-write-wins.
+- [ ] Es un **aviso, no un bloqueo:** el usuario decide.
+- [ ] El tono es de apoyo, nunca juzga (mismo criterio que HU-68 y HU-69).
+- [ ] Una pérdida silenciosa de un write de dinero es aceptable solo con este aviso explícito.
+
+*Traza: Features.md §11.6 ⚠️; AGENTS.md "Conflicto al reconectar".*
+
+### HU-86 · Análisis de salud financiera por libro (M · 🆕 · futuro)
+**Como** pareja con libros personal y conjunto **quiero** que el 50/30/20, la regla del
+30% de deudas y los insights de gasto se evalúen por libro con sus ingresos correspondientes
+**para** que cada análisis use los datos correctos y no mezcle libros.
+
+**Criterios de aceptación**
+- [ ] Regla 30% de deudas (HU-70): la deuda conjunta se evalúa contra el ingreso conjunto (sumas de contribuciones); la deuda personal contra el ingreso personal.
+- [ ] 50/30/20 (HU-53): se corre sobre el libro conjunto con el ingreso conjunto.
+- [ ] Modo Emergencia (HU-71): se activa por usuario (quien lo activa decide); si un miembro pausa sus ingresos, sus contribuciones se pausan y las alertas conjuntas (peligro alto, presupuesto conjunto) reaccionan con los datos reales del período.
+- [ ] Insights de gasto (É7): personales por usuario; el libro conjunto tiene los suyos (gasto compartido, top comercios conjunto, comparativas).
+
+*Traza: Features.md §11.7.*
+
+### HU-87 · Panel de alertas con origen personal/pareja (S · 🆕 · futuro)
+**Como** miembro de una pareja con alertas de ambas zonas **quiero** que cada alerta del
+panel lleve su origen (personal / pareja) **para** saber a qué apelar cada señal sin
+ambigüedad.
+
+**Criterios de aceptación**
+- [ ] Cada alerta del panel de alertas (HU-52) lleva su origen: personal o pareja.
+- [ ] Las zonas del dashboard (HU-77) se reflejan en el panel: el usuario sabe a qué zona apela cada alerta.
+
+*Traza: Features.md §11.7.*
+
+---
+
+## Verificación de cobertura (paso 6 de la skill)
+
+### Funcionalidad de Features.md → historias
+
+| Sección de Features.md | Historias que la cubren |
+|---|---|
+| §1 Cuentas y dinero | HU-09, HU-10, HU-11 |
+| §2 Gastos y tarjetas | HU-12, HU-13, HU-14, HU-15, HU-16, HU-17, HU-18, HU-19, HU-20 |
+| §3 Modo Súper | HU-35, HU-36, HU-37, HU-38 |
+| §4 Tasa 0 | HU-39, HU-40, HU-41, HU-42, HU-43, HU-44 |
+| §5.1 Tipos de ahorro | HU-25 (y HU-28 para frecuencias) |
+| §5.2 Plan y períodos | HU-26, HU-27 |
+| §5.3 Aportes y ahorro manual | HU-28, HU-29, HU-30 |
+| §5.4 Compra de elemento | HU-31 |
+| §5.5 Retiros y pausa/eliminación | HU-32, HU-33, HU-34 |
+| §5.6 Presupuestos | HU-21, HU-22 |
+| §5.7 Interacciones (colchón suma todos los ahorros, sobrantes) | HU-47, HU-22 (ACs) |
+| §5.8 Ahorro asistido | HU-60, HU-61, HU-62, HU-63 |
+| §6 Planificación futura | HU-23, HU-24 |
+| §7 Dashboard y salud | HU-45 a HU-53 |
+| §8 Insights de gasto | HU-54 a HU-59 |
+| §9 Modo Emergencia | HU-71 a HU-75 |
+| §10 Deudas | HU-64 a HU-70 |
+| §11 Modo Pareja | HU-76 a HU-87 |
+| Decisión del autor (dic 2026): auth inicial del proyecto (registro, sesión abierta, cierre, re-login biométrico, sin auth) | HU-07 y HU-08 (É0 · Sprint 1) |
+| Decisiones de AGENTS.md sin historia propia (stack, storage, dinero) | É0 completa (HU-01 a HU-08), que incluye HU-03 (`book_id`/`user_id` nullable) y HU-08 (app sin auth) |
+
+### Reglas ⚠️ → criterios de aceptación
+
+| Regla ⚠️ (Features.md) | Codificada en |
+|---|---|
+| §1/§2: edición de montos con aviso de datos reales | HU-11, HU-13 |
+| §2: nunca se guardan números de tarjeta ni CVV | HU-14 |
+| §2: modo B — datos manuales no recomendables y solo para cálculo | HU-18 |
+| §2: evaluación por tarjeta y en total (pool) | HU-17 |
+| §2: no se rastrea compra por compra del estado | HU-19 |
+| §3: Modo Súper nunca bloquea | HU-37 |
+| §3: la alerta reaparece en la misma sesión de compra | HU-37 |
+| §3: asimetría intencional con los ahorros | HU-37 (y HU-29/HU-31 como la cara "sí se bloquea") |
+| §4: sin datos suficientes se pregunta y se indica no recomendable | HU-41 |
+| §4: datos manuales solo para el cálculo, nunca persistidos | HU-41 (y HU-18, HU-70, HU-79) |
+| §5.2: el recálculo nunca toca `total_ahorrado` | HU-27 |
+| §5.2: monto ≤ 0 pausa aportes y el extra queda retirable | HU-27 (y HU-32) |
+| §5.3: montos extraordinarios sujetos a validación de presupuesto | HU-29 |
+| §5.4: opciones A y C bloqueadas si la diferencia no cabe en el presupuesto | HU-31 |
+| §5.5: el retiro no afecta la Plata por Día | HU-32 (y HU-46) |
+| §5.8: el ahorro asistido nunca aplica sola | HU-60 (y HU-30, HU-63, HU-75, HU-78) |
+| §9: alerta si suben los gastos esenciales en el modo | HU-73 |
+| §9: activación y desactivación manuales, la app nunca apaga sola | HU-71, HU-74 |
+| §10: deudas con intereses full manuales (no calcula intereses ni calendarios) | HU-64 |
+| §10: el adelanto lo registra el usuario, la app no asume el recálculo | HU-66 |
+| §10: primer atraso = simulación inmediata sin regaño ni confirmación | HU-68 |
+| §10: el tono de atraso nunca juzga | HU-68, HU-69 (y HU-85) |
+| §10: atraso repetido exige confirmación de la nueva situación | HU-69 |
+| §10: regla 30% con mismas reglas de datos que tasa 0 | HU-70 |
+| §11: quien ejecuta la acción decide (sin jerarquía) | HU-76, HU-80 (y HU-69, HU-71 en su scope) |
+| §11: el ingreso personal no se comparte completo | HU-78 |
+| §11: datos manuales de simuladores nunca se comparten ni persisten | HU-79 |
+| §11: datos de pareja requieren conexión; personales offline OK | HU-83 |
+| §11: el estado de sync no es un bit (timestamps por scope) | HU-82 |
+| §11: banner offline visible y tappable con fecha | HU-83 |
+| §11: escrituras offline se encolan; contribuciones idempotentes | HU-84 |
+| §11: aviso de conflicto al reconectar, no bloqueo | HU-85 |
+
+### Validación INVEST
+
+- **I (Independente):** las dependencias entre épicas están explícitas en el índice y
+  las historias base (É0-É3) no dependen de features futuras. Dentro de una épica las
+  historias se pueden entregar en cualquier orden salvo las notas de "conecta con".
+- **N (Negociable):** el *cómo* queda fuera del narrativa; los AC describen el *qué*.
+- **V (Valioso):** cada "para…" articula valor para el beneficiario real (no "el usuario"
+  a secas: se usa el rol específico que se beneficia).
+- **E (Estimable):** tamaños S/M/L con guía de agrupación en sprints (sin story points).
+- **S (Small):** ninguna historia supera ~3 días; las L (HU-31, HU-40, HU-76, HU-78) son
+  el límite alto y se pueden partir en conversación con el equipo si el sprint aprieta.
+- **T (Testable):** cada AC es verificable como sí/no; las reglas ⚠️ tienen AC dedicados y
+  los tests del dominio (HU-06) protegen las intocables en CI.
+
+## Puntos abiertos (decisiones pendientes)
+
+1. **Sprint length y capacidad:** ✅ resuelto (dic 2026) — sprints de **3 semanas** con
+   capacidad ~7-9 días de trabajo (supuesto: ~3 días efectivos/semana en tiempos
+   libres). La agrupación se ajusta al ritmo real; el orden de dependencias no cambia.
+2. **Partición de las L:** abierto — HU-31 (compra de elemento), HU-40 (simulador tasa 0),
+   HU-76 (configuración de pareja) y HU-78 (contribuciones) son candidatas a split en la
+   conversación de planning, no ahora.
+3. **Supabase como auth:** ✅ resuelto (dic 2026) — el auth es **inicial del proyecto**:
+   HU-07 (registro, sesión abierta, cierre de sesión y re-login con biometría) y HU-08
+   (uso sin autenticación para una sola persona), en É0 · Sprint 1. El dominio nunca ve
+   el auth (infraestructura de adapters).
+4. **Los HU-xx históricos de Features.md:** ✅ resuelto (dic 2026) — Features.md enlaza
+   este backlog como referencia de la numeración actual; las etiquetas históricas quedan
+   como referencia del proyecto anterior.
+5. **UI por plataforma:** ✅ resuelto (dic 2026) — regla de **paridad móvil/web** en la
+   cabecera: todo lo que se puede hacer en móvil se puede hacer en web. El dominio se
+   escribe una sola vez (HU-01) y la UI de cada plataforma cubre las mismas
+   funcionalidades; no hay historias duplicadas por app.
