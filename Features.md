@@ -232,12 +232,124 @@ El gráfico de categorías (HU-19) muestra el dato; esta sección lo **explica**
 
 ---
 
+## 11. Modo Pareja ⏳ (fase futura — no implementar sin pedido explícito)
+
+Modo de operación para parejas (2 usuarios). El alcance está limitado a parejas: sin
+grupos, sin N usuarios, sin jerarquía de roles. Las decisiones de producto ya están
+tomadas y se registran en `AGENTS.md`; esta sección es el mapa de capacidades.
+
+### 11.1 Configuración de la pareja
+
+- 🆕 Para compartir datos se requiere que **el otro usuario ya exista en la DB del server**
+  (el proyecto se despliega con server propio: cada quien trae su DB y su backend). La
+  configuración de pareja se hace en el servidor (dos cuentas, un libro que las vincula);
+  el dominio no se entera de la configuración.
+- 🆕 Al configurar la pareja, **la interfaz cambia**: el dashboard pasa a mostrar dos zonas
+  claramente etiquetadas — **datos personales** y **datos en pareja** — porque el usuario
+  debe poder distinguir qué número es suyo y qué es de los dos. Sin pareja configurada,
+  la UI es la de hoy (monousuario), sin cambios.
+- ⚠️ **Quien ejecuta la acción, decide**: las confirmaciones explícitas del producto
+  (atraso de deuda, Modo Súper, depósitos extra de ahorro, Modo Emergencia) las hace el
+  miembro que está ejecutándolas en ese momento. No hay jerarquía de roles entre miembros.
+
+### 11.2 Contribuciones (ingreso personal → cuenta en pareja)
+
+- 🆕 El usuario define cuánto de su ingreso va a la cuenta en conjunto y cuánto se queda
+  para gastos personales (modelo híbrido estándar de parejas: visibilidad conjunta de lo
+  compartido + autonomía personal).
+- 🆕 La contribución es una **transferencia recurrente** de cuenta personal a cuenta de
+  pareja, con la frecuencia del ingreso (semanal / quincenal / mensual).
+- 🆕 Puede definirse como **monto fijo por período** (default) o como **% del ingreso de
+  ese período**; el usuario elige por contribución.
+- ⚠️ La app **sugiere y nunca aplica sola**: al detectar un cambio de ingreso recurrente,
+  sugiere actualizar la contribución (monto nuevo o %); el usuario confirma.
+- ⚠️ El ingreso personal se registra en el libro personal de cada usuario y **no se
+  comparte completo**: lo que se comparte es la contribución. El dashboard conjunto muestra
+  lo contribuido, con aviso de "tu ingreso personal es X" para dar contexto sin exponer
+  el libro personal.
+
+### 11.3 Qué se comparte y qué queda personal
+
+| Compartido (libro de pareja) | Personal (queda como hoy) |
+|---|---|
+| Cuenta de pareja | Cuentas personales |
+| Gastos con marca "compartido" al registrarlos | Gastos personales |
+| Presupuestos y categorías conjuntas | Presupuestos y categorías personales |
+| Planes de ahorro conjunto | Planes de ahorro personales |
+| Deudas conjuntas | Deudas personales |
+| Colchón conjunto (11.4) | Colchón personal (HU-21, sin cambios) |
+| Modo Súper marcado como compartido al guardarlo | Modo Súper normal |
+
+- 🆕 **Modo Súper en pareja**: lo abre el usuario que lo inicia y a él le salen las alertas
+  (quien ejecuta la acción decide); al guardarlo puede marcarlo como **compartido** y
+  entonces queda como transacción del libro de pareja. Las reglas ⚠️ del Modo Súper (nunca
+  bloquea, la alerta reaparece, asimetría con ahorros) no cambian.
+- ⚠️ Los **datos manuales de los simuladores** (tasa 0, advertencia de límite modo B, regla
+  30%) son per-usuario y efímeros por diseño: nunca se comparten ni se persisten.
+
+### 11.4 Colchón en pareja
+
+- 🆕 El usuario **no pierde su colchón personal**: sigue con el suyo (HU-21) y además puede
+  crear un **colchón conjunto**: la misma fórmula de HU-21 (ahorro vs. gasto esencial
+  mínimo) con los datos del libro conjunto (ahorro de pareja ÷ gasto esencial conjunto).
+- La meta de meses (HU-21B/C), el simulador con slider y el desglose esencial (HU-21D)
+  aplican igual, con scope conjunto. Es la misma función del dominio con distinto scope de
+  datos: cero regla nueva.
+
+### 11.5 Modo Pareja y offline ⚠️
+
+- ⚠️ **Los datos en pareja requieren conexión**: al haber otra persona, la información
+  conjunta vive en el server. Los datos personales sí funcionan offline (local-first):
+  el usuario puede registrar gastos personales sin señal sin problema.
+- ⚠️ En modo pareja con el teléfono offline, la app muestra un **banner visible y tappable**
+  que explica qué pasa y por qué: *"estás en modo pareja; como hay otra persona, los datos
+  de tu pareja necesitan conexión. Lo que ves de tu pareja corresponde a la información
+  obtenida hasta dd/mm/yyyy hh:mm"*.
+- ⚠️ El estado de sync de datos en pareja **no es un bit** (con 2 miembros un booleano no
+  puede decir desde cuándo está viejo ni si hay cambios sin subir). Se maneja **por scope**
+  con dos timestamps: el store local guarda `last_synced_at` por libro y el server mantiene
+  `last_change_at` por libro. Faltan datos de pareja = `server.last_change_at >
+  local.last_synced_at`; más la cola de cambios pendiente (>0 = cambios sin subir).
+  Estados de UI por zona: al día / snapshot con fecha visible / *n* cambios pendientes.
+  El detalle de implementación está en `AGENTS.md`.
+- Las escrituras a datos en pareja offline se **encolan** (cola de cambios existente) y se
+  suben al reconectar; las contribuciones recurrentes se generan determinista e
+  idempotentemente al abrir la app, igual que solo.
+
+### 11.6 Conflicto al reconectar ⚠️
+
+- ⚠️ Si al hacer push el server tiene un registro conjunto con `updated_at` más reciente
+  que la base local, la app **avisa** ("tu pareja modificó X después de tu última
+  sincronización — revisa") en vez de sobreescribir calladamente con last-write-wins.
+  Es un aviso, no un bloqueo: el usuario decide. El tono es de apoyo, nunca juzga
+  (mismo criterio que las secciones 9 y 10).
+
+### 11.7 El resto de las funcionalidades en modo pareja
+
+- **Regla 30% de deudas** (sección 10): la deuda conjunta se evalúa contra el ingreso
+  conjunto (sumas de contribuciones); la deuda personal contra el ingreso personal.
+- **50/30/20** (sección 7): se corre sobre el libro conjunto con el ingreso conjunto.
+- **Modo Emergencia** (sección 9): se activa por usuario (quien lo activa decide); si un
+  miembro pausa sus ingresos, sus contribuciones se pausan y las alertas conjuntas
+  (peligro alto, presupuesto conjunto) reaccionan con los datos reales del período.
+- **Insights de gasto** (sección 8): personales por usuario; el libro conjunto tiene los
+  suyos (gasto compartido, top comercios conjunto, comparativas).
+- **Panel de alertas** (sección 7): cada alerta lleva su origen (personal / pareja), para
+  que el usuario sepa a qué apelar.
+
+---
+
 ## Notas de sincronización con otros documentos
 
 - Las secciones marcadas 🆕 **rediseñan o amplían** el alcance del producto:
   - El punto 5 (ahorro) reescribe las HUs de ahorro existentes (HU-12, HU-12B, HU-13): tipos SIMPLE/LISTA, plan de períodos, compra con tarjeta/diferencia pendiente, ahorro manual, montos extraordinarios y pausa/eliminación de planes. El HU-21 (colchón) solo cambia su texto descriptivo, no su lógica.
   - El simulador de tasa 0 (punto 4), los insights de gasto (punto 8), el campo comercio (punto 2) y el ahorro asistido (5.8) son **funcionalidades nuevas sin HU asignada todavía**: los IDs se definirán cuando se vuelva a planear el proyecto sobre este documento.
   - También nuevas sin HU: saldo inicial de cuentas, estado de cuenta + recordatorio de corte (con la orientación "pagar el estado completo, no el mínimo"), fecha de corte quincenal configurable, edición/borrado con aviso de datos reales, gestión de categorías, panel de alertas priorizado, forma de pago en el Modo Súper, **advertencia configurable de utilización del límite (3 modos, reemplaza el 90% fijo de HU-05/HU-18)**, **Modo Emergencia (sección 9) + reposición del colchón al desactivarlo**, **Deudas (sección 10: registro manual, recordatorios de pago con opción ya pagado/no pagado, adelanto con efecto de cuotas indicado por el usuario y simulación de atraso desde el primer atraso con tono de apoyo —confirmación de la nueva situación solo cuando el atraso se repite)**, **"Analizar mi presupuesto con la regla 50/30/20"** (sección 7), **"Analizar mis deudas con la regla del 30%"** (sección 10) y **"Buscar gastos hormiga"** (sección 8).
+- **Modo Pareja (sección 11)** es una funcionalidad futura nueva sin HU asignada todavía:
+  las decisiones de producto ya están tomadas (quién decide, contribuciones con monto fijo
+  o %, colchón conjunto, comportamiento offline con fecha de snapshot, sync por scope con
+  timestamps y aviso de conflicto al reconectar). Se documenta aquí como mapa de
+  capacidades y se implementará después, con pedido explícito.
 - **Eliminaciones de alcance aplicadas en este documento**:
   - HU-17 (recordatorios personalizados con push + snooze): fuera de alcance — el menor valor para los objetivos del producto y el más costoso de implementar.
   - Aportes de ahorro **diarios**: eliminados en el rediseño (frecuencias válidas: semanal, quincenal, mensual).
