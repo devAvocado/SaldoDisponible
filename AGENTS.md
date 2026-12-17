@@ -108,45 +108,61 @@ conoce identidad ni usuarios.
   infraestructura de los adapters, nunca del dominio (el diseño es hexagonal: núcleo puro en
   el centro, puertos = contratos de storage, adapters intercambiables). El backend solo se
   justifica como fuente de verdad de la web (que es solo online) y sync opcional del móvil.
+  El detalle actual de auth y conexión a la DB está en "OnlineAdapter: multi-DB + auth"
+  abajo.
 - Dos contratos, no uno: `OnlineAdapter` (DBs en la nube) y `LocalStore` (store offline).
 - **Móvil (Expo):** híbrido offline-first. Escrituras siempre a SQLite local (expo-sqlite, defecto) → cola de cambios pendiente → push cuando hay conexión; pull al abrir/entrar a primer plano. Con `storage.config.json` sin sección `online`, el móvil funciona 100% offline.
 - **Web (Angular):** solo online. Sin store local; sin conexión la app lo comunica (no hay fallback).
 - Adapters se agregan en `packages/storage/adapters/<nombre>/`; el nombre se selecciona en `storage.config.json` vía `registry.ts`.
 - **Suite de conformidad única** (`conformance-tests.ts`): todo adapter debe pasarla. Mantenerla al día cuando el contrato cambie.
-- Adapters remotos hablan con un microservicio/API (TLS), **nunca** conexión directa a la DB desde el cliente.
+- Conexión a la DB: el adapter es dueño de la conexión (driver + credenciales). Con la DB
+  self-hosted del usuario la app se conecta directa vía driver; si el backend usa el
+  adapter, la app habla con el backend vía API (TLS) y no toca la DB (ver
+  "OnlineAdapter: multi-DB + auth" abajo).
 - Conflictos de sync: **last-write-wins por registro** con `updated_at`.
 - Backups (móvil): export completo desde SQLite local con schema versionado; el mismo mecanismo sirve para restore. En web el backup es la DB online.
 - Aportes automáticos de ahorro y transacciones recurrentes: generación **determinista e idempotente por período** al abrir la app (sin scheduler en background). El push pendiente no debe duplicar generados ya.
 
-### Backend online: Supabase (plan — se construye con pedido explícito)
+### OnlineAdapter: multi-DB + auth (plan — se construye con pedido explícito)
 
-Candidato primario para el "backend tonto": **Supabase free** como implementación de
-`OnlineAdapter`. No se construye aún; solo se justifica con la app web (que es solo online)
-o con el Modo Pareja. El MVP móvil sigue funcionando 100% offline sin backend.
+Dos concerns separados, ambos infraestructura (fuera del dominio):
 
-- **Qué da gratis y encaja en el hexágono:** Postgres gestionado (500 MB free sobran: el
-  dataset es <2 MB), Supabase Auth (dos cuentas pre-existentes para pareja) y **RLS por
-  `book_id`** — el sharing de pareja resuelto en la capa de infraestructura, nunca en el
-  dominio. La app habla con PostgREST (API HTTP + TLS sobre Postgres), no con la DB
-  directa: se respeta la regla de adapters remotos.
-- **El contrato de storage NO cambia:** Supabase es solo un adapter más de `OnlineAdapter`.
-  El diseño queda abierto para cualquier DB (fallback: Postgres propio o un backend propio
-  con el mismo contrato, sin tocar las apps).
-- **Cero lógica de negocio en el server (se preserva la regla ⚠️):** auth y RLS son
-  infraestructura; el manejo de sync (`last_synced_at` vs `last_change_at`, cola de cambios,
-  aviso de conflicto al reconectar) lo hace el **adapter cliente**, no la DB. Como mucho,
-  un trigger trivial de `updated_at`.
-- **Caveats del free tier (documentados, aceptados):**
-  - El proyecto se **pausa tras 7 días sin actividad en la DB**. Con uso normal no se
-    duerme: el pull al abrir/entrar a primer plano cuenta como actividad. El caso borde
-    real: una semana sin abrir la app → el primer sync tarda unos minutos en restaurar
-    (retraso puntual, no caída).
-  - Backups limitados: el mecanismo de export/backup del móvil queda como red de seguridad.
-  - No pide tarjeta (a diferencia de las opciones VPS free tipo Oracle).
-- **Decisión de Modo Pareja que se revisa con Supabase:** el modelo "cada quien despliega
-  su server propio con su DB y backend" pasa a ser **un mismo proyecto compartido** por la
-  pareja (2 usuarios de auth, RLS por libro). Se confirma al implementar el Modo Pareja.
-- **Dinero:** BIGINT en Postgres, como ya está decidido arriba.
+- **Auth / identidad / membership → Supabase** (futuro): cuentas (dos usuarios
+  pre-existentes en el caso de pareja) y el vínculo de la pareja. Supabase **no es la
+  definición de online DB**. Caveats del free tier: se pausa tras 7 días de inactividad
+  (con uso normal no se duerme: abrir la app genera actividad), backups limitados y no
+  pide tarjeta.
+- **Conexión de datos → `OnlineAdapter`**: el contrato queda como está. **Tres adapters**
+  demuestran la flexibilidad: `postgres`, `mongo` y `mssql`. La DB real se aprovisiona
+  **por fuera** del proyecto (cada quien trae la suya); dentro del repo solo viven los
+  adapters y la selección en `storage.config.json`. Durante el desarrollo se usa
+  **Postgres** por facilidad.
+- **El adapter es dueño de la conexión**: driver, credenciales y las rarezas de cada motor
+  viven dentro del adapter (p. ej. Mongo guarda el dinero como `Long`/int64, no `double`).
+  Lo usa la app directa (modelo self-hosted: el usuario es dueño de su DB) o lo usa el
+  backend; la app/backend solo llaman su interfaz.
+- **Condición que cumple cualquier adapter** (lo que verifica `conformance-tests.ts`):
+  1. Dinero entero sin decimales por motor: SQLite `INTEGER`, Postgres `BIGINT`, SQL Server
+     `BIGINT`, Mongo `Long`/int64.
+  2. `book_id` (scope) en cada registro.
+  3. `updated_at` por registro para LWW.
+  4. Pull "desde timestamp": registros con `updated_at > last_synced_at`.
+  5. Push idempotente por registro — sin transacciones multi-registro (resuelve el caveat
+     de Mongo standalone, que no tiene transacciones).
+  6. Cero lógica de negocio (persistencia pura); el manejo de sync (`last_synced_at` vs
+     `last_change_at`, cola de cambios, aviso de conflicto) lo hace el adapter cliente.
+  7. Pasar la suite de conformidad.
+- **Regla de conexión refinada:** el "nunca conexión directa" aplica al **backend de sync
+  compartido** (cuando el backend usa el adapter, la app habla con el backend vía API/TLS y
+  no toca la DB). Para la **DB self-hosted del usuario**, la app se conecta directa vía
+  driver: aceptado con sus caveats (credenciales en el cliente, la DB debe ser alcanzable —
+  es self-hosted/portfolio, no un SaaS multitenant).
+- **Caveat de pareja (documentado, no diseñado aún):** el modo pareja con RLS funciona
+  limpio en la ruta **Supabase Postgres** (auth + RLS + datos unificados); con los adapters
+  multi-DB self-hosted el membership se maneja aparte. Se confirma al implementar el Modo
+  Pareja.
+- **Dinero:** `BIGINT` en Postgres/SQL Server y `Long` en Mongo, consistente con la sección
+  "Dinero" de arriba.
 
 ## Dinero
 
