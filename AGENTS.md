@@ -5,8 +5,12 @@ Repo: `github.com/devAvocado/SaldoDisponible` · Licencia **MIT** · Hash del re
 
 ## Estado actual
 
-- **Solo documentación.** No hay código todavía: sin `package.json`, sin monorepo scaffolded, sin CI.
-- El primer paso cuando se implemente es crear el monorepo con la estructura de abajo y arrancar por `packages/domain` con los tests de las reglas ⚠️.
+- **Scaffold del monorepo creado (HU-01, dic 2026):** pnpm workspaces con la estructura de
+  abajo. `packages/domain` y `packages/storage` (contratos vacío por ahora), `apps/mobile`
+  (Expo, TypeScript) y `apps/web` (Angular). Las apps consumen el dominio vía
+  `workspace:*` (`@saldo-disponible/domain`). Sin tests aún (HU-06) y sin CI.
+- El primer paso de implementación real es arrancar por `packages/domain` con el modelo de
+  dinero multi-moneda (HU-02) y los tests de las reglas ⚠️.
 
 ## Fuente de verdad: `Features.md`
 
@@ -83,10 +87,12 @@ conoce identidad ni usuarios.
 ### Reservado gratis desde el día 1 (para que el sharing sea aditivo, no reescritura)
 
 1. `book_id` (o equivalente) en cada registro del contrato de storage, con scope explícito.
-2. Redactar reglas ⚠️ sin asumir identidad implícita: "un miembro confirma", "el plan se
+2. `currency` en cada registro del contrato de storage (misma lógica que `book_id`: es una
+   columna hoy; retrofitarlo después sería migrar todo). Defecto ₡ (CRC), opcional USD.
+3. Redactar reglas ⚠️ sin asumir identidad implícita: "un miembro confirma", "el plan se
    pausa" — el dominio opera sobre datos; no escribir asunciones de identidad en sus textos
    ni en sus firmas (no pasar user-id a las funciones puras, solo datos financieros).
-3. Mantener el dominio libre de identidad (ya es así): auth y membership viven en la capa
+4. Mantener el dominio libre de identidad (ya es así): auth y membership viven en la capa
    de infraestructura/adapters.
 
 ## Stack (decidido, no reabrir)
@@ -170,16 +176,19 @@ Dos concerns separados, ambos infraestructura (fuera del dominio):
   viene del JWT de Supabase y el adapter lo usa para acotar registros (libros del usuario).
   El dominio nunca ve el `user_id` (regla ya existente): es infraestructura del adapter.
 - **Condición que cumple cualquier adapter** (lo que verifica `conformance-tests.ts`):
-  1. Dinero entero sin decimales por motor: SQLite `INTEGER`, Postgres `BIGINT`, SQL Server
-     `BIGINT`, Mongo `Long`/int64.
-  2. `book_id` (scope) en cada registro.
-  3. `updated_at` por registro para LWW.
-  4. Pull "desde timestamp": registros con `updated_at > last_synced_at`.
-  5. Push idempotente por registro — sin transacciones multi-registro (resuelve el caveat
+  1. Dinero entero en minor units por moneda y motor: SQLite `INTEGER`, Postgres `BIGINT`,
+     SQL Server `BIGINT`, Mongo `Long`/int64 (₡ = colones enteros, $ = centavos enteros).
+  2. `currency` en cada registro (por registro, no por adapter ni por libro).
+  3. `book_id` (scope) en cada registro.
+  4. `updated_at` por registro para LWW.
+  5. Pull "desde timestamp": registros con `updated_at > last_synced_at`.
+  6. Push idempotente por registro — sin transacciones multi-registro (resuelve el caveat
      de Mongo standalone, que no tiene transacciones).
-  6. Cero lógica de negocio (persistencia pura); el manejo de sync (`last_synced_at` vs
+  7. Cero lógica de negocio (persistencia pura); el manejo de sync (`last_synced_at` vs
      `last_change_at`, cola de cambios, aviso de conflicto) lo hace el adapter cliente.
-  7. Pasar la suite de conformidad.
+     Idem con los rates de cambio: el adapter los cachea con su timestamp, el contrato no
+     los calcula.
+  8. Pasar la suite de conformidad.
 - **Regla de conexión refinada:** el "nunca conexión directa" aplica al **backend de sync
   compartido** (cuando el backend usa el adapter, la app habla con el backend vía API/TLS y
   no toca la DB). Para la **DB self-hosted del usuario**, la app se conecta directa vía
@@ -194,7 +203,36 @@ Dos concerns separados, ambos infraestructura (fuera del dominio):
 
 ## Dinero
 
-- Moneda única: **colones costarricenses (₡)**, siempre **enteros sin céntimos** en todo el contrato de storage (INTEGER en SQLite, BIGINT en Postgres). Ningún adapter introduce decimales por accidente.
+- Multi-moneda desde el día 1 (decisión del autor dic 2026): **colones costarricenses (₡)**
+  (defecto) y **dólares (USD)** (opcional), por registro. Cada registro lleva su `currency`
+  explícita en el contrato de storage.
+- Montos siempre **enteros en minor units por moneda**: ₡ = colones enteros sin céntimos,
+  $ = centavos enteros (2 decimales). En todo el contrato de storage (INTEGER en SQLite,
+  BIGINT en Postgres/SQL Server, Long en Mongo). Ningún adapter introduce decimales por
+  accidente.
+- El tipo de dinero del dominio es `Money { currency, amount: entero }`; la moneda es parte
+  del tipo y ninguna operación mezcla monedas sin una conversión explícita como input.
+- **Rates de cambio (₡↔$) son infraestructura de adapters, nunca del dominio:** fetch
+  automático de una API pública con cache offline (sin señal se usa el último rate cacheado
+  con su timestamp). El dominio recibe el rate como dato cuando necesita convertir; nunca lo
+  busca ni lo persiste por sí solo.
+- ⚠️ **Fidelidad histórica:** un registro conserva su moneda original y el rate usado al
+  registrarse; el recálculo nunca re-convierte datos viejos con el rate de hoy.
+- ⚠️ **Las conversiones son solo para agregación/visualización:** el registro original nunca
+  se sobrescribe con una versión convertida.
+- El rate viejo se muestra con su fecha (mismo patrón que el estado de sync de Modo Pareja:
+  estado de datos con fecha visible, no un check verde).
+- **Rates (decidido dic 2026):** la fuente es Frankfurter (`api.frankfurter.dev`) con
+  `providers=bccr` — gratis, sin API key y con los datos oficiales del BCCR vía endpoint
+  de proveedor. (El servicio web gratuito antiguo del BCCR se deshabilitó el 30/06/2026;
+  la API oficial SDDE exige registro + token y queda como alternativa documentada, no
+  adoptada.) Cadencia: máximo un fetch por día, *lazy* al abrir/entrar a primer plano si
+  el rate cacheado es de un día hábil anterior al último publicado; sin scheduler en
+  background (mismo patrón que la generación determinista al abrir la app). Si el fetch
+  falla se queda el cache. El rate viejo se muestra con su fecha y una advertencia de
+  apoyo: "el rate es del dd/mm/yyyy y todavía no se ha sincronizado con el actual"
+  (mismo patrón que el banner de sync de Modo Pareja). El fetch se implementa con la
+  primera conversión de montos de distintas monedas, no en el Sprint 1.
 
 ## Reglas de negocio frecuentes (verificar contra Features.md antes de codificar)
 
@@ -206,4 +244,7 @@ Dos concerns separados, ambos infraestructura (fuera del dominio):
 ## Convenciones del repo
 
 - Documentación y textos de producto en español.
-- No hay comandos de build/test aún; cuando se agreguen, documentarlos aquí con el comando exacto (incluyendo el orden de verificación).
+- Build del monorepo: `pnpm -r build` desde la raíz (corre en orden topológico: dominio →
+  storage → apps). Typecheck de mobile: `npx tsc --noEmit` en `apps/mobile` (obligatorio
+  antes de dar cualquier tarea mobile por terminada, según su AGENTS.md local). Los
+  comandos de test se documentarán aquí en HU-06 con su orden de verificación.

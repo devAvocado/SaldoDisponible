@@ -14,7 +14,12 @@
 - ⏳ = fase futura (Should/Could Have)
 - 🆕 = funcionalidad nueva o rediseñada (rediseño del ahorro, insights de gasto, simulador de tasa 0 y modo emergencia, dic 2026)
 - ⚠️ = regla de negocio crítica que debe preservarse
-- Moneda única: **colones costarricenses (₡)**, enteros sin céntimos (BIGINT en Postgres, INTEGER en SQLite)
+- Multi-moneda por registro (dic 2026): **colones costarricenses (₡)** (defecto) y
+  **dólares (USD)** (opcional). Montos siempre enteros en minor units por moneda (₡ =
+  colones enteros sin céntimos, $ = centavos enteros; BIGINT en Postgres/SQL Server,
+  INTEGER en SQLite, Long en Mongo). Cada registro lleva su `currency`. Las conversiones
+  ₡↔$ son solo para agregación/visualización y un registro conserva su moneda original y
+  el rate usado al registrarse (recálculo nunca re-convierte datos viejos).
 
 ---
 

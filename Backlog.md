@@ -21,6 +21,16 @@
 > **Paridad móvil/web:** todo lo que se puede hacer en la app móvil se puede hacer en
 > la web — mismo dominio compartido (HU-01), y la UI de cada plataforma cubre las
 > mismas funcionalidades de su épica.
+>
+> **Multi-moneda (decisión del autor dic 2026):** la app soporta ₡ (CRC, defecto; colones
+> enteros sin céntimos) y $ (USD, opcional; centavos enteros) por registro. El campo
+> `currency` se reserva en el contrato de storage desde el día 1 (HU-03), igual que
+> `book_id`. Los rates de cambio son infra de adapters (fetch automático con cache
+> offline), nunca del dominio. Las 3 reglas ⚠️ de conversión están en `AGENTS.md`
+> "Dinero" y se codifican en HU-02/HU-03/HU-06. Las HUs futuras (HU-09 en adelante) no
+> cambian de alcance, pero cuando implementen una agregación que sume montos de
+> distintas monedas deberán decidir moneda/rate según esas reglas ⚠️ (conversión solo
+> para agregación/visualización; fidelidad histórica del registro original).
 
 ## Índice de épicas (orden de dependencias)
 
@@ -70,17 +80,24 @@ negocio una sola vez y que ambas apps calculen el mismo dinero con el mismo cód
 
 *Traza: AGENTS.md "Stack" y "Arquitectura de almacenamiento".*
 
-### HU-02 · Modelo de dinero entero en el dominio (M · enabler)
-**Como** autor del proyecto **quiero** que el dominio represente el dinero como enteros
-de colones (₡) sin céntimos **para** que nunca aparezcan errores de redondeo ni decimales
-en ningún cálculo de la app.
+### HU-02 · Modelo de dinero multi-moneda en el dominio (M · enabler)
+**Como** autor del proyecto **quiero** que el dominio represente el dinero como un tipo
+`Money { currency, amount: entero }` con moneda por registro (₡ defecto, $ opcional) y
+amounts enteros en minor units por moneda **para** que nunca aparezcan errores de
+redondeo ni decimales en ningún cálculo, y que la multi-moneda sea parte del modelo desde
+el día 1 sin retrofit.
 
 **Criterios de aceptación**
-- [ ] El tipo de dinero del dominio es entero (sin decimales) y único para toda la app.
-- [ ] Tests del dominio verifican que ninguna operación (suma, resta, reparto de períodos) produce decimales.
-- [ ] El contrato de storage usa enteros (INTEGER en SQLite, BIGINT en Postgres/SQL Server, Long en Mongo).
+- [ ] El tipo de dinero del dominio es `Money { currency: 'CRC' | 'USD', amount: entero }`: el amount es entero en **minor units por moneda** (₡ = colones enteros sin céntimos, $ = centavos enteros) y es único para toda la app.
+- [ ] La moneda es parte del tipo: ninguna operación (suma, resta, reparto de períodos) mezcla monedas sin una conversión explícita como input.
+- [ ] Tests del dominio verifican que ninguna operación produce decimales en ₡ ni en $.
+- [ ] El dominio recibe el rate de cambio como dato cuando convierte; nunca lo busca ni lo persiste (rates = infra de adapters, con cache offline).
+- [ ] ⚠️ Fidelidad histórica: el recálculo nunca re-convierte datos viejos con el rate de hoy (un registro conserva su moneda original y el rate usado al registrarse).
+- [ ] ⚠️ Las conversiones son solo para agregación/visualización: el registro original nunca se sobrescribe con una versión convertida.
+- [ ] El contrato de storage usa enteros por moneda (INTEGER en SQLite, BIGINT en Postgres/SQL Server, Long en Mongo).
 
-*Traza: AGENTS.md "Dinero"; Features.md convención de moneda.*
+*Traza: AGENTS.md "Dinero" (multi-moneda dic 2026, reglas ⚠️ de conversión);
+Features.md convención de moneda (pendiente de actualización: aún dice "moneda única").*
 
 ### HU-03 · Contratos de storage con scope y sync (M · enabler)
 **Como** autor del proyecto **quiero** dos contratos de almacenamiento (`OnlineAdapter` y
@@ -91,6 +108,7 @@ la app pueda funcionar sin autenticarse.
 **Criterios de aceptación**
 - [ ] Contratos `OnlineAdapter` y `LocalStore` definidos como puertos (hexagonal), sin lógica de negocio.
 - [ ] Cada registro del contrato de storage lleva `book_id` (scope personal o conjunto, aunque hoy sea usuario único).
+- [ ] Cada registro del contrato de storage lleva `currency` ('CRC' o 'USD', defecto 'CRC'), con el monto como entero en minor units por moneda (misma reserva "gratis desde el día 1" que `book_id`; retrofitarlo después sería migrar todo).
 - [ ] Cada registro lleva `updated_at` para last-write-wins por registro.
 - [ ] Pull "desde timestamp": trae registros con `updated_at > last_synced_at`.
 - [ ] Push idempotente por registro, sin transacciones multi-registro (compatible con Mongo standalone).
@@ -106,7 +124,7 @@ almacenamiento del móvil es confiable y que cualquier adapter online es interca
 
 **Criterios de aceptación**
 - [ ] Adapter `LocalStore` con expo-sqlite (adapter por defecto del móvil).
-- [ ] `conformance-tests.ts` como suite única: todo adapter la pasa (dinero entero por motor, `book_id`, `updated_at`, pull desde timestamp, push idempotente, cero lógica de negocio).
+- [ ] `conformance-tests.ts` como suite única: todo adapter la pasa (dinero entero en minor units por motor y moneda —₡ colones, $ centavos—, `currency` en cada registro, `book_id`, `updated_at`, pull desde timestamp, push idempotente, cero lógica de negocio; el adapter cachea los rates con su timestamp, el contrato no los calcula).
 - [ ] La suite se mantiene al día cuando cambia el contrato.
 
 *Traza: AGENTS.md "Arquitectura de almacenamiento" (híbrido offline-first, suite única).*
@@ -1260,7 +1278,7 @@ ambigüedad.
 | §10 Deudas | HU-64 a HU-70 |
 | §11 Modo Pareja | HU-76 a HU-87 |
 | Decisión del autor (dic 2026): auth inicial del proyecto (registro, sesión abierta, cierre, re-login biométrico, sin auth) | HU-07 y HU-08 (É0 · Sprint 1) |
-| Decisiones de AGENTS.md sin historia propia (stack, storage, dinero) | É0 completa (HU-01 a HU-08), que incluye HU-03 (`book_id`/`user_id` nullable) y HU-08 (app sin auth) |
+| Decisiones de AGENTS.md sin historia propia (stack, storage, dinero) | É0 completa (HU-01 a HU-08), que incluye HU-02 (dinero multi-moneda), HU-03 (`book_id`/`currency`/`user_id` nullable) y HU-08 (app sin auth) |
 
 ### Reglas ⚠️ → criterios de aceptación
 
@@ -1298,6 +1316,9 @@ ambigüedad.
 | §11: banner offline visible y tappable con fecha | HU-83 |
 | §11: escrituras offline se encolan; contribuciones idempotentes | HU-84 |
 | §11: aviso de conflicto al reconectar, no bloqueo | HU-85 |
+| AGENTS.md "Dinero" (multi-moneda dic 2026): fidelidad histórica — el recálculo nunca re-convierte datos viejos con el rate de hoy | HU-02 (tipo y tests de dominio; las agregaciones futuras la respetan) |
+| AGENTS.md "Dinero": las conversiones son solo para agregación/visualización — el registro original nunca se sobrescribe | HU-02 (tipo y tests); HU-45/HU-54 en adelante al agregar montos de distintas monedas |
+| AGENTS.md "Dinero": el rate viejo se muestra con su fecha (estado de datos con fecha visible, no check verde) | HU-03 (el adapter cachea el rate con su timestamp); la UI lo muestra al implementar la primera conversión |
 
 ### Validación INVEST
 
@@ -1332,3 +1353,14 @@ ambigüedad.
    cabecera: todo lo que se puede hacer en móvil se puede hacer en web. El dominio se
    escribe una sola vez (HU-01) y la UI de cada plataforma cubre las mismas
    funcionalidades; no hay historias duplicadas por app.
+6. **Rates de cambio multi-moneda:** ✅ resuelto (dic 2026) — el modelo es multi-moneda
+   por registro (₡ defecto, $ opcional), el campo `currency` se reserva en HU-03 y los
+   rates son infra de adapters con fetch automático + cache offline (nunca del dominio).
+   Fuente decidida: Frankfurter con `providers=bccr` (gratis, sin API key, datos
+   oficiales del BCCR; el servicio web antiguo del BCCR se deshabilitó el 30/06/2026 y
+   la API oficial SDDE exige token — alternativa documentada, no adoptada). Cadencia:
+   máximo un fetch por día, lazy al abrir/entrar a primer plano si el cache es de un día
+   hábil anterior; sin scheduler en background. Rate viejo: se muestra con su fecha y
+   aviso de apoyo ("el rate es del dd/mm/yyyy y todavía no se ha sincronizado con el
+   actual"). Las reglas ⚠️ de conversión están en `AGENTS.md` "Dinero"; el fetch se
+   implementa con la primera conversión de montos de distintas monedas, no en el Sprint 1.
