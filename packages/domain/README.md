@@ -4,9 +4,17 @@ Reglas puras TS de la app: el único lugar donde vive la lógica de negocio.
 
 ## Qué contiene
 
-- `src/index.ts` — entry point público. Hoy solo `saludoDesdeDominio()`, una
-  función trivial del scaffold (HU-01) que verifica que ambas apps importan el
-  mismo paquete de dominio; se sustituye por el dominio real desde HU-02.
+- `src/money.ts` — modelo de dinero multi-moneda (HU-02): tipo `Money { currency:
+  'CRC' | 'USD', amount: entero }`, constructor validado por moneda, suma y
+  resta que se niegan a mezclar monedas, reparto de períodos con redondeo hacia
+  arriba y conversión que exige el rate como input explícito.
+- `src/index.ts` — entry point público; reexporta el módulo de dinero y conserva
+  `saludoDesdeDominio()`, la función trivial del scaffold (HU-01) que verifica
+  que ambas apps importan el mismo paquete. Se retirará cuando las apps
+  consuman el dominio real.
+- `test/money.test.ts` — tests del modelo de dinero (runner nativo de Node, cero
+  dependencias): sin decimales en ₡ ni en $, sin mezclar monedas sin conversión
+  explícita, reparto con redondeo hacia arriba y conversión no destructiva.
 
 ## Decisiones y reglas
 
@@ -14,15 +22,35 @@ Reglas puras TS de la app: el único lugar donde vive la lógica de negocio.
   decisiones de producto intocables: nunca se "arreglan", se preservan.
 - El dominio es puro y opera sobre datos: no conoce identidad, usuarios, UI ni
   storage. No pasar user-id a las funciones puras, solo datos financieros.
-- El tipo de dinero será `Money { currency, amount: entero }` (HU-02): la moneda
-  es parte del tipo y ninguna operación mezcla monedas sin una conversión
-  explícita como input.
+- Dinero multi-moneda (HU-02): ₡ (CRC, defecto, colones enteros sin céntimos) y
+  $ (USD, centavos enteros). El `amount` es siempre entero en minor units de su
+  moneda; el constructor rechaza decimales, así que decimales no existen en el
+  modelo y ninguna firma intermedia los arrastra.
+- La moneda es parte del tipo: suma/resta entre monedas distintas lanzan error.
+  La única ruta entre monedas es `convertir`, que exige el rate como input
+  explícito. El dominio nunca busca ni persiste rates: son infra de adapters
+  (Frankfurter con `providers=bccr` y cache offline).
+- ⚠️ Fidelidad histórica: el recálculo nunca re-convierte datos viejos con el
+  rate de hoy; un registro conserva su moneda original y el rate usado al
+  registrarse.
+- ⚠️ Las conversiones son solo para agregación/visualización: `convertir`
+  devuelve un `Money` nuevo y nunca sobrescribe el registro original
+  (`Money` es inmutable, congelado).
+- El reparto de períodos (preparación para HU-27) redondea hacia arriba por
+  período, siempre en minor units de la moneda: sin decimales en ₡ ni en $.
+- El `rate` de `convertir` se expresa en mayor-units de la moneda destino por
+  cada 1 mayor-unit de la moneda origen (la forma que devuelve Frankfurter); el
+  resultado se redondea a entero en minor units de destino.
 
 ## Contrato / interfaz pública
 
 - Se consume con `import { ... } from '@saldo-disponible/domain'` (workspace
   `workspace:*` desde ambas apps).
+- API de dinero: `crearMoneda(currency, amount)`, `sumar`, `restar`,
+  `repartirEnPeriodos(monto, periodos)`, `convertir(monto, rate, destino)`.
 - Build a `dist/` con `tsc` (ESM, strict, NodeNext). Sin dependencias de runtime.
+- Tests: `pnpm --filter @saldo-disponible/domain test` (runner nativo de Node,
+  cero deps). El runner del monorepo se formaliza en HU-06.
 
 ## Qué NO va aquí
 
