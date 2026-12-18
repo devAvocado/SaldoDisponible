@@ -12,7 +12,9 @@ funcional es `Features.md`; todo el código se deriva de él.
 - `AGENTS.md` — reglas globales del repo: stack, dinero multi-moneda, arquitectura de almacenamiento, modo pareja.
 - `Features.md` — única especificación funcional (🟢 MVP actual, ⏳ futuro, 🆕 rediseño, ⚠️ regla crítica intocable).
 - `Todo.md` / `Backlog.md` — backlog con las historias (HU-xx) y su estado.
-- `.opencode/skills/documentacion-readme/` — skill que exige un README por carpeta y cero comentarios en el código.
+  (`Todo.md` es local: está en `.gitignore`, no se comparte en el repo remoto.)
+- `.opencode/` — skills usadas en este proyecto (documentación por README,
+  cierre de HU). Es local: está en `.gitignore`, no se comparte en el repo remoto.
 
 ## Decisiones y reglas
 

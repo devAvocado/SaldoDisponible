@@ -248,3 +248,8 @@ Dos concerns separados, ambos infraestructura (fuera del dominio):
   storage → apps). Typecheck de mobile: `npx tsc --noEmit` en `apps/mobile` (obligatorio
   antes de dar cualquier tarea mobile por terminada, según su AGENTS.md local). Los
   comandos de test se documentarán aquí en HU-06 con su orden de verificación.
+- **Los commits los crea el autor y solo el autor, siempre:** la IA nunca ejecuta
+  `git add`, `git commit` ni `git push`, ni siquiera si se lo piden — al terminar
+  una HU se entrega un reporte (título corto con la convención
+  `ADD/UPDATE/DELETE/CREATE + objetivo` + resumen + comando listo para pegar) y
+  el autor lo ejecuta cuando quiera (ver skill `.opencode/skills/cierre-hu/`).
