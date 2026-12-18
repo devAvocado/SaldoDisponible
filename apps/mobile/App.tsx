@@ -6,7 +6,6 @@ export default function App() {
   return (
     <View style={styles.container}>
       <Text>Open up App.tsx to start working on your app!</Text>
-      {/* HU-01: verificación de que la app consume el dominio compartido */}
       <Text>{saludoDesdeDominio()}</Text>
       <StatusBar style="auto" />
     </View>

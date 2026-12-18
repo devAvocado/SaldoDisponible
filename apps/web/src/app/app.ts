@@ -9,6 +9,5 @@ import { saludoDesdeDominio } from '@saldo-disponible/domain';
 })
 export class App {
   protected readonly title = signal('web');
-  // HU-01: verificación de que la app consume el dominio compartido
   protected readonly saludo = saludoDesdeDominio();
 }
