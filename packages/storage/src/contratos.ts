@@ -1,0 +1,21 @@
+import type { Registro, UsuarioId } from './registro.ts';
+
+export interface LocalStore {
+  guardar(registro: Registro): Promise<void>;
+  obtenerPorLibro(libroId: string): Promise<Registro[]>;
+  obtenerCambiosDesde(libroId: string, desdeTimestamp: number): Promise<Registro[]>;
+  eliminar(registroId: string): Promise<void>;
+}
+
+export interface ResultadoPush {
+  readonly registroId: string;
+  readonly aplicado: boolean;
+}
+
+export interface OnlineAdapter {
+  conectar(usuarioId: UsuarioId): Promise<void>;
+  desconectar(): Promise<void>;
+  ultimoCambioEn(libroId: string): Promise<number | null>;
+  pull(libroId: string, desdeTimestamp: number): Promise<Registro[]>;
+  push(registros: readonly Registro[]): Promise<ResultadoPush[]>;
+}

@@ -4,18 +4,69 @@ Contratos de almacenamiento (puertos hexagonales) y adapters de datos.
 
 ## Qué contiene
 
-- `src/index.ts` — scaffold vacío a propósito. Los contratos `OnlineAdapter` y
-  `LocalStore` se definen en HU-03.
-- `adapters/<nombre>/` — previsto desde HU-04: `postgres`, `mongo` y `mssql`.
-  El nombre se selecciona en `storage.config.json` vía `registry.ts`.
-- `conformance-tests.ts` — suite única que todo adapter debe pasar (se agrega
-  con los contratos, HU-03).
+- `src/registro.ts` — el tipo `Registro` que lleva todo registro del contrato y
+  el tipo `UsuarioId` nullable.
+- `src/contratos.ts` — los dos puertos: `OnlineAdapter` y `LocalStore`, más el
+  tipo `ResultadoPush` del push por registro.
+- `src/index.ts` — re-exporta todo (la interfaz pública del paquete).
+- `adapters/<nombre>/` — previsto desde HU-04: `postgres`, `mongo` y `mssql` y el
+  adapter local `sqlite`. El nombre se selecciona en `storage.config.json` vía
+  `registry.ts`.
+- `conformance-tests.ts` — suite única que todo adapter debe pasar (se agrega con
+  el primer adapter, HU-04; se mantiene al día cuando el contrato cambie).
+
+## El tipo `Registro`
+
+Todo registro del contrato de storage lleva, desde el día 1 (reserva "gratis"
+para que el Modo Pareja y el sync multi-dispositivo sean aditivos y no
+reescritura):
+
+| Campo | Tipo | Qué es |
+| --- | --- | --- |
+| `id` | `string` | Identificador del registro. |
+| `libroId` | `string` | Scope del registro: personal o conjunto (`book_id`). |
+| `moneda` | `Currency` | `'CRC' \| 'USD'` — el tipo viene del dominio (fuente única). |
+| `monto` | `number` | Entero en minor units de la moneda: ₡ = colones enteros sin céntimos, $ = centavos enteros (2 decimales). |
+| `actualizadoEn` | `number` | Timestamp (ms desde epoch) para last-write-wins por registro (`updated_at`). |
+
+El monto se valida como entero seguro en los adapters (nunca decimales por
+accidente); el contrato es solo el tipo.
+
+## Los puertos
+
+### `LocalStore` (store offline)
+
+- `guardar(registro)` — upsert por `id`: idempotente por registro.
+- `obtenerPorLibro(libroId)` — todos los registros de un scope.
+- `obtenerCambiosDesde(libroId, desdeTimestamp)` — registros con
+  `actualizadoEn > desdeTimestamp` (pull "desde timestamp" del lado local).
+- `eliminar(registroId)` — borra por `id`.
+
+### `OnlineAdapter` (DBs en la nube)
+
+- `conectar(usuarioId)` — el identificador de usuario que pasa el cliente es
+  **nullable**: `null` = el usuario decidió usar la app sin autenticarse (DB
+  personal, el caso normal). El adapter no lo exige ni lo valida; el auth
+  (Supabase) es infraestructura del adapter y solo se requiere al compartir.
+- `desconectar()` — cierra la conexión (el adapter es dueño del driver y las
+  credenciales).
+- `ultimoCambioEn(libroId)` — el `last_change_at` del libro en el server (el
+  máximo de los `actualizadoEn` de sus registros); `null` si el libro no
+  existe. El contrato lo expone como dato; nunca lo calcula con lógica de
+  negocio.
+- `pull(libroId, desdeTimestamp)` — trae los registros del libro con
+  `actualizadoEn > desdeTimestamp`. El cliente llama por libro con su
+  `last_synced_at` propio.
+- `push(registros)` — aplica los registros de forma **idempotente por registro**
+  y devuelve un `ResultadoPush` por registro (`registroId` + `aplicado`). Sin
+  transacciones multi-registro (compatible con Mongo standalone, que no las
+  tiene).
 
 ## Decisiones y reglas
 
 - Cero lógica de negocio aquí: persistencia pura. El manejo de sync
-  (`last_synced_at` vs `last_change_at`, cola de cambios, aviso de conflicto) y
-  de rates lo hace el adapter cliente, no el contrato.
+  (`last_synced_at` vs `last_change_at`, cola de cambios, aviso de conflicto al
+  reconectar) y de rates lo hace el adapter cliente, no el contrato.
 - Dinero entero en minor units por moneda y motor: SQLite `INTEGER`, Postgres
   `BIGINT`, SQL Server `BIGINT`, Mongo `Long`/int64 (₡ = colones enteros,
   $ = centavos enteros). Ningún adapter introduce decimales por accidente.
@@ -26,16 +77,22 @@ Contratos de almacenamiento (puertos hexagonales) y adapters de datos.
 - El `user_id` que pasa el cliente al adapter es **nullable**: `null` = el
   usuario decidió usar la app sin autenticarse (DB personal, el caso normal).
   El dominio nunca ve el `user_id`.
+- El contrato se redacta sin asumir identidad implícita: opera sobre datos
+  (`libroId`, `usuarioId` como dato nullable), no sobre quién ejecuta la acción.
+  El dominio es puro y no conoce identidad; auth y membership viven en la capa
+  de infraestructura (adapters y apps).
 - El adapter es dueño de la conexión: driver, credenciales y las rarezas de cada
-  motor viven dentro del adapter.
-
-## Contrato / interfaz pública
-
-- Dos contratos, no uno: `OnlineAdapter` (DBs en la nube) y `LocalStore` (store
-  offline). Todo adapter debe pasar la suite de conformidad.
+  motor viven dentro del adapter. Las credenciales se leen del `.env` del
+  adapter, nunca se hardcodean ni se commitean.
+- El tipo `Currency` se importa del dominio como tipo (el dominio se escribe una
+  sola vez; el storage no lo duplica). La dependencia es solo de tipos: el
+  dominio no conoce el storage (frontera hexagonal).
 
 ## Qué NO va aquí
 
 - Cálculos de negocio (viven en `packages/domain`).
 - Identidad/membership como concepto del dominio: el auth (Supabase) es
   infraestructura de los adapters y de las apps, fuera del hexágono.
+- Rates de cambio: los fetch y su cache con timestamp los hace el adapter
+  cliente con la primera conversión de montos de distintas monedas; el contrato
+  no los calcula ni los persiste.

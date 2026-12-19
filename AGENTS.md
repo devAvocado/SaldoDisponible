@@ -6,11 +6,17 @@ Repo: `github.com/devAvocado/SaldoDisponible` · Licencia **MIT** · Hash del re
 ## Estado actual
 
 - **Scaffold del monorepo creado (HU-01, dic 2026):** pnpm workspaces con la estructura de
-  abajo. `packages/domain` y `packages/storage` (contratos vacío por ahora), `apps/mobile`
-  (Expo, TypeScript) y `apps/web` (Angular). Las apps consumen el dominio vía
-  `workspace:*` (`@saldo-disponible/domain`). Sin tests aún (HU-06) y sin CI.
-- El primer paso de implementación real es arrancar por `packages/domain` con el modelo de
-  dinero multi-moneda (HU-02) y los tests de las reglas ⚠️.
+  abajo. `apps/mobile` (Expo, TypeScript) y `apps/web` (Angular). Las apps consumen el
+  dominio vía `workspace:*` (`@saldo-disponible/domain`). Sin CI aún.
+- **`packages/domain` con el modelo de dinero multi-moneda (HU-02):** tipo `Money`,
+  operaciones enteras por moneda, reparto de períodos y conversión con rate como input;
+  tests del dominio (no producen decimales ni mezclan monedas sin conversión explícita).
+- **`packages/storage` con los contratos de storage (HU-03):** puertos hexagonales
+  `OnlineAdapter` y `LocalStore` sobre el tipo `Registro` (con `book_id`, `currency`,
+  `updated_at` por registro y `user_id` nullable), pull "desde timestamp" y push
+  idempotente por registro sin transacciones multi-registro. Los adapters y la suite
+  de conformidad llegan con HU-04.
+- El siguiente paso es el adapter local SQLite + suite de conformidad (HU-04).
 
 ## Fuente de verdad: `Features.md`
 
@@ -200,6 +206,20 @@ Dos concerns separados, ambos infraestructura (fuera del dominio):
   Pareja.
 - **Dinero:** `BIGINT` en Postgres/SQL Server y `Long` en Mongo, consistente con la sección
   "Dinero" de arriba.
+
+### Secretos y configuración sensible
+
+- Ningún secreto se commitea: credenciales de Supabase, conexiones de DB de los adapters
+  self-hosted (postgres/mongo/mssql) y cualquier dato sensible viven en archivos `.env`.
+  El `.gitignore` los ignora en cualquier nivel del monorepo (raíz, apps y
+  `packages/storage/adapters/<nombre>/`).
+- Cada entorno con secretos lleva su plantilla `.env.example` commiteable: solo nombres de
+  variables, sin valores — se sabe qué requiere cada app sin exponer nada.
+- `storage.config.json` selecciona el adapter y guarda únicamente configuración no sensible;
+  las credenciales las lee el adapter del `.env` (el adapter es dueño de la conexión, regla
+  ya establecida).
+- Todo adapter que se agregue en `packages/storage/adapters/<nombre>/` hereda esta regla:
+  recibe credenciales por config/env, nunca las hardcodea ni las commitea.
 
 ## Dinero
 

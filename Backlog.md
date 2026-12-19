@@ -139,8 +139,10 @@ el código de las apps.
 - [ ] `storage.config.json` + `registry.ts` resuelven el adapter por nombre.
 - [ ] Sin sección `online` en el config, el móvil opera 100% offline con el adapter local.
 - [ ] Los adapters se agregan en `packages/storage/adapters/<nombre>/` (a futuro: `postgres`, `mongo`, `mssql`; la DB se aprovisiona por fuera del repo).
+- [ ] Las credenciales de las DB las lee el adapter del `.env`; el `storage.config.json` solo
+  selecciona el adapter y no guarda secretos (plantilla `.env.example` sin valores).
 
-*Traza: AGENTS.md "Arquitectura de almacenamiento".*
+*Traza: AGENTS.md "Arquitectura de almacenamiento" y "Secretos y configuración sensible".*
 
 ### HU-06 · Tests automatizados con comando documentado (S · enabler)
 **Como** autor del proyecto **quiero** una suite de tests automatizada para el dominio y
@@ -153,6 +155,10 @@ cambio antes de mergearlo y no regressar las reglas ⚠️.
 - [ ] Las reglas ⚠️ del dominio tienen tests dedicados (se rompen en CI si alguien las "arregla").
 
 *Traza: AGENTS.md "Convenciones del repo" y "Estado actual".*
+
+> Anti-filtración de secretos: el flujo de verificación de esta HU (comando documentado o CI)
+> debe detectar archivos `.env` trackeados por git y fallar si algún secreto se intenta
+> commitear — la regla de "Secretos y configuración sensible" de AGENTS.md se codifica, no solo se escribe.
 
 ### HU-07 · Cuenta para compartir: registro, sesión y re-login biométrico (M · 🆕 · enabler)
 **Como** usuario que quiere compartir su información con otra persona (pareja) o entre
@@ -180,10 +186,13 @@ frene el uso de la parte de la app que requiere compartir.
 - [ ] Caveat de Supabase free tier manejado y documentado: se pausa tras 7 días de
   inactividad; con uso normal (abrir la app) no se duerme, y la app comunica el estado
   de la cuenta sin romper el flujo local.
+- [ ] Las credenciales de Supabase (URL + anon key) viven en el `.env` de cada app (móvil y
+  web — cada framework carga sus variables de su manera, detalle de implementación) y nunca
+  se commitean; la plantilla `.env.example` documenta los nombres de variables sin valores.
 
-*Traza: AGENTS.md "OnlineAdapter: multi-DB + auth"; decisión del autor (dic 2026): el
-auth es inicial del proyecto (É0) y cubre registro, inicio de sesión, sesión abierta,
-cierre de sesión y re-login con biometría.*
+*Traza: AGENTS.md "OnlineAdapter: multi-DB + auth" y "Secretos y configuración sensible";
+decisión del autor (dic 2026): el auth es inicial del proyecto (É0) y cubre registro,
+inicio de sesión, sesión abierta, cierre de sesión y re-login con biometría.*
 
 ### HU-08 · Uso sin autenticación para una sola persona (M · 🆕 · enabler)
 **Como** usuario de una sola persona con su propia DB **quiero** usar la app sin login
@@ -1279,6 +1288,7 @@ ambigüedad.
 | §11 Modo Pareja | HU-76 a HU-87 |
 | Decisión del autor (dic 2026): auth inicial del proyecto (registro, sesión abierta, cierre, re-login biométrico, sin auth) | HU-07 y HU-08 (É0 · Sprint 1) |
 | Decisiones de AGENTS.md sin historia propia (stack, storage, dinero) | É0 completa (HU-01 a HU-08), que incluye HU-02 (dinero multi-moneda), HU-03 (`book_id`/`currency`/`user_id` nullable) y HU-08 (app sin auth) |
+| AGENTS.md "Secretos y configuración sensible" | HU-05 (credenciales de DB del adapter; config sin secretos) y HU-07 (credenciales de Supabase); los adapters futuros y el server de la pareja heredan la regla |
 
 ### Reglas ⚠️ → criterios de aceptación
 
@@ -1364,3 +1374,10 @@ ambigüedad.
    aviso de apoyo ("el rate es del dd/mm/yyyy y todavía no se ha sincronizado con el
    actual"). Las reglas ⚠️ de conversión están en `AGENTS.md` "Dinero"; el fetch se
    implementa con la primera conversión de montos de distintas monedas, no en el Sprint 1.
+7. **Secretos y `.env`:** ✅ resuelto (dic 2026) — ningún secreto se commitea: credenciales
+   de Supabase, de las DB self-hosted y de cualquier adapter futuro (postgres/mongo/mssql)
+   viven en `.env`, ignorado por `.gitignore` en cualquier nivel del monorepo. Cada entorno
+   con secretos lleva `.env.example` commiteable (nombres de variables, sin valores).
+   `storage.config.json` solo selecciona el adapter; las credenciales las lee el adapter del
+   `.env`. Los ACs quedaron en HU-05 y HU-07. El server propio del Modo Pareja (HU-76, futuro)
+   hereda la regla: sus secretos (Supabase + DB) también viven en su `.env` con plantilla.

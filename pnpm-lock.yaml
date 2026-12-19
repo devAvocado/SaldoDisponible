@@ -269,6 +269,10 @@ importers:
         version: 5.9.3
 
   packages/storage:
+    dependencies:
+      '@saldo-disponible/domain':
+        specifier: workspace:*
+        version: link:../domain
     devDependencies:
       typescript:
         specifier: ^5.9.0
