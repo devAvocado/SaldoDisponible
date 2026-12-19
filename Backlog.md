@@ -52,7 +52,9 @@
 Los enablers de É0 son historias técnicas cuyo beneficiario es el autor del proyecto y su
 valor habilitar el resto del backlog; son legítimas como technical stories (el Product
 Owner es el autor). El resto de las épicas sigue el orden de dependencias: datos
-fundamentales → reglas del dominio ⚠️ → features que las consumen.
+fundamentales → reglas del dominio ⚠️ → features que las consumen. Los enablers de
+pruebas de UI de É1 (HU-88, HU-89) siguen el mismo patrón y llevan su número al final
+del archivo para no renumerar el backlog existente.
 
 **MVP (acordado en AGENTS.md):** las 🟢 de `Features.md` más 3 🆕 base: saldo inicial de
 cuentas (HU-09), campo comercio en gastos (HU-12) y modo de advertencia configurable de
@@ -150,9 +152,9 @@ la capa de storage con los comandos exactos documentados **para** verificar cual
 cambio antes de mergearlo y no regressar las reglas ⚠️.
 
 **Criterios de aceptación**
-- [ ] Runner de tests configurado en el monorepo (dominio + storage).
-- [ ] Los comandos de build/test quedan documentados en `AGENTS.md` con el orden de verificación.
-- [ ] Las reglas ⚠️ del dominio tienen tests dedicados (se rompen en CI si alguien las "arregla").
+- [x] Runner de tests configurado en el monorepo (dominio + storage).
+- [x] Los comandos de build/test quedan documentados en `AGENTS.md` con el orden de verificación.
+- [x] Las reglas ⚠️ del dominio tienen tests dedicados (se rompen en CI si alguien las "arregla").
 
 *Traza: AGENTS.md "Convenciones del repo" y "Estado actual".*
 
@@ -216,6 +218,11 @@ usuario).*
 ---
 
 ## É1 — Cuentas, ingresos, gastos y tarjetas · Sprints 2-3
+
+> Los enablers de pruebas de UI de esta épica (**HU-88** y **HU-89**) llevan su número
+> al final del archivo (siguiente número libre) para **no renumerar las 87 historias
+> existentes**; su sprint va en el título y viven aquí porque É1 es la primera épica con
+> pantallas reales que probar (flujo dorado: cuentas → gastos → saldo/historial).
 
 ### HU-09 · Cuentas con saldo inicial (M · 🟢+🆕 · Sprint 2)
 **Como** dueño de mis cuentas bancarias y efectivo **quiero** registrar cada cuenta con
@@ -363,6 +370,54 @@ está cerca (amarillo) o se alcanza la advertencia de utilización configurada (
 - [ ] Badge rojo cuando se alcanza la advertencia de utilización **siguiendo el modo configurado por el usuario** (A/B/C de HU-17/HU-18), no un porcentaje fijo.
 
 *Traza: Features.md §2 ⏳ (HU-20 histórica, rediseñada).*
+
+### HU-88 · Pruebas de UI web (Playwright) e integration tests (M · enabler · Sprint 2)
+
+**Como** autor del proyecto **quiero** tener pruebas automáticas de la UI web y del
+cableado app + dominio + storage ya montadas antes de entregar pantallas de É1,
+**para** que cada pantalla nueva se verifique contra un flujo dorado que ya sé que
+debe pasar y los cambios posteriores no rompan lo entregado sin que nadie lo note.
+
+Enabler que corre **primero** en el Sprint 2: los tests de UI del resto de la épica
+se apoyan en esta base.
+
+**Criterios de aceptación**
+- [ ] `@playwright/test` en `apps/web` con versión exacta y un flujo dorado de É1 sobre Chrome real (registrar un gasto → verlo reflejado en el saldo y el historial), con la app levantada automáticamente por la config del runner (`webServer`).
+- [ ] Tests de **integration** (nivel intermedio, headless y sin navegador) del cableado **app + dominio + storage** sobre el adapter SQLite real: escribir un gasto y verificar que el dominio lo lee y calcula el saldo correcto.
+- [ ] Comando documentado de pruebas de UI **fuera** de `pnpm -r test`: el runner de tests rápidos no corre nada de UI; la suite de UI vive en el gate del pre-commit (HU-89 y convenciones del repo).
+- [ ] Verificación por mutación como las reglas ⚠️ del dominio: si se rompe el flujo dorado, la suite de Playwright falla; si se rompe el cálculo del saldo en el cableado, el integration test falla.
+- [ ] Sin lógica de negocio nueva: las reglas ⚠️ se prueban a través de las funciones del dominio, nunca re-implementadas en el test.
+
+**Definición de terminado**
+- [ ] Suite de Playwright y suite de integration en verde por comando documentado.
+- [ ] README de `apps/web` documenta el nivel y cómo correrlo; las convenciones del repo (AGENTS.md) se actualizan con el comando nuevo.
+- [ ] Versión de Playwright exacta en `apps/web/package.json` (sin rangos).
+
+*Traza: HU-06 (orden de verificación del repo), HU-04 (adapter SQLite sobre el que el integration test verifica el cableado real), Features.md §1-§2 (el flujo dorado de É1).*
+
+### HU-89 · E2E Android con Maestro y gate pre-commit completo (S · enabler · Sprint 3)
+
+**Como** autor del proyecto **quiero** un flujo E2E sobre Android con Maestro y un
+gate que corra todo (incluido este E2E) en cada commit, **para** que ninguna UI de
+mobile se entregue con una regresión en el flujo principal sin que el propio sistema
+de commits lo impida.
+
+Solo posible cuando É1 entregue pantallas reales de mobile; corre **después** de
+HU-88 en el Sprint 3.
+
+**Criterios de aceptación**
+- [ ] Flow Maestro en `apps/mobile/.maestro/` sobre el flujo dorado de mobile de É1 (registrar un gasto → verlo reflejado en el saldo), con prerequisitos documentados: build de desarrollo + emulador Android disponible.
+- [ ] Hook `pre-commit` con **lefthook** (devDep exacta en la raíz del monorepo, una sola) que encadena en orden: `pnpm -r build` → `pnpm -r test` → `check:secretos` → typecheck de mobile → suite de integration → E2E web → E2E Android.
+- [ ] El gate corre **todo, incluido el E2E de Android** en cada commit (decisión del autor dic 2026): el tiempo extra por commit está aceptado y documentado, con el escape hatch de git (`git commit --no-verify`) como única salida para casos urgentes.
+- [ ] El hook corre en la máquina del autor (la IA nunca commitea): el flujo de commits existente no se toca.
+- [ ] Si el emulador Android no está disponible el commit falla y se documenta el prerequisito en el README de `apps/mobile`.
+
+**Definición de terminado**
+- [ ] Flow Maestro verde sobre el emulador con el flujo dorado de mobile de É1.
+- [ ] README de `apps/mobile` documenta el prerequisito del emulador y el comando del flow; las convenciones del repo (AGENTS.md) documentan el gate completo del pre-commit.
+- [ ] Versión de lefthook exacta en el `package.json` raíz (sin rangos).
+
+*Traza: HU-88 (la base de UI de la que esta HU hereda el patrón), HU-06 (orden de verificación del repo), decisión del autor dic 2026 (gate completo en cada commit).*
 
 ---
 
@@ -1293,6 +1348,7 @@ ambigüedad.
 | Decisión del autor (dic 2026): auth inicial del proyecto (registro, sesión abierta, cierre, re-login biométrico, sin auth) | HU-07 y HU-08 (É0 · Sprint 1) |
 | Decisiones de AGENTS.md sin historia propia (stack, storage, dinero) | É0 completa (HU-01 a HU-08), que incluye HU-02 (dinero multi-moneda), HU-03 (`book_id`/`currency`/`user_id` nullable) y HU-08 (app sin auth) |
 | AGENTS.md "Secretos y configuración sensible" | HU-05 (credenciales de DB del adapter; config sin secretos) y HU-07 (credenciales de Supabase); los adapters futuros y el server de la pareja heredan la regla |
+| Decisión del autor (dic 2026): pruebas de UI y de integration con gate en cada commit | HU-88 (Playwright web + integration tests, Sprint 2) y HU-89 (Maestro Android + hook pre-commit con lefthook, Sprint 3), enablers de É1 |
 
 ### Reglas ⚠️ → criterios de aceptación
 

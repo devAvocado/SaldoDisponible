@@ -15,6 +15,12 @@ Reglas puras TS de la app: el único lugar donde vive la lógica de negocio.
 - `test/money.test.ts` — tests del modelo de dinero (runner nativo de Node, cero
   dependencias): sin decimales en ₡ ni en $, sin mezclar monedas sin conversión
   explícita, reparto con redondeo hacia arriba y conversión no destructiva.
+- `test/reglas-criticas.test.ts` — tests dedicados de las reglas ⚠️ del dinero
+  (HU-06): ninguna operación produce decimales en ₡ ni en $, la moneda es parte
+  del tipo y no se mezclan sin conversión explícita, `convertir` nunca sobrescribe
+  el original (las conversiones son solo para agregación/visualización) y la
+  conversión depende solo del rate explícito como input (fidelidad histórica).
+  Se rompen si alguien "arregla" una regla ⚠️.
 
 ## Decisiones y reglas
 
@@ -50,7 +56,8 @@ Reglas puras TS de la app: el único lugar donde vive la lógica de negocio.
   `repartirEnPeriodos(monto, periodos)`, `convertir(monto, rate, destino)`.
 - Build a `dist/` con `tsc` (ESM, strict, NodeNext). Sin dependencias de runtime.
 - Tests: `pnpm --filter @saldo-disponible/domain test` (runner nativo de Node,
-  cero deps). El runner del monorepo se formaliza en HU-06.
+  cero deps) o `pnpm test` desde la raíz (runner del monorepo, HU-06; el orden de
+  verificación completo está en `AGENTS.md` "Convenciones del repo").
 
 ## Qué NO va aquí
 

@@ -11,3 +11,4 @@ Design.md
 .env
 .env.*
 !.env.example
+.ignore

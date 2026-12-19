@@ -38,8 +38,27 @@ Repo: `github.com/devAvocado/SaldoDisponible` · Licencia **MIT** · Hash del re
   `.env.example` raíz lleva solo nombres de variables de las DB (sin valores). El
   adapter SQLite exporta la fábrica `crearSqliteLocalStore` (subpath `/expo`) con firma
   de registry. Suite del registry con `node --test` (12 condiciones).
-- El siguiente paso es documentar los comandos de build/test con su orden de
-  verificación (HU-06).
+- **Tests automatizados con comando documentado (HU-06, dic 2026):** runner del
+  monorepo con `pnpm -r test` (dominio, storage, adapter SQLite y web; runner
+  nativo de Node sobre `.ts`, cero deps de test). Tests dedicados de las reglas ⚠️
+  del dinero en `packages/domain/test/reglas-criticas.test.ts`: ninguna operación
+  produce decimales en ₡ ni en $, la moneda es parte del tipo y no se mezclan sin
+  conversión explícita, `convertir` nunca sobrescribe el original (las conversiones
+  son solo para agregación/visualización) y la conversión depende solo del rate
+  explícito como input (fidelidad histórica; verificado con mutación: la suite
+  falla si se "arregla" una regla). Gate anti-filtración de secretos en
+  `scripts/check-secretos.mjs` (falla si un `.env` está trackeado por git; solo
+  `.env.example` se versiona). Comandos y orden de verificación documentados en
+  "Convenciones del repo". El siguiente paso es HU-07 (auth Supabase para compartir).
+- **Pruebas de UI y de integration planificadas (dic 2026, aún sin implementar):** dos
+  enablers de É1 en el backlog (**HU-88**, Sprint 2: Playwright sobre Chrome real para
+  web + integration tests headless del cableado app + dominio + storage sobre el adapter
+  SQLite; **HU-89**, Sprint 3: E2E de Android con Maestro + hook `pre-commit` con
+  lefthook que corre el gate completo en cada commit, incluido el E2E de Android).
+  Decisiones ya tomadas: el runner `pnpm -r test` queda intacto y rápido (sin nada de
+  UI); las suites de UI viven en el gate del pre-commit; el tiempo extra por commit está
+  aceptado con el escape hatch de git (`--no-verify`) para casos urgentes. No implementar
+  sin pedido explícito (son enablers de É1, que empieza con HU-09).
 
 ## Fuente de verdad: `Features.md`
 
@@ -292,10 +311,26 @@ Dos concerns separados, ambos infraestructura (fuera del dominio):
 ## Convenciones del repo
 
 - Documentación y textos de producto en español.
-- Build del monorepo: `pnpm -r build` desde la raíz (corre en orden topológico: dominio →
-  storage → apps). Typecheck de mobile: `npx tsc --noEmit` en `apps/mobile` (obligatorio
-  antes de dar cualquier tarea mobile por terminada, según su AGENTS.md local). Los
-  comandos de test se documentarán aquí en HU-06 con su orden de verificación.
+- **Comandos de verificación del monorepo (orden obligatorio):**
+  1. `pnpm -r build` desde la raíz — orden topológico (dominio → storage → adapter
+     SQLite → apps). Va primero porque los tests de conformidad del adapter se
+     consumen de `dist/` (`@saldo-disponible/storage/conformance-tests`).
+  2. `pnpm -r test` (o `pnpm test`) — runner nativo de Node sobre `.ts`, cero deps
+     de test: dominio (10), storage/registry (12), adapter SQLite (7 de conformidad)
+     y web (2). Si un test de regla ⚠️ o de moneda se rompe, el comando falla aquí:
+     no hay forma de mergear con una regla ⚠️ rota sin pasar por este paso.
+  3. `pnpm check:secretos` (`node scripts/check-secretos.mjs`) — falla (exit 1) si
+     algún `.env` está trackeado por git; codifica la regla de "Secretos y
+     configuración sensible" (solo `.env.example` se versiona).
+  4. Typecheck de mobile: `npx tsc --noEmit` en `apps/mobile` (obligatorio antes de
+     dar cualquier tarea mobile por terminada, según su AGENTS.md local).
+- **Gate de pre-commit (decisión dic 2026, se implementa con HU-88/HU-89 de É1):** desde
+  el Sprint 2 un hook `pre-commit` con **lefthook** corre el gate completo en cada commit
+  del autor — `pnpm -r build` → `pnpm -r test` → `check:secretos` → typecheck de mobile →
+  integration → E2E web (Playwright) → E2E Android (Maestro, requiere emulador). Mientras
+  tanto el orden manual de arriba es el gate vigente. `pnpm -r test` sigue siendo el runner
+  de tests rápidos y **nunca** corre pruebas de UI; las suites de UI tienen su comando
+  propio y viven en el gate.
 - **Los commits los crea el autor y solo el autor, siempre:** la IA nunca ejecuta
   `git add`, `git commit` ni `git push`, ni siquiera si se lo piden — al terminar
   una HU se entrega un reporte (título corto con la convención

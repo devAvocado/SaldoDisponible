@@ -15,6 +15,8 @@ funcional es `Features.md`; todo el código se deriva de él.
 - `.env.example` — plantilla de las variables de credenciales que leen los
   adapters (solo nombres, sin valores). Los `.env` reales los ignora
   `.gitignore` en todo el monorepo.
+- `scripts/` — gates de verificación del repo (no son tests ni build):
+  `check-secretos.mjs` falla si un `.env` está trackeado por git.
 - `AGENTS.md` — reglas globales del repo: stack, dinero multi-moneda, arquitectura de almacenamiento, modo pareja.
 - `Features.md` — única especificación funcional (🟢 MVP actual, ⏳ futuro, 🆕 rediseño, ⚠️ regla crítica intocable).
 - `Todo.md` / `Backlog.md` — backlog con las historias (HU-xx) y su estado.
@@ -45,7 +47,11 @@ funcional es `Features.md`; todo el código se deriva de él.
   storage → apps).
 - Typecheck de mobile (obligatorio antes de cerrar cualquier tarea mobile):
   `npx tsc --noEmit` en `apps/mobile`.
-- Los comandos de test se documentarán en `AGENTS.md` con HU-06.
+- Test del monorepo: `pnpm -r test` desde la raíz (o `pnpm test`) — runner nativo
+  de Node sobre `.ts`, cero deps de test (dominio, storage, adapter SQLite y web).
+- Gate anti-secretos: `pnpm check:secretos` — falla si un `.env` está trackeado
+  por git. El orden de verificación completo (build → test → secretos → typecheck
+  de mobile) está en `AGENTS.md` "Convenciones del repo".
 
 ## Qué NO va aquí
 
