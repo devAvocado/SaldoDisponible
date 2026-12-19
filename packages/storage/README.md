@@ -9,6 +9,12 @@ Contratos de almacenamiento (puertos hexagonales) y adapters de datos.
 - `src/contratos.ts` — los dos puertos: `OnlineAdapter` y `LocalStore`, más el
   tipo `ResultadoPush` del push por registro.
 - `src/index.ts` — re-exporta todo (la interfaz pública del paquete).
+- `src/registry.ts` — la selección de adapter: valida `storage.config.json` y
+  resuelve las instancias por nombre desde fábricas que inyecta la app (el
+  registry no importa adapters concretos: son paquetes separados). Sección
+  «Selección de adapter» abajo.
+- `test/registry.test.ts` — las 12 condiciones del registry y del config raíz
+  del repo (corre con `node --test`, sin build previo).
 - `src/conformance-tests.ts` — suite única que todo adapter debe pasar, con
   cobertura por condición del contrato (dinero entero por moneda, `currency` por
   registro, `book_id`, LWW con `updated_at`, pull desde timestamp, push
@@ -20,7 +26,7 @@ Contratos de almacenamiento (puertos hexagonales) y adapters de datos.
   documenta el cambio en el README del adapter que la pase.
 - `adapters/sqlite/` — adapter `LocalStore` sobre expo-sqlite (módulo propio con
   su README). Pendientes: `postgres`, `mongo` y `mssql`. El nombre se selecciona
-  en `storage.config.json` vía `registry.ts` (HU-05).
+  en `storage.config.json` vía `registry.ts` (sección «Selección de adapter»).
 
 ## El tipo `Registro`
 
@@ -52,9 +58,10 @@ accidente); el contrato es solo el tipo.
 ### `OnlineAdapter` (DBs en la nube)
 
 - `conectar(usuarioId)` — el identificador de usuario que pasa el cliente es
-  **nullable**: `null` = el usuario decidió usar la app sin autenticarse (DB
-  personal, el caso normal). El adapter no lo exige ni lo valida; el auth
-  (Supabase) es infraestructura del adapter y solo se requiere al compartir.
+  **nullable**: `null` = el usuario decidió usar la app sin autenticarse; el sistema
+  asume que toda la DB (online o personal) es de esa misma persona — el caso normal.
+  El adapter no lo exige ni lo valida; el auth (Supabase) es infraestructura del
+  adapter y solo se requiere al compartir.
 - `desconectar()` — cierra la conexión (el adapter es dueño del driver y las
   credenciales).
 - `ultimoCambioEn(libroId)` — el `last_change_at` del libro en el server (el
@@ -69,6 +76,51 @@ accidente); el contrato es solo el tipo.
   transacciones multi-registro (compatible con Mongo standalone, que no las
   tiene).
 
+## Selección de adapter (storage.config.json + registry)
+
+El config vive en la raíz del repo (`storage.config.json`) y **solo selecciona**:
+cada sección lleva el nombre del adapter y opciones no sensibles.
+
+- `local` es **obligatorio**: el store offline es la base de todo (local-first).
+- `online` es **opcional**: sin la sección, la app opera 100% offline con el
+  adapter local — el caso normal del móvil. Con la sección, se resuelve también
+  el adapter online.
+- **Cero secretos**: la validación rechaza cualquier clave que no sea `adapter`
+  u `opciones`, ni al nivel del config ni dentro de una sección. Las
+  credenciales de las DB las lee el adapter del `.env`; la plantilla sin valores
+  es la raíz del repo (`.env.example`) y los `.env` reales los ignora
+  `.gitignore` en todo el monorepo.
+
+El registry (`src/registry.ts`) expone `validarConfiguracion` (valida el JSON
+parseado del config) y `resolverAdapters` (resuelve e instancia por nombre). Los
+adapters son paquetes separados del storage, así que el registry **no los
+importa**: la app inyecta las fábricas por nombre.
+
+```ts
+const { local, online } = resolverAdapters(validarConfiguracion(config), {
+  local: { sqlite: crearSqliteLocalStore },
+  online: { postgres: crearPostgresAdapter },
+});
+```
+
+Sin `online` en el config el resultado solo trae `local`: el móvil funciona 100%
+offline sin tocar código de las apps. Los errores son claros y en español:
+adapter no registrado (lista los registrados), config sin `local`, nombres de
+adapter vacíos o claves extra (posible secreto).
+
+Para agregar un adapter futuro: carpeta `packages/storage/adapters/<nombre>/`
+con su README, pasar la suite de conformidad única y que la app lo registre con
+su nombre en las fábricas del registry. La DB se aprovisiona por fuera del repo
+y las credenciales van al `.env`.
+
+Defecto del móvil: el `storage.config.json` raíz selecciona `sqlite` sin sección
+`online`. El adapter SQLite exporta la fábrica `crearSqliteLocalStore` (subpath
+`/expo`) con firma compatible con el registry (`opciones.nombreBaseDatos`,
+defecto `saldo.db`).
+
+Verificación: `pnpm --filter @saldo-disponible/storage test` (12 condiciones del
+registry, incluida la config raíz del repo).
+
 ## Decisiones y reglas
 
 - Cero lógica de negocio aquí: persistencia pura. El manejo de sync
@@ -82,8 +134,8 @@ accidente); el contrato es solo el tipo.
 - Push idempotente por registro, sin transacciones multi-registro (resuelve el
   caveat de Mongo standalone, que no tiene transacciones).
 - El `user_id` que pasa el cliente al adapter es **nullable**: `null` = el
-  usuario decidió usar la app sin autenticarse (DB personal, el caso normal).
-  El dominio nunca ve el `user_id`.
+  usuario decidió usar la app sin autenticarse; el sistema asume que toda la DB es de
+  esa misma persona (el caso normal). El dominio nunca ve el `user_id`.
 - El contrato se redacta sin asumir identidad implícita: opera sobre datos
   (`libroId`, `usuarioId` como dato nullable), no sobre quién ejecuta la acción.
   El dominio es puro y no conoce identidad; auth y membership viven en la capa

@@ -1,4 +1,6 @@
 import { openDatabaseSync } from 'expo-sqlite';
+import type { LocalStore } from '@saldo-disponible/storage';
+import { SqliteLocalStore } from './sqlite.ts';
 import type { DriverSqlite, Fila } from './driver.ts';
 
 export function abrirSqliteExpo(nombreBaseDatos: string): DriverSqlite {
@@ -17,4 +19,13 @@ export function abrirSqliteExpo(nombreBaseDatos: string): DriverSqlite {
       baseDatos.closeSync();
     },
   };
+}
+
+export function crearSqliteLocalStore(
+  opciones?: Readonly<Record<string, unknown>>,
+): LocalStore {
+  const crudo = opciones?.['nombreBaseDatos'];
+  const nombreBaseDatos =
+    typeof crudo === 'string' && crudo.trim() !== '' ? crudo : 'saldo.db';
+  return new SqliteLocalStore(abrirSqliteExpo(nombreBaseDatos));
 }

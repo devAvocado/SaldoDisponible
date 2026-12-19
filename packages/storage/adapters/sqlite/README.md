@@ -16,7 +16,10 @@ tests headless: la persistencia offline del dispositivo, dinero entero en
   sobre expo-sqlite (`openDatabaseSync` y la API sync del SDK 58: `execSync`,
   `runSync`, `getAllSync`, `closeSync`, verificada contra docs.expo.dev). Se
   consume por el subpath `@saldo-disponible/storage-adapter-sqlite/expo` para
-  que la entrada principal quede libre de dependencias nativas.
+  que la entrada principal quede libre de dependencias nativas. También exporta
+  `crearSqliteLocalStore(opciones)`: la fábrica del store con el driver de
+  producción, con la firma que espera el registry del storage
+  (`opciones.nombreBaseDatos`, defecto `saldo.db`).
 - `src/index.ts` — entrada principal: el store y los tipos del driver, sin
   expo-sqlite.
 - `test/driver-node.ts` — driver de test sobre `node:sqlite`
@@ -66,6 +69,10 @@ tests headless: la persistencia offline del dispositivo, dinero entero en
   `Parametro`).
 - `@saldo-disponible/storage-adapter-sqlite/expo` exporta `abrirSqliteExpo` para
   el móvil: `new SqliteLocalStore(abrirSqliteExpo('saldo.db'))`.
+- El mismo subpath exporta la fábrica `crearSqliteLocalStore` que la app
+  registra en el registry como el adapter local `sqlite` (el defecto del móvil,
+  seleccionado por el `storage.config.json` raíz):
+  `resolverAdapters(config, { local: { sqlite: crearSqliteLocalStore } })`.
 - Verificación: `pnpm -r build` y luego
   `pnpm --filter @saldo-disponible/storage-adapter-sqlite test` (la suite se
   consume desde `dist`, el build va primero).

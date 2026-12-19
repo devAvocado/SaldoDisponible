@@ -9,6 +9,12 @@ funcional es `Features.md`; todo el código se deriva de él.
 - `packages/storage/` — contratos (puertos hexagonales) + adapters de datos.
 - `apps/mobile/` — Expo (React Native), híbrido offline-first.
 - `apps/web/` — Angular, solo online.
+- `storage.config.json` — selección de los adapters de storage del repo: sección
+  `local` obligatoria y `online` opcional (sin ella el móvil opera 100%
+  offline). Solo selección, cero secretos.
+- `.env.example` — plantilla de las variables de credenciales que leen los
+  adapters (solo nombres, sin valores). Los `.env` reales los ignora
+  `.gitignore` en todo el monorepo.
 - `AGENTS.md` — reglas globales del repo: stack, dinero multi-moneda, arquitectura de almacenamiento, modo pareja.
 - `Features.md` — única especificación funcional (🟢 MVP actual, ⏳ futuro, 🆕 rediseño, ⚠️ regla crítica intocable).
 - `Todo.md` / `Backlog.md` — backlog con las historias (HU-xx) y su estado.

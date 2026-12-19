@@ -112,7 +112,7 @@ la app pueda funcionar sin autenticarse.
 - [ ] Cada registro lleva `updated_at` para last-write-wins por registro.
 - [ ] Pull "desde timestamp": trae registros con `updated_at > last_synced_at`.
 - [ ] Push idempotente por registro, sin transacciones multi-registro (compatible con Mongo standalone).
-- [ ] El identificador `user_id` del cliente es **nullable**: `null` = uso sin autenticarse (DB personal), caso normal del adapter.
+- [ ] El identificador `user_id` del cliente es **nullable**: `null` = uso sin autenticarse — el sistema asume que toda la DB (online o personal) es del mismo usuario —, caso normal del adapter.
 - [ ] Cero lógica de negocio en el contrato: el manejo de sync lo hace el adapter cliente.
 
 *Traza: AGENTS.md "OnlineAdapter: multi-DB + auth" y "Reservado gratis desde el día 1".*
@@ -195,19 +195,23 @@ decisión del autor (dic 2026): el auth es inicial del proyecto (É0) y cubre re
 inicio de sesión, sesión abierta, cierre de sesión y re-login con biometría.*
 
 ### HU-08 · Uso sin autenticación para una sola persona (M · 🆕 · enabler)
-**Como** usuario de una sola persona con su propia DB **quiero** usar la app sin login
-**para** que no haya identidad que verificar para conectar vía adapter: mi DB es personal
-y el auth solo se requiere al compartir (pareja o sync entre dispositivos).
+**Como** usuario de una sola persona **quiero** usar la app sin login
+**para** que no haya identidad que verificar para conectar vía adapter: con mi DB propia
+**o con una DB online self-hosted** (`user_id = NULL`; el sistema asume que toda la DB
+es mía) y el auth solo se requiere al compartir (pareja o sync entre dispositivos).
 
 **Criterios de aceptación**
-- [ ] La app funciona sin autenticarse: la DB es personal (adapter con `user_id = null`,
-  caso normal del contrato de HU-03).
+- [ ] La app funciona sin autenticarse — **incluida una DB online**: adapter con
+  `user_id = null` (caso normal del contrato de HU-03); el sistema asume que toda la DB
+  es del mismo usuario.
 - [ ] Sin pareja configurada, la UI es la de hoy (monousuario), sin cambios.
 - [ ] No estar logueado no cambia ningún cálculo ni regla ⚠️ (el dominio nunca ve el
   `user_id`); solo cambia qué zonas pueden sincronizar.
 
 *Traza: Features.md §11.1 🆕; AGENTS.md "La app funciona sin autenticarse"; decisión del
-autor (dic 2026): parte del inicio del proyecto (É0).*
+autor (dic 2026): parte del inicio del proyecto (É0), más la corrección (dic 2026): una
+DB online también se usa sin autenticarse (`user_id = NULL`; toda la DB es de un solo
+usuario).*
 
 ---
 

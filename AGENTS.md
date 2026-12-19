@@ -29,7 +29,17 @@ Repo: `github.com/devAvocado/SaldoDisponible` · Licencia **MIT** · Hash del re
   `@saldo-disponible/storage/conformance-tests`, nunca re-exportada del entry
   principal; pasa 7/7 con el adapter SQLite. Se mantiene al día en la misma edición
   que cambie el contrato (documentado en el README de storage).
-- El siguiente paso es la selección de adapter vía `storage.config.json` (HU-05).
+- **Selección de adapter vía config (HU-05, dic 2026):** `packages/storage/src/registry.ts`
+  con `validarConfiguracion` (rechaza cualquier clave fuera de `adapter`/`opciones`: el
+  config no guarda secretos) y `resolverAdapters` (resuelve por nombre con fábricas que
+  inyecta la app — el registry no importa adapters concretos, son paquetes separados).
+  El `storage.config.json` raíz selecciona `sqlite` sin sección `online` (móvil 100%
+  offline por defecto); `local` es obligatorio, `online` opcional. La plantilla
+  `.env.example` raíz lleva solo nombres de variables de las DB (sin valores). El
+  adapter SQLite exporta la fábrica `crearSqliteLocalStore` (subpath `/expo`) con firma
+  de registry. Suite del registry con `node --test` (12 condiciones).
+- El siguiente paso es documentar los comandos de build/test con su orden de
+  verificación (HU-06).
 
 ## Fuente de verdad: `Features.md`
 
@@ -57,7 +67,8 @@ conoce identidad ni usuarios.
   La configuración de pareja (dos cuentas, un libro que las vincula) se hace en el servidor;
   auth/membership es infraestructura de los adapters, **fuera del hexágono** (nunca del dominio).
   El auth **solo se requiere al compartir**: el uso de una sola persona funciona sin
-  autenticarse (la DB del usuario es personal — ver "OnlineAdapter: multi-DB + auth").
+  autenticarse — incluso con una DB online (`user_id = NULL`; el sistema asume que toda
+  la DB es de esa misma persona; ver "OnlineAdapter: multi-DB + auth").
 - **Contribuciones:** transferencia recurrente de cuenta personal a cuenta de pareja con la
   frecuencia del ingreso; monto fijo por período (default) o % del ingreso de ese período,
   elegido por contribución. La app **sugiere y nunca aplica sola** al detectar cambio de
@@ -158,10 +169,11 @@ Dos concerns separados, ambos infraestructura (fuera del dominio):
   implementa desde el inicio del proyecto, por decisión del autor dic 2026): cuentas (dos
   usuarios pre-existentes en el caso de pareja) y el vínculo de la pareja. Supabase
   **no es la definición de online DB**. Es opcional porque la app se puede usar sin
-  autenticarse — el caso normal es **una sola persona con su propia DB** (sin login, ver
-  "La app funciona sin autenticarse" abajo) — y el auth solo se requiere para compartir o
-  sincronizar. En el backlog es HU-07 (registro, sesión y re-login biométrico) y HU-08
-  (uso sin autenticación), en É0 · Sprint 1. Caveats del free tier: se pausa tras 7 días
+  autenticarse — el caso normal es **una sola persona** (con su DB propia, o con una DB
+  online self-hosted con `user_id = NULL` que el sistema asume que es toda suya; sin
+  login, ver "La app funciona sin autenticarse" abajo) — y el auth solo se requiere para
+  compartir o sincronizar. En el backlog es HU-07 (registro, sesión y re-login biométrico) y
+  HU-08 (uso sin autenticación), en É0 · Sprint 1. Caveats del free tier: se pausa tras 7 días
   de inactividad (con uso normal no se duerme: abrir la app genera actividad), backups
   limitados y no pide tarjeta.
 - **Conexión de datos → `OnlineAdapter`**: el contrato queda como está. **Tres adapters**
@@ -181,18 +193,21 @@ Dos concerns separados, ambos infraestructura (fuera del dominio):
   vía API y no toca la DB. Si algún día se quiere Supabase como DB de datos (no solo
   auth), sería un adapter dedicado vía PostgREST — no el `postgres` genérico — y es una
   decisión aparte, no el defecto.
-- **La app funciona sin autenticarse:** el defecto es **una sola persona con su propia
-  DB** — la DB es personal, no hay identidad que verificar para conectar vía adapter, y
-  la app se usa sin login (móvil incluso sin sección `online` en `storage.config.json`,
-  y web conectada directo a la DB del usuario). El auth solo se requiere para
-  **compartir**: Modo Pareja o sync entre dispositivos vía backend. Como el dominio es
-  puro y no conoce identidad, no estar logueado no cambia ningún cálculo ni regla ⚠️;
-  solo cambia qué zonas pueden sincronizar.
+- **La app funciona sin autenticarse:** el defecto es **una sola persona** — no hay
+  identidad que verificar para conectar vía adapter, y la app se usa sin login. Esto
+  aplica también a **DBs online**: aunque se configure un adapter `online` en
+  `storage.config.json`, el usuario puede usar la app sin autenticarse (`user_id = NULL`)
+  y el sistema asume que toda la DB online es de esa misma persona. El móvil funciona
+  sin login incluso sin sección `online`; la web se usa online sin login. El auth solo
+  se requiere para **compartir**: Modo Pareja o sync entre dispositivos vía backend.
+  Como el dominio es puro y no conoce identidad, no estar logueado no cambia ningún
+  cálculo ni regla ⚠️; solo cambia qué zonas pueden sincronizar.
 - **Contrato del adapter — `user_id` opcional:** el identificador de usuario que pasa el
   cliente al adapter es **nullable**. `user_id = null` significa que el usuario decidió
-  usar la app **sin autenticarse** (modo de una sola persona): el adapter no lo exige ni
-  lo valida, lo trata como el caso normal (DB personal). Cuando hay auth, el `user_id`
-  viene del JWT de Supabase y el adapter lo usa para acotar registros (libros del usuario).
+  usar la app **sin autenticarse**: el adapter no lo exige ni lo valida, lo trata como
+  el caso normal — **toda la DB (online o personal) es de esa misma persona**. Cuando hay
+  auth, el `user_id` viene del JWT de Supabase y el adapter lo usa para acotar registros
+  (libros del usuario).
   El dominio nunca ve el `user_id` (regla ya existente): es infraestructura del adapter.
 - **Condición que cumple cualquier adapter** (lo que verifica `conformance-tests.ts`):
   1. Dinero entero en minor units por moneda y motor: SQLite `INTEGER`, Postgres `BIGINT`,

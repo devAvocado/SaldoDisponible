@@ -248,9 +248,11 @@ tomadas y se registran en `AGENTS.md`; esta sección es el mapa de capacidades.
 ### 11.1 Configuración de la pareja
 
 - 🆕 **El uso de una sola persona no requiere autenticación**: la app funciona sin
-  login con la DB propia del usuario (una sola persona). El auth (cuentas y vínculo de
-  pareja) solo se requiere al **compartir**: configurar la pareja o sincronizar datos
-  entre dispositivos. Sin pareja configurada, la UI es la de hoy (monousuario).
+  login con la DB propia del usuario — **y también con una DB online self-hosted**
+  (`user_id = NULL`; el sistema asume que toda la DB es de esa misma persona). El auth
+  (cuentas y vínculo de pareja) solo se requiere al **compartir**: configurar la pareja
+  o sincronizar datos entre dispositivos. Sin pareja configurada, la UI es la de hoy
+  (monousuario).
 - 🆕 Para compartir datos se requiere que **el otro usuario ya exista en la DB del server**
   (el proyecto se despliega con server propio: cada quien trae su DB y su backend). La
   configuración de pareja se hace en el servidor (dos cuentas, un libro que las vincula);
