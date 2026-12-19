@@ -1,0 +1,82 @@
+# Adapter local SQLite
+
+Adapter `LocalStore` sobre expo-sqlite para el móvil y `node:sqlite` para los
+tests headless: la persistencia offline del dispositivo, dinero entero en
+`INTEGER` por moneda.
+
+## Qué contiene
+
+- `src/driver.ts` — el seam del driver: la interfaz mínima `DriverSqlite`
+  (`ejecuta`, `escribe`, `lee`, `cierra`) que abstraé el motor. El store habla
+  con el driver, nunca con el motor directo.
+- `src/sqlite.ts` — `SqliteLocalStore`: implementa el puerto `LocalStore` del
+  contrato (`guardar`, `obtenerPorLibro`, `obtenerCambiosDesde`, `eliminar`) y
+  crea el esquema de la tabla `registros` al instanciarse.
+- `src/expo.ts` — `abrirSqliteExpo(nombreBaseDatos)`: el driver de producción
+  sobre expo-sqlite (`openDatabaseSync` y la API sync del SDK 58: `execSync`,
+  `runSync`, `getAllSync`, `closeSync`, verificada contra docs.expo.dev). Se
+  consume por el subpath `@saldo-disponible/storage-adapter-sqlite/expo` para
+  que la entrada principal quede libre de dependencias nativas.
+- `src/index.ts` — entrada principal: el store y los tipos del driver, sin
+  expo-sqlite.
+- `test/driver-node.ts` — driver de test sobre `node:sqlite`
+  (`DatabaseSync(':memory:')`).
+- `test/sqlite.test.ts` — corre la suite de conformidad única del storage
+  (`@saldo-disponible/storage/conformance-tests`) contra el adapter con el
+  driver en memoria.
+
+## Decisiones y reglas
+
+- El esquema de `registros` lleva desde el día 1 las reservas del contrato:
+  `monto INTEGER` con `CHECK (typeof(monto) = 'integer')` (ningún adapter
+  introduce decimales por accidente), `moneda TEXT` por registro (`currency`),
+  `libroId TEXT` por registro (`book_id`) e `actualizadoEn INTEGER` por registro
+  para last-write-wins (`updated_at`). Índice `(libroId, actualizadoEn)` para
+  las consultas por libro.
+- `guardar` es un upsert por `id` (`ON CONFLICT(id) DO UPDATE`): idempotente por
+  registro y sin transacciones multi-registro (cada llamada es una sola
+  sentencia, requisito del contrato).
+- Last-write-wins en la escritura: el upsert solo sobrescribe si el registro
+  entrante tiene `actualizadoEn >=` el almacenado. Es la regla de sync ya
+  establecida en AGENTS.md ("last-write-wins por registro con `updated_at`")
+  aplicada en la capa de datos: un pull que traiga un registro viejo nunca pisa
+  un cambio local más reciente.
+- Validación de enteros en el adapter (`Number.isSafeInteger` para `monto` y
+  `actualizadoEn`; el error contiene la palabra "entero" y la suite la
+  verifica): el dinero va en minor units enteras por moneda y los timestamps en
+  milisegundos desde epoch. Es validación de tipos de datos, cero lógica de
+  negocio.
+- La cola de cambios **no** es una tabla del store: el cliente guarda su
+  `last_synced_at` por libro y deriva los cambios pendientes con
+  `obtenerCambiosDesde` (regla de AGENTS.md: el manejo de sync lo hace el adapter
+  cliente, no el contrato ni el store). Los tombstones de eliminaciones sin
+  subir son trabajo del motor de sync del cliente (futuro).
+- El seam del driver existe para correr la suite de conformidad headless en
+  `node:sqlite` (desarrollo y CI) mientras la producción usa expo-sqlite. Mismo
+  código de store en ambos caminos.
+- `skipLibCheck` en el tsconfig: los tipos de react-native (vía expo-sqlite)
+  entran en conflicto con `lib.dom` y `@types/node` dentro de los archivos `.d.ts`
+  (mismo patrón que `expo/tsconfig.base` de apps/mobile). El código propio se
+  typecheckea completo; solo se saltan las librerías de tipos de terceros.
+
+## Contrato / interfaz pública
+
+- `@saldo-disponible/storage-adapter-sqlite` exporta `SqliteLocalStore`
+  (implementa `LocalStore`) y los tipos del driver (`DriverSqlite`, `Fila`,
+  `Parametro`).
+- `@saldo-disponible/storage-adapter-sqlite/expo` exporta `abrirSqliteExpo` para
+  el móvil: `new SqliteLocalStore(abrirSqliteExpo('saldo.db'))`.
+- Verificación: `pnpm -r build` y luego
+  `pnpm --filter @saldo-disponible/storage-adapter-sqlite test` (la suite se
+  consume desde `dist`, el build va primero).
+
+## Qué NO va aquí
+
+- Lógica de negocio y reglas de dinero (viven en `packages/domain`).
+- Manejo de sync (cola de cambios, `last_synced_at` vs `last_change_at`, aviso
+  de conflicto al reconectar): lo hace el adapter cliente del móvil, no este
+  store.
+- Rates de cambio: infra del adapter cliente con su cache y timestamp; el store
+  solo persiste lo que recibe.
+- Los demás adapters (`postgres`, `mongo`, `mssql`): cada uno en su carpeta con
+  su README, todos pasando la misma suite de conformidad única.

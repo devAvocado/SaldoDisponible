@@ -1,5 +1,6 @@
 packages:
   - "packages/*"
+  - "packages/storage/adapters/*"
   - "apps/*"
 
 # Dependencias cuya lógica de instalación necesita ejecutar scripts de build

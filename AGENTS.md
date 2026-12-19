@@ -14,9 +14,22 @@ Repo: `github.com/devAvocado/SaldoDisponible` · Licencia **MIT** · Hash del re
 - **`packages/storage` con los contratos de storage (HU-03):** puertos hexagonales
   `OnlineAdapter` y `LocalStore` sobre el tipo `Registro` (con `book_id`, `currency`,
   `updated_at` por registro y `user_id` nullable), pull "desde timestamp" y push
-  idempotente por registro sin transacciones multi-registro. Los adapters y la suite
-  de conformidad llegan con HU-04.
-- El siguiente paso es el adapter local SQLite + suite de conformidad (HU-04).
+  idempotente por registro sin transacciones multi-registro.
+- **Adapter local SQLite + suite de conformidad (HU-04):** `packages/storage/adapters/sqlite/`
+  (módulo `@saldo-disponible/storage-adapter-sqlite`, pnpm workspace propio) con
+  `SqliteLocalStore` sobre un seam de driver: producción con expo-sqlite
+  (`openDatabaseSync` y la API sync del SDK 58), tests headless con `node:sqlite`.
+  La tabla `registros` lleva `monto INTEGER` con `CHECK` de entero, `moneda`,
+  `libroId` y `actualizadoEn` por registro; `guardar` es un upsert idempotente por
+  registro con guard LWW y una sola sentencia por llamada (sin transacciones
+  multi-registro). La cola de cambios se deriva con `obtenerCambiosDesde` contra el
+  `last_synced_at` del cliente (el manejo de sync lo hace el adapter cliente, no el
+  store). La suite única vive en `packages/storage/src/conformance-tests.ts` (7
+  condiciones del contrato) y se consume por el subpath
+  `@saldo-disponible/storage/conformance-tests`, nunca re-exportada del entry
+  principal; pasa 7/7 con el adapter SQLite. Se mantiene al día en la misma edición
+  que cambie el contrato (documentado en el README de storage).
+- El siguiente paso es la selección de adapter vía `storage.config.json` (HU-05).
 
 ## Fuente de verdad: `Features.md`
 

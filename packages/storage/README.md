@@ -9,11 +9,18 @@ Contratos de almacenamiento (puertos hexagonales) y adapters de datos.
 - `src/contratos.ts` — los dos puertos: `OnlineAdapter` y `LocalStore`, más el
   tipo `ResultadoPush` del push por registro.
 - `src/index.ts` — re-exporta todo (la interfaz pública del paquete).
-- `adapters/<nombre>/` — previsto desde HU-04: `postgres`, `mongo` y `mssql` y el
-  adapter local `sqlite`. El nombre se selecciona en `storage.config.json` vía
-  `registry.ts`.
-- `conformance-tests.ts` — suite única que todo adapter debe pasar (se agrega con
-  el primer adapter, HU-04; se mantiene al día cuando el contrato cambie).
+- `src/conformance-tests.ts` — suite única que todo adapter debe pasar, con
+  cobertura por condición del contrato (dinero entero por moneda, `currency` por
+  registro, `book_id`, LWW con `updated_at`, pull desde timestamp, push
+  idempotente por registro y persistencia pura). Se consume por el subpath
+  `@saldo-disponible/storage/conformance-tests` y **nunca se re-exporta desde
+  `src/index.ts`** (trae `node:test`, que rompería los bundles de Metro del
+  móvil). Se mantiene al día en la misma edición que cambie el contrato: si el
+  puerto o el tipo `Registro` cambian, la suite se actualiza aquí mismo y se
+  documenta el cambio en el README del adapter que la pase.
+- `adapters/sqlite/` — adapter `LocalStore` sobre expo-sqlite (módulo propio con
+  su README). Pendientes: `postgres`, `mongo` y `mssql`. El nombre se selecciona
+  en `storage.config.json` vía `registry.ts` (HU-05).
 
 ## El tipo `Registro`
 
