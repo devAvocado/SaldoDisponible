@@ -7,6 +7,7 @@ coverage/
 .DS_Store
 .opencode/
 Todo.md
+Design.md
 .env
 .env.*
 !.env.example

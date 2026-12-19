@@ -191,10 +191,10 @@ importers:
         specifier: workspace:*
         version: link:../../packages/domain
       expo:
-        specifier: ~58.1.4
+        specifier: 58.1.4
         version: 58.1.4(@babel/core@7.29.20(supports-color@8.1.1))(react-native@0.88.2(@babel/core@7.29.20(supports-color@8.1.1))(@types/react@19.3.4)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)(supports-color@8.1.1)(typescript@6.0.3)
       expo-status-bar:
-        specifier: ~58.0.6
+        specifier: 58.0.6
         version: 58.0.6(expo@58.1.4(@babel/core@7.29.20(supports-color@8.1.1))(react-native@0.88.2(@babel/core@7.29.20(supports-color@8.1.1))(@types/react@19.3.4)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)(supports-color@8.1.1)(typescript@6.0.3))(react-native@0.88.2(@babel/core@7.29.20(supports-color@8.1.1))(@types/react@19.3.4)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)
       react:
         specifier: 19.3.0
@@ -204,68 +204,68 @@ importers:
         version: 0.88.2(@babel/core@7.29.20(supports-color@8.1.1))(@types/react@19.3.4)(react@19.3.0)(supports-color@8.1.1)
     devDependencies:
       '@types/react':
-        specifier: ~19.3.0
+        specifier: 19.3.4
         version: 19.3.4
       typescript:
-        specifier: ~6.0.3
+        specifier: 6.0.3
         version: 6.0.3
 
   apps/web:
     dependencies:
       '@angular/common':
-        specifier: ^22.3.0
+        specifier: 22.3.3
         version: 22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2)
       '@angular/compiler':
-        specifier: ^22.3.0
+        specifier: 22.3.3
         version: 22.3.3
       '@angular/core':
-        specifier: ^22.3.0
+        specifier: 22.3.3
         version: 22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)
       '@angular/forms':
-        specifier: ^22.3.0
+        specifier: 22.3.3
         version: 22.3.3(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(@angular/platform-browser@22.3.3(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)))(rxjs@7.8.2)
       '@angular/platform-browser':
-        specifier: ^22.3.0
+        specifier: 22.3.3
         version: 22.3.3(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       '@angular/router':
-        specifier: ^22.3.0
+        specifier: 22.3.3
         version: 22.3.3(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(@angular/platform-browser@22.3.3(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)))(rxjs@7.8.2)
       '@saldo-disponible/domain':
         specifier: workspace:*
         version: link:../../packages/domain
       rxjs:
-        specifier: ~7.8.0
+        specifier: 7.8.2
         version: 7.8.2
       tslib:
-        specifier: ^2.3.0
+        specifier: 2.9.1
         version: 2.9.1
     devDependencies:
       '@angular/build':
-        specifier: ^22.3.2
+        specifier: 22.3.2
         version: 22.3.2(@angular/compiler-cli@22.3.3(@angular/compiler@22.3.3)(typescript@6.0.3))(@angular/compiler@22.3.3)(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(@angular/platform-browser@22.3.3(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)))(@types/node@26.6.12)(postcss@8.5.35)(supports-color@8.1.1)(terser@5.51.4)(tslib@2.9.1)(typescript@6.0.3)(vitest@5.1.2(@types/node@26.6.12)(jsdom@31.3.0)(vite@8.3.8(@types/node@26.6.12)(esbuild@0.28.2)(sass-embedded@1.108.2)(sass@1.108.2)(terser@5.51.4)))
       '@angular/cli':
-        specifier: ^22.3.2
+        specifier: 22.3.2
         version: 22.3.2(@types/node@26.6.12)(chokidar@6.0.0)
       '@angular/compiler-cli':
-        specifier: ^22.3.0
+        specifier: 22.3.3
         version: 22.3.3(@angular/compiler@22.3.3)(typescript@6.0.3)
       jsdom:
-        specifier: ^31.0.0
+        specifier: 31.3.0
         version: 31.3.0
       prettier:
-        specifier: ^3.8.1
+        specifier: 3.10.3
         version: 3.10.3
       typescript:
-        specifier: ~6.0.2
+        specifier: 6.0.3
         version: 6.0.3
       vitest:
-        specifier: ^5.0.0
+        specifier: 5.1.2
         version: 5.1.2(@types/node@26.6.12)(jsdom@31.3.0)(vite@8.3.8(@types/node@26.6.12)(esbuild@0.28.2)(sass-embedded@1.108.2)(sass@1.108.2)(terser@5.51.4))
 
   packages/domain:
     devDependencies:
       typescript:
-        specifier: ^5.9.0
+        specifier: 5.9.3
         version: 5.9.3
 
   packages/storage:
@@ -275,10 +275,10 @@ importers:
         version: link:../domain
     devDependencies:
       '@types/node':
-        specifier: ^24.0.0
+        specifier: 24.19.5
         version: 24.19.5
       typescript:
-        specifier: ^5.9.0
+        specifier: 5.9.3
         version: 5.9.3
 
   packages/storage/adapters/sqlite:
@@ -291,13 +291,13 @@ importers:
         version: link:../..
     devDependencies:
       '@types/node':
-        specifier: ^24.0.0
+        specifier: 24.19.5
         version: 24.19.5
       expo-sqlite:
-        specifier: ~58.0.19
+        specifier: 58.0.19
         version: 58.0.19(expo@58.1.4(@babel/core@7.29.20(supports-color@8.1.1))(react-native@0.88.2(@babel/core@7.29.20(supports-color@8.1.1))(@types/react@19.3.4)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)(supports-color@8.1.1)(typescript@5.9.3))(react-native@0.88.2(@babel/core@7.29.20(supports-color@8.1.1))(@types/react@19.3.4)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)
       typescript:
-        specifier: ^5.9.0
+        specifier: 5.9.3
         version: 5.9.3
 
 packages:
