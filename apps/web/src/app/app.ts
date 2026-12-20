@@ -1,13 +1,73 @@
-import { Component, signal } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import { saludoDesdeDominio } from '@saldo-disponible/domain';
+import type { EstadoSesion, MensajeApoyo } from '@saldo-disponible/auth';
+import { ServicioAuth } from './servicio-auth';
 
 @Component({
-  imports: [],
+  imports: [FormsModule],
   selector: 'app-root',
   styleUrl: './app.css',
   templateUrl: './app.html',
 })
 export class App {
-  protected readonly title = signal('web');
+  protected readonly servicio = inject(ServicioAuth).servicio;
   protected readonly saludo = saludoDesdeDominio();
+  protected readonly estado = signal<EstadoSesion>('sinSesion');
+  protected readonly correoActivo = signal<string | null>(null);
+  protected readonly aviso = signal<MensajeApoyo | null>(null);
+  protected readonly pendienteConfirmacion = signal<string | null>(null);
+  protected readonly procesando = signal(false);
+  protected correo = '';
+  protected contrasena = '';
+
+  private desuscribirSesion: (() => void) | null = null;
+
+  ngOnInit(): void {
+    this.desuscribirSesion =
+      this.servicio?.observarSesion((estado) => {
+        this.estado.set(estado);
+        if (estado === 'sinSesion') {
+          this.correoActivo.set(null);
+        }
+      }) ?? null;
+    this.servicio?.iniciarRefrescoAutomatico();
+  }
+
+  ngOnDestroy(): void {
+    this.desuscribirSesion?.();
+  }
+
+  protected async autenticar(metodo: 'registrar' | 'iniciarSesion'): Promise<void> {
+    const servicio = this.servicio;
+    if (!servicio) {
+      return;
+    }
+    this.procesando.set(true);
+    this.aviso.set(null);
+    this.pendienteConfirmacion.set(null);
+    const respuesta =
+      metodo === 'registrar'
+        ? await servicio.registrar(this.correo, this.contrasena)
+        : await servicio.iniciarSesion(this.correo, this.contrasena);
+    this.procesando.set(false);
+    if (respuesta.tipo === 'logueado') {
+      this.correoActivo.set(respuesta.correo);
+      this.correo = '';
+      this.contrasena = '';
+    } else if (respuesta.tipo === 'pendienteConfirmacion') {
+      this.pendienteConfirmacion.set(respuesta.correo);
+    } else {
+      this.aviso.set(respuesta.mensaje);
+    }
+  }
+
+  protected async cerrarSesion(): Promise<void> {
+    await this.servicio?.cerrarSesion();
+    this.correoActivo.set(null);
+    this.aviso.set(null);
+    this.pendienteConfirmacion.set(null);
+    this.correo = '';
+    this.contrasena = '';
+  }
 }

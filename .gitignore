@@ -12,3 +12,5 @@ Design.md
 .env.*
 !.env.example
 .ignore
+supabase/
+.agents/skills/

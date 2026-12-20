@@ -8,7 +8,18 @@ plano. Sin sección `online` en `storage.config.json`, funciona 100% offline.
 
 - `App.tsx` — componente raíz; importa `saludoDesdeDominio()` de
   `@saldo-disponible/domain` (verificación HU-01 de que la app consume el dominio
-  compartido sin duplicar lógica por plataforma).
+  compartido sin duplicar lógica por plataforma) y muestra la UI mínima de auth
+  (HU-07): formulario de registro/login con mensajes de apoyo, vista de sesión
+  activa con cierre de sesión, y el saludo del dominio siempre visible (el uso de
+  una sola persona funciona sin cuenta, HU-08).
+- `src/auth.ts` — instancia el servicio de auth (`@saldo-disponible/auth`) con las
+  credenciales del `.env`; sin credenciales exporta `null` y la app funciona sin
+  cuenta. Importa el polyfill `expo-sqlite/localStorage/install` que persiste la
+  sesión en SQLite.
+- `types/globales.d.ts` — declaración de `process.env` y del módulo del polyfill
+  (su exports map no trae tipos).
+- `.env.example` — nombres de las variables de Supabase (URL + anon key); el
+  `.env` real está gitignoreado y nunca se commitea.
 - `index.ts`, `app.json`, `tsconfig.json` — scaffold de Expo (blank-typescript).
 - `AGENTS.md` — instrucciones locales de Expo (comandos, router, EAS); se
   consulta antes de tocar APIs de Expo, sus versiones cambian cada SDK.
@@ -18,6 +29,25 @@ plano. Sin sección `online` en `storage.config.json`, funciona 100% offline.
 
 - Typecheck obligatorio antes de dar cualquier tarea mobile por terminada:
   `npx tsc --noEmit` en esta carpeta (lo exige su `AGENTS.md` local).
+- Auth (HU-07) es infraestructura, fuera del hexágono: el dominio nunca ve el
+  `user_id` ni el estado de sesión. El uso de una sola persona funciona sin
+  autenticarse (HU-08): sin credenciales en el `.env`, la app muestra el dominio
+  y un aviso; auth solo se requiere para compartir.
+- La sesión persiste entre reaperturas de la app: auth-js 2.x usa
+  `globalThis.localStorage` por defecto y el polyfill
+  `expo-sqlite/localStorage/install` lo instala respaldado por SQLite. No hace
+  falta inyectar almacenamiento de sesión.
+- El refresco automático de tokens va atado al AppState:
+  `iniciarRefrescoAutomatico()` al entrar a primer plano y
+  `detenerRefrescoAutomatico()` al ir a background (sin scheduler en background).
+- Caveat del plan gratuito de Supabase: el proyecto se pausa tras 7 días de
+  inactividad; el servicio lo muestra con un mensaje de apoyo ("Servicio en
+  pausa") y se despierta solo al siguiente intento. No se pierden datos.
+- Los errores de auth son de apoyo y nunca exponen detalles internos:
+  `@saldo-disponible/auth` los mapea a `MensajeApoyo` (título + detalle).
+- Para probar en desarrollo el proyecto Supabase debe tener "Confirm email"
+  desactivado; el código igualmente maneja el estado `pendienteConfirmacion`
+  (solo aparece en el resultado de registrar/iniciar sesión).
 - Escrituras offline en modo pareja se encolan (cola de cambios) y se push al
   reconectar; las contribuciones recurrentes y los aportes automáticos de ahorro
   se generan determinista e idempotentemente por período al abrir la app (sin
@@ -29,7 +59,8 @@ plano. Sin sección `online` en `storage.config.json`, funciona 100% offline.
 
 ## Contrato / interfaz pública
 
-- Consume el dominio con `@saldo-disponible/domain` (workspace `workspace:*`).
+- Consume el dominio con `@saldo-disponible/domain` y el auth con
+  `@saldo-disponible/auth` (ambos workspace `workspace:*`).
 - Correr la app: `npx expo start` (o `pnpm start`).
 
 ## Qué NO va aquí

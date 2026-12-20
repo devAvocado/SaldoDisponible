@@ -253,6 +253,11 @@ tomadas y se registran en `AGENTS.md`; esta sección es el mapa de capacidades.
   (cuentas y vínculo de pareja) solo se requiere al **compartir**: configurar la pareja
   o sincronizar datos entre dispositivos. Sin pareja configurada, la UI es la de hoy
   (monousuario).
+- 🆕 **Métodos de auth:** contraseña clásica como método inicial para todos los usuarios
+  (registro con email y contraseña, sesión persistente entre aperturas y cierre explícito).
+  El sign-in social (Google/Apple) y el passkey **solo en web** son futuros, con pedido
+  explícito (HU-90/HU-91 del backlog, ⏳); el passkey en móvil no se adopta y el re-login
+  con biometría se eliminó por no afectar el alcance de la app (decisión del autor dic 2026).
 - 🆕 Para compartir datos se requiere que **el otro usuario ya exista en la DB del server**
   (el proyecto se despliega con server propio: cada quien trae su DB y su backend). La
   configuración de pareja se hace en el servidor (dos cuentas, un libro que las vincula);

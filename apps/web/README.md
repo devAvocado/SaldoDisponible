@@ -7,7 +7,18 @@ hay fallback).
 
 - `src/app/app.ts` + `src/app/app.html` — componente raíz; muestra
   `saludoDesdeDominio()` de `@saldo-disponible/domain` (verificación HU-01 de
-  consumo del dominio compartido).
+  consumo del dominio compartido) y la UI mínima de auth (HU-07): formulario de
+  registro/login con mensajes de apoyo, vista de sesión activa con cierre de
+  sesión, y el saludo del dominio siempre visible (una sola persona funciona
+  sin cuenta, HU-08).
+- `src/app/servicio-auth.ts` — servicio Angular que instancia el servicio de
+  auth (`@saldo-disponible/auth`) con las credenciales del environment; sin
+  credenciales queda `null` y la app funciona sin cuenta.
+- `src/environments/environment.ts` — **generado**, gitignoreado:
+  `scripts/generar-env.mjs` lo crea desde el `.env` local en cada
+  `prestart`/`prebuild`/`pretest`; nunca se commitea.
+- `.env.example` — nombres de las variables de Supabase (URL + anon key); el
+  `.env` real está gitignoreado y nunca se commitea.
 - El resto del scaffold Angular estándar (`src/`, `public/`, configs de
   TypeScript y Angular).
 
@@ -18,11 +29,27 @@ hay fallback).
 - En web el backup es la DB online (no hay export local como en mobile).
 - El auth solo se requiere para compartir (Modo Pareja o sync entre
   dispositivos); el uso de una sola persona funciona sin autenticarse.
+- Auth (HU-07) es infraestructura, fuera del hexágono: el dominio nunca ve el
+  `user_id` ni el estado de sesión. La app es solo online y auth-js usa el
+  almacenamiento del navegador para persistir la sesión entre recargas.
+- El refresco automático de tokens corre mientras la página está abierta
+  (`iniciarRefrescoAutomatico()` al crear el componente).
+- Los errores de auth son de apoyo y nunca exponen detalles internos:
+  `@saldo-disponible/auth` los mapea a `MensajeApoyo` (título + detalle).
+- Caveat del plan gratuito de Supabase: el proyecto se pausa tras 7 días de
+  inactividad; el servicio lo muestra con un mensaje de apoyo y se despierta
+  solo al siguiente intento.
+- Para probar en desarrollo el proyecto Supabase debe tener "Confirm email"
+  desactivado; el código igualmente maneja el estado `pendienteConfirmacion`
+  (solo aparece en el resultado de registrar/iniciar sesión).
 
 ## Contrato / interfaz pública
 
-- Consume el dominio con `@saldo-disponible/domain` (workspace `workspace:*`).
-- Build: `ng build` en esta carpeta, o `pnpm -r build` desde la raíz del repo.
+- Consume el dominio con `@saldo-disponible/domain` y el auth con
+  `@saldo-disponible/auth` (ambos workspace `workspace:*`).
+- Build: `ng build` en esta carpeta, o `pnpm -r build` desde la raíz del repo
+  (el `prebuild` genera el environment desde el `.env`).
+- Tests: `ng test` (builder de Angular con Vitest sobre jsdom).
 
 ## Qué NO va aquí
 

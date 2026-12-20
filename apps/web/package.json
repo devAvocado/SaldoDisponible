@@ -6,12 +6,17 @@
     "start": "ng serve",
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
-    "test": "ng test"
+    "test": "ng test",
+    "prestart": "node scripts/generar-env.mjs",
+    "prebuild": "node scripts/generar-env.mjs",
+    "pretest": "node scripts/generar-env.mjs"
   },
   "private": true,
   "packageManager": "pnpm@12.29.0",
   "dependencies": {
+    "@saldo-disponible/auth": "workspace:*",
     "@saldo-disponible/domain": "workspace:*",
+    "@supabase/supabase-js": "2.120.1",
     "@angular/common": "22.3.3",
     "@angular/compiler": "22.3.3",
     "@angular/core": "22.3.3",

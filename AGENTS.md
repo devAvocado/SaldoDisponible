@@ -49,7 +49,28 @@ Repo: `github.com/devAvocado/SaldoDisponible` · Licencia **MIT** · Hash del re
   falla si se "arregla" una regla). Gate anti-filtración de secretos en
   `scripts/check-secretos.mjs` (falla si un `.env` está trackeado por git; solo
   `.env.example` se versiona). Comandos y orden de verificación documentados en
-  "Convenciones del repo". El siguiente paso es HU-07 (auth Supabase para compartir).
+  "Convenciones del repo".
+- **Auth Supabase con contraseña clásica (HU-07, dic 2026):** `packages/auth`
+  (`@saldo-disponible/auth`, pnpm workspace propio) como capa de infraestructura
+  fuera del hexágono — el dominio nunca ve el `user_id` ni el estado de sesión.
+  Factory `crearServicioAuth` con cliente inyectable (los tests usan un cliente
+  falso; el adapter de Supabase no se exporta del entry principal). Registro,
+  login, cierre explícito y observador de sesión; validación local (correo +
+  contraseña mínima de 6 caracteres) y errores mapeados a `MensajeApoyo` de
+  apoyo sin exponer detalles internos, incluido el estado de proyecto en pausa
+  del free tier. Persistencia de sesión: en mobile el polyfill
+  `expo-sqlite/localStorage/install` (respaldo SQLite) y el refresco de tokens
+  va atado al AppState; en web el almacenamiento del navegador y el
+  refresco automático mientras la página está abierta. Las dos apps llevan UI
+  mínima de auth (formulario, mensajes de apoyo, estado de cuenta pendiente de
+  confirmación y cierre de sesión); sin credenciales en el `.env`, la app sigue
+  funcionando sin cuenta (HU-08). Credenciales de Supabase en el `.env` de cada
+  app (gitignoreado, nunca commiteado); `.env.example` solo con nombres. La web
+  genera `src/environments/environment.ts` desde el `.env` en
+  `prestart`/`prebuild`/`pretest` (gitignoreado). Stack Supabase local para
+  desarrollo (`supabase/`, gitignoreado): confirmar que "Confirm email" está
+  desactivado para probar el registro sin correo. Tests con `node --test` (26
+  condiciones). El siguiente paso es HU-08 (verificar el uso sin autenticación).
 - **Pruebas de UI y de integration planificadas (dic 2026, aún sin implementar):** dos
   enablers de É1 en el backlog (**HU-88**, Sprint 2: Playwright sobre Chrome real para
   web + integration tests headless del cableado app + dominio + storage sobre el adapter
@@ -191,10 +212,20 @@ Dos concerns separados, ambos infraestructura (fuera del dominio):
   autenticarse — el caso normal es **una sola persona** (con su DB propia, o con una DB
   online self-hosted con `user_id = NULL` que el sistema asume que es toda suya; sin
   login, ver "La app funciona sin autenticarse" abajo) — y el auth solo se requiere para
-  compartir o sincronizar. En el backlog es HU-07 (registro, sesión y re-login biométrico) y
-  HU-08 (uso sin autenticación), en É0 · Sprint 1. Caveats del free tier: se pausa tras 7 días
-  de inactividad (con uso normal no se duerme: abrir la app genera actividad), backups
-  limitados y no pide tarjeta.
+  compartir o sincronizar. En el backlog es HU-07 (registro, sesión y cierre con contraseña
+  clásica) y HU-08 (uso sin autenticación), en É0 · Sprint 1. **Métodos de auth (decisión del
+  autor dic 2026): contraseña clásica como método inicial para todos** (email + contraseña);
+  el re-login con biometría se **elimina** por no afectar el alcance de la aplicación. Mejoras
+  difieren con pedido explícito: sign-in social Google/Apple → **HU-90 (⏳ futuro)** y passkey
+  **solo en web** → **HU-91 (⏳ futuro)**. El passkey en **móvil no se adopta**: en React
+  Native exige dev build (no Expo Go) y una librería WebAuthn que supabase-js no ejecuta en
+  nativo (`react-native-passkey` requiere desactivar el modo bridgeless en RN 0.88), iOS
+  exige cuenta de Apple Developer + archivo AASA hospedado en un dominio HTTPS + entitlement
+  `webcredentials` (build vía EAS), Android exige `assetlinks.json` con la huella SHA-256 del
+  certificado de firma y device físico, y la API de passkeys de Supabase es experimental
+  (opt-in y puede cambiar sin aviso). Caveats del free tier: se pausa tras 7 días de
+  inactividad (con uso normal no se duerme: abrir la app genera actividad), backups limitados
+  y no pide tarjeta.
 - **Conexión de datos → `OnlineAdapter`**: el contrato queda como está. **Tres adapters**
   demuestran la flexibilidad: `postgres`, `mongo` y `mssql`. La DB real se aprovisiona
   **por fuera** del proyecto (cada quien trae la suya); dentro del repo solo viven los
@@ -316,8 +347,8 @@ Dos concerns separados, ambos infraestructura (fuera del dominio):
      SQLite → apps). Va primero porque los tests de conformidad del adapter se
      consumen de `dist/` (`@saldo-disponible/storage/conformance-tests`).
   2. `pnpm -r test` (o `pnpm test`) — runner nativo de Node sobre `.ts`, cero deps
-     de test: dominio (10), storage/registry (12), adapter SQLite (7 de conformidad)
-     y web (2). Si un test de regla ⚠️ o de moneda se rompe, el comando falla aquí:
+     de test: dominio (10), storage/registry (12), adapter SQLite (7 de conformidad),
+     auth (26) y web (2). Si un test de regla ⚠️ o de moneda se rompe, el comando falla aquí:
      no hay forma de mergear con una regla ⚠️ rota sin pasar por este paso.
   3. `pnpm check:secretos` (`node scripts/check-secretos.mjs`) — falla (exit 1) si
      algún `.env` está trackeado por git; codifica la regla de "Secretos y

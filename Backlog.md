@@ -53,8 +53,8 @@ Los enablers de É0 son historias técnicas cuyo beneficiario es el autor del pr
 valor habilitar el resto del backlog; son legítimas como technical stories (el Product
 Owner es el autor). El resto de las épicas sigue el orden de dependencias: datos
 fundamentales → reglas del dominio ⚠️ → features que las consumen. Los enablers de
-pruebas de UI de É1 (HU-88, HU-89) siguen el mismo patrón y llevan su número al final
-del archivo para no renumerar el backlog existente.
+pruebas de UI de É1 (HU-88, HU-89) y el enabler de lint de mobile (HU-92) siguen el mismo
+patrón y llevan su número al final del archivo para no renumerar el backlog existente.
 
 **MVP (acordado en AGENTS.md):** las 🟢 de `Features.md` más 3 🆕 base: saldo inicial de
 cuentas (HU-09), campo comercio en gastos (HU-12) y modo de advertencia configurable de
@@ -162,25 +162,20 @@ cambio antes de mergearlo y no regressar las reglas ⚠️.
 > debe detectar archivos `.env` trackeados por git y fallar si algún secreto se intenta
 > commitear — la regla de "Secretos y configuración sensible" de AGENTS.md se codifica, no solo se escribe.
 
-### HU-07 · Cuenta para compartir: registro, sesión y re-login biométrico (M · 🆕 · enabler)
+### HU-07 · Cuenta para compartir: registro, sesión y cierre con contraseña (M · 🆕 · enabler)
 **Como** usuario que quiere compartir su información con otra persona (pareja) o entre
-dispositivos **quiero** crear mi cuenta en la app, mantener mi sesión abierta entre usos
-y, si la cierro, volver a entrar rápido con huella o Face ID **para** que el auth no me
-frene el uso de la parte de la app que requiere compartir.
+dispositivos **quiero** crear mi cuenta con email y contraseña, mantener mi sesión
+abierta entre usos y poder cerrarla explícitamente **para** que el auth no me frene el
+uso de la parte de la app que requiere compartir.
 
 **Criterios de aceptación**
-- [ ] Registro: el usuario puede crear su cuenta desde la app con datos nuevos y el
-  flujo de confirmación/validación del proveedor.
-- [ ] Inicio de sesión explícito: el usuario entra con sus credenciales; credenciales
+- [ ] Registro: el usuario puede crear su cuenta desde la app con email y contraseña
+  nuevos y el flujo de confirmación/validación del proveedor.
+- [ ] Inicio de sesión explícito: el usuario entra con su email y contraseña; credenciales
   incorrectas muestran un error claro sin revelar detalles internos.
 - [ ] Sesión abierta: la sesión persiste entre aperturas de la app; al reabrirla, el
   usuario sigue logueado sin volver a ingresar credenciales.
-- [ ] Cierre de sesión explícito: el usuario puede salir de sesión; tras hacerlo, el
-  re-login es rápido mediante biometría (huella / Face ID) vinculada a la cuenta, sin
-  re-escribir usuario y contraseña.
-- [ ] Paridad móvil/web: en móvil el re-login usa la biometría del dispositivo; en web
-  (sin biometría nativa) el re-login es con credenciales — la paridad se mantiene por
-  cuenta/sesión, no por mecanismo.
+- [ ] Cierre de sesión explícito: el usuario puede salir de sesión en cualquier momento.
 - [ ] El auth vive en la capa de adapters/infraestructura (fuera del hexágono): el
   dominio nunca ve el `user_id` ni el estado de sesión (mismo criterio de HU-08).
 - [ ] El uso de una sola persona sigue funcionando sin autenticarse (HU-08): esta HU
@@ -193,8 +188,10 @@ frene el uso de la parte de la app que requiere compartir.
   se commitean; la plantilla `.env.example` documenta los nombres de variables sin valores.
 
 *Traza: AGENTS.md "OnlineAdapter: multi-DB + auth" y "Secretos y configuración sensible";
-decisión del autor (dic 2026): el auth es inicial del proyecto (É0) y cubre registro,
-inicio de sesión, sesión abierta, cierre de sesión y re-login con biometría.*
+decisión del autor (dic 2026): el auth es inicial del proyecto (É0) con contraseña
+clásica. El re-login con biometría se elimina por no afectar el alcance de la aplicación;
+el sign-in social se difiere a HU-90 (⏳) y el passkey solo en web a HU-91 (⏳); el
+passkey en móvil no se adopta (caveats documentados en AGENTS.md).*
 
 ### HU-08 · Uso sin autenticación para una sola persona (M · 🆕 · enabler)
 **Como** usuario de una sola persona **quiero** usar la app sin login
@@ -219,10 +216,11 @@ usuario).*
 
 ## É1 — Cuentas, ingresos, gastos y tarjetas · Sprints 2-3
 
-> Los enablers de pruebas de UI de esta épica (**HU-88** y **HU-89**) llevan su número
-> al final del archivo (siguiente número libre) para **no renumerar las 87 historias
-> existentes**; su sprint va en el título y viven aquí porque É1 es la primera épica con
-> pantallas reales que probar (flujo dorado: cuentas → gastos → saldo/historial).
+> Los enablers de pruebas de UI de esta épica (**HU-88** y **HU-89**) y el enabler de lint
+> de mobile (**HU-92**) llevan su número al final del archivo (siguiente número libre) para
+> **no renumerar las 87 historias existentes**; su sprint va en el título y viven aquí porque
+> É1 es la primera épica con pantallas reales que probar y que mantener con calidad
+> (flujo dorado: cuentas → gastos → saldo/historial).
 
 ### HU-09 · Cuentas con saldo inicial (M · 🟢+🆕 · Sprint 2)
 **Como** dueño de mis cuentas bancarias y efectivo **quiero** registrar cada cuenta con
@@ -1321,6 +1319,106 @@ ambigüedad.
 
 ---
 
+## Mejoras de auth ⏳ · futuro (se implementan con pedido explícito)
+
+> Decisiones del autor (dic 2026): el auth inicial del proyecto es contraseña clásica
+> (HU-07, É0). Estas mejoras se difieren y llevan su número al final del backlog para no
+> renumerar el resto (mismo patrón que los enablers HU-88/HU-89 de É1). Ningún método de
+> auth se entera el dominio: todo vive en la capa de adapters (mismo criterio de
+> HU-07/HU-08).
+
+### HU-90 · Sign-in social Google/Apple (S · ⏳ · futuro)
+**Como** usuario que va a compartir su información (pareja o sync entre dispositivos)
+**quiero** entrar con mi cuenta de Google o Apple, sin escribir email ni contraseña
+**para** que el acceso a la parte de la app que requiere auth sea más simple.
+
+**Criterios de aceptación**
+- [ ] Sign-in con Google y Apple vía `signInWithOAuth` de Supabase, para todos los
+  usuarios, en móvil y web.
+- [ ] En móvil el flujo usa `WebBrowser.openAuthSessionAsync` con deep link de callback
+  (`expo-auth-session`); en web, la redirección OAuth estándar del proveedor.
+- [ ] Apple exige configuración manual en el dashboard de Supabase (Service ID, key y
+  bundle ID); se documenta como prerequisite del flujo.
+- [ ] El dominio nunca ve el método de auth ni el `user_id` (mismo criterio de HU-07/HU-08).
+
+*Traza: decisión del autor (dic 2026): el sign-in social se difiere al final (fuera de É0);
+AGENTS.md "OnlineAdapter: multi-DB + auth".*
+
+### HU-91 · Passkey solo en web (S · ⏳ · futuro)
+**Como** usuario de la app web **quiero** entrar con un passkey (huella, PIN o llave
+física de mi dispositivo) **para** acceder sin escribir mi contraseña y con protección
+contra phishing.
+
+**Criterios de aceptación**
+- [ ] Passkey **solo en web**: la ceremonia WebAuthn la ejecuta el navegador vía
+  supabase-js; sin librería nativa ni dev builds.
+- [ ] Opt-in experimental del cliente (`auth: { experimental: { passkey: true } }`) con pin
+  de `@supabase/supabase-js` ≥ 2.105.0; la API de Supabase es experimental y puede cambiar
+  sin aviso — el riesgo se documenta al implementar.
+- [ ] RP ID = dominio estable de la app web, con los origins registrados en el dashboard de
+  Supabase (cambiarlo invalidaría todos los passkeys existentes).
+- [ ] El registro de un passkey exige sesión previa: se ofrece como método adicional a
+  usuarios ya logueados (contraseña o social).
+- [ ] Los usuarios que entraron por social (HU-90) no pueden registrar passkey: la
+  interacción se documenta al implementar.
+- [ ] El dominio nunca ve el método de auth ni el `user_id` (mismo criterio de HU-07/HU-08).
+
+> El passkey en **móvil no se adopta** (decisión del autor dic 2026): en React Native
+> exige dev build (no Expo Go) y una librería WebAuthn que supabase-js no ejecuta en nativo
+> (`react-native-passkey` requiere desactivar el modo bridgeless en RN 0.88); iOS exige
+> cuenta de Apple Developer, archivo AASA hospedado en un dominio HTTPS y entitlement
+> `webcredentials` (build vía EAS en Linux); Android exige `assetlinks.json` con la huella
+> SHA-256 del certificado de firma y device físico. El costo de integración y los caveats
+> superan el beneficio para un proyecto de una persona.
+
+*Traza: decisión del autor (dic 2026); docs de Supabase de passkeys (experimental, opt-in,
+RP ID estable); AGENTS.md "OnlineAdapter: multi-DB + auth" (caveats documentados).*
+
+---
+
+## Enabler de lint de mobile ⏳ · Sprint 2
+
+> El `AGENTS.md` local de `apps/mobile` exige correr lint antes de dar cualquier tarea por
+> terminada (`npx expo lint`), pero el scaffold no tiene config de ESLint y el comando
+> falla: el gate vigente que pasa es el typecheck (`npx tsc --noEmit`, "Convenciones del
+> repo" del AGENTS.md raíz). Este enabler lleva su número al final del backlog para no
+> renumerar el existente (mismo patrón que HU-88/HU-89 y las mejoras de auth HU-90/HU-91).
+> Se puede adelantar al Sprint 1 si la capacidad lo permite. La web tampoco tiene lint
+> configurado hoy; queda fuera de alcance de este enabler (si se quiere, sería su propia
+> historia).
+
+### HU-92 · Lint de mobile configurado y en verde (S · enabler · Sprint 2)
+**Como** autor del proyecto **quiero** que la app móvil tenga un linter configurado con su
+comando documentado **para** que los problemas de código (imports rotos, variables sin
+usar, inconsistencias de estilo) se detecten antes de los commits y las pantallas de É1
+lleguen con calidad consistente desde el inicio, sin depender de que alguien lea el código
+línea por línea.
+
+**Criterios de aceptación**
+- [ ] El comando de lint que documenta el `AGENTS.md` local de mobile (`npx expo lint`)
+   corre en verde sobre el código actual de `apps/mobile`.
+- [ ] Las dependencias de lint se agregan con versión exacta en `apps/mobile/package.json`
+   (sin `^`/`~`; convención del monorepo).
+- [ ] El código actual pasa el lint: los hallazgos se arreglan o se documentan como
+   excepciones razonadas, no se silencian en masa con un override global.
+- [ ] El comando de lint queda documentado en las convenciones del repo (AGENTS.md raíz)
+   junto al typecheck vigente y en el README de `apps/mobile`.
+- [ ] El runner de tests rápido (`pnpm -r test`) queda intacto: el lint vive en su comando
+   propio y en el gate del pre-commit (mismo patrón que las suites de UI de HU-88/HU-89).
+
+**Definición de terminado**
+- [ ] `npx expo lint` en verde y `npx tsc --noEmit` en verde: el typecheck no se sustituye
+   (ESLint no chequea tipos; ambos comandos conviven en el gate).
+- [ ] README de `apps/mobile` y AGENTS.md raíz documentan el comando y el orden de
+   verificación actualizado.
+
+*Traza: apps/mobile/AGENTS.md ("Run lint and typecheck before declaring any task done");
+AGENTS.md raíz "Convenciones del repo" (typecheck de mobile como gate vigente); HU-89
+(cuando implemente el gate del pre-commit, el comando de lint se añade a la cadena sin
+reescribir el hook).*
+
+---
+
 ## Verificación de cobertura (paso 6 de la skill)
 
 ### Funcionalidad de Features.md → historias
@@ -1345,10 +1443,11 @@ ambigüedad.
 | §9 Modo Emergencia | HU-71 a HU-75 |
 | §10 Deudas | HU-64 a HU-70 |
 | §11 Modo Pareja | HU-76 a HU-87 |
-| Decisión del autor (dic 2026): auth inicial del proyecto (registro, sesión abierta, cierre, re-login biométrico, sin auth) | HU-07 y HU-08 (É0 · Sprint 1) |
+| Decisión del autor (dic 2026): auth inicial del proyecto con contraseña clásica (registro, sesión abierta, cierre, sin auth) | HU-07 y HU-08 (É0 · Sprint 1). El re-login biométrico se elimina por no afectar el alcance; el social y el passkey-web se difieren a HU-90 y HU-91 (⏳ futuro) |
 | Decisiones de AGENTS.md sin historia propia (stack, storage, dinero) | É0 completa (HU-01 a HU-08), que incluye HU-02 (dinero multi-moneda), HU-03 (`book_id`/`currency`/`user_id` nullable) y HU-08 (app sin auth) |
 | AGENTS.md "Secretos y configuración sensible" | HU-05 (credenciales de DB del adapter; config sin secretos) y HU-07 (credenciales de Supabase); los adapters futuros y el server de la pareja heredan la regla |
 | Decisión del autor (dic 2026): pruebas de UI y de integration con gate en cada commit | HU-88 (Playwright web + integration tests, Sprint 2) y HU-89 (Maestro Android + hook pre-commit con lefthook, Sprint 3), enablers de É1 |
+| apps/mobile/AGENTS.md: lint antes de dar tarea por terminada, pero el scaffold no tiene config de ESLint (`npx expo lint` falla; el gate vigente es el typecheck) | HU-92 (enabler de lint de mobile, Sprint 2). La web sin lint queda fuera de alcance de esta historia |
 
 ### Reglas ⚠️ → criterios de aceptación
 
@@ -1412,10 +1511,12 @@ ambigüedad.
 2. **Partición de las L:** abierto — HU-31 (compra de elemento), HU-40 (simulador tasa 0),
    HU-76 (configuración de pareja) y HU-78 (contribuciones) son candidatas a split en la
    conversación de planning, no ahora.
-3. **Supabase como auth:** ✅ resuelto (dic 2026) — el auth es **inicial del proyecto**:
-   HU-07 (registro, sesión abierta, cierre de sesión y re-login con biometría) y HU-08
-   (uso sin autenticación para una sola persona), en É0 · Sprint 1. El dominio nunca ve
-   el auth (infraestructura de adapters).
+3. **Supabase como auth:** ✅ resuelto (dic 2026) — el auth es **inicial del proyecto** con
+   contraseña clásica: HU-07 (registro con email + contraseña, sesión abierta y cierre de
+   sesión; el re-login biométrico se elimina por no afectar el alcance de la aplicación) y
+   HU-08 (uso sin autenticación para una sola persona), en É0 · Sprint 1. Mejoras difieren:
+   sign-in social → HU-90 (⏳) y passkey solo en web → HU-91 (⏳); el passkey en móvil no se
+   adopta (caveats en AGENTS.md). El dominio nunca ve el auth (infraestructura de adapters).
 4. **Los HU-xx históricos de Features.md:** ✅ resuelto (dic 2026) — Features.md enlaza
    este backlog como referencia de la numeración actual; las etiquetas históricas quedan
    como referencia del proyecto anterior.
