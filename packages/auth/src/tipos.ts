@@ -14,7 +14,7 @@ export type CodigoError =
 export interface MensajeApoyo {
   readonly codigo: CodigoError;
   readonly titulo: string;
-  readonly detalle: string;
+  readonly detalle?: string;
 }
 
 export type ResultadoAutenticacion =

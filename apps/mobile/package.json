@@ -4,6 +4,7 @@
   "main": "index.ts",
   "dependencies": {
     "@saldo-disponible/auth": "workspace:*",
+    "@saldo-disponible/design-tokens": "workspace:*",
     "@saldo-disponible/domain": "workspace:*",
     "@supabase/supabase-js": "2.120.1",
     "expo": "58.1.4",

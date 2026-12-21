@@ -39,7 +39,7 @@ Repo: `github.com/devAvocado/SaldoDisponible` · Licencia **MIT** · Hash del re
   adapter SQLite exporta la fábrica `crearSqliteLocalStore` (subpath `/expo`) con firma
   de registry. Suite del registry con `node --test` (12 condiciones).
 - **Tests automatizados con comando documentado (HU-06, dic 2026):** runner del
-  monorepo con `pnpm -r test` (dominio, storage, adapter SQLite y web; runner
+  monorepo con `pnpm -r test` (dominio, storage, adapter SQLite, auth y web; runner
   nativo de Node sobre `.ts`, cero deps de test). Tests dedicados de las reglas ⚠️
   del dinero en `packages/domain/test/reglas-criticas.test.ts`: ninguna operación
   produce decimales en ₡ ni en $, la moneda es parte del tipo y no se mezclan sin
@@ -69,8 +69,43 @@ Repo: `github.com/devAvocado/SaldoDisponible` · Licencia **MIT** · Hash del re
   genera `src/environments/environment.ts` desde el `.env` en
   `prestart`/`prebuild`/`pretest` (gitignoreado). Stack Supabase local para
   desarrollo (`supabase/`, gitignoreado): confirmar que "Confirm email" está
-  desactivado para probar el registro sin correo. Tests con `node --test` (26
-  condiciones). El siguiente paso es HU-08 (verificar el uso sin autenticación).
+  desactivado para probar el registro sin correo. Tests con `node --test` (34
+  condiciones). El siguiente paso era HU-08 (verificar el uso sin autenticación), ya
+  verificado y É0 cerrado (ver abajo).
+- **É0 cerrado (HU-08, dic 2026):** el uso sin autenticación para una sola persona
+  verificado en las dos apps — sin credenciales en el `.env`, mobile exporta
+  `servicioAuth = null` y la app funciona sin cuenta; web es null-safe y se usa online
+  sin login. El camino principal es self-hosted (el usuario es dueño de su DB); el auth
+  solo se requiere para compartir. El dominio nunca ve el `user_id` ni el estado de
+  sesión (lo verifica `test/frontera.test.ts` del paquete auth: cero términos de
+  identidad en los fuentes del dominio y cero deps de auth en su `package.json`).
+  Caveat: la validación del camino online contra una DB self-hosted real se difiere a
+  **HU-93** (futuro, registrado en `Backlog.md`); el contrato con `usuarioId = null`
+  ya está cubierto por la suite de conformidad (conectar sin autenticarse es el caso
+  normal) y por el registry. El edge case de sesión del login (respuesta del proveedor
+  sin sesión activa y sin error que se interpretaba como "confirmación pendiente")
+  quedó registrado como **HU-94** con su fix ya aplicado y cubierto por tests
+  (`mapearRespuestaAuth`, función pura del adapter no expuesta del entry principal:
+  el login sin sesión devuelve error `desconocido`; el registro conserva
+  `requiereConfirmacion`). El smoke manual del flujo real de HU-07 se ejecutó
+  contra el stack local (dic 20 2026) en las dos apps, incluyendo teléfono real con
+  Expo Go: registro, login, cierre y persistencia de sesión entre aperturas en verde;
+  el mapeo `sinConexion` quedó validado contra un fallo de red real. El procedimiento
+  para dispositivos reales está documentado en `apps/mobile/README.md`.
+- **Línea gráfica implementada (HU-95/HU-96, dic 2026, inicio de É1):**
+  `packages/design-tokens` (`@saldo-disponible/design-tokens`) es la fuente única visual:
+  paleta dual claro/oscuro por rol de color (hex exactos de `Design.md` §2, congelados y
+  verificados por tests contra el CSS de web), espaciado escala 4px, radios 8/12/16,
+  Inter 400/500/600/700 y cifras tabulares para montos; CSS variables `--sd-*` vía el
+  subpath `/css/variables.css` con el bloque oscuro conmutado por
+  `prefers-color-scheme`. Nunca duplicar un hex fuera de este paquete. Las apps consumen
+  los tokens vía `workspace:*`: mobile con primitivas propias en `apps/mobile/src/ui/`
+  (sobre Pressable/Text/View/TextInput, tema conmutado por `useColorScheme()` y
+  `userInterfaceStyle: "automatic"`; sin kit externo ni deps de UI nuevas) y web con las
+  variables en `src/styles.css` y `src/app/app.css`. Cero lógica de negocio en los
+  estilos; el dominio no conoce la línea gráfica. Pendiente con pedido explícito: el
+  ícono/splash de Android (azul actual) se rediseña con la decisión de logo/marca de
+  `Design.md` §9 (abierto).
 - **Pruebas de UI y de integration planificadas (dic 2026, aún sin implementar):** dos
   enablers de É1 en el backlog (**HU-88**, Sprint 2: Playwright sobre Chrome real para
   web + integration tests headless del cableado app + dominio + storage sobre el adapter
@@ -226,6 +261,17 @@ Dos concerns separados, ambos infraestructura (fuera del dominio):
   (opt-in y puede cambiar sin aviso). Caveats del free tier: se pausa tras 7 días de
   inactividad (con uso normal no se duerme: abrir la app genera actividad), backups limitados
   y no pide tarjeta.
+  **Almacenamiento de sesión (decisión del autor dic 2026):** la web mantiene el
+  `localStorage` por defecto de supabase-js — el flag `HttpOnly` solo lo puede emitir un
+  servidor vía `Set-Cookie` y la arquitectura no tiene intermediario servidor (la SPA habla
+  directo con Supabase), así que HttpOnly es imposible desde el cliente y **no se difiere a
+  una HU futura**: se documenta en `packages/auth/README.md` y queda ahí (el riesgo real,
+  XSS que lea el token, está mitigado por el escaping de Angular y cero
+  `innerHTML`/`bypassTrustValue`). En mobile la persistencia es el polyfill
+  `expo-sqlite/localStorage/install`. El endurecimiento de seguridad real disponible sin
+  backend es la CSP de la web → **HU-99 (⏳ futuro)**, registrada al final del backlog con
+  su AC de no romper el self-hosting (`connect-src` generado desde el environment, no
+  hardcodeado).
 - **Conexión de datos → `OnlineAdapter`**: el contrato queda como está. **Tres adapters**
   demuestran la flexibilidad: `postgres`, `mongo` y `mssql`. La DB real se aprovisiona
   **por fuera** del proyecto (cada quien trae la suya); dentro del repo solo viven los
@@ -348,7 +394,7 @@ Dos concerns separados, ambos infraestructura (fuera del dominio):
      consumen de `dist/` (`@saldo-disponible/storage/conformance-tests`).
   2. `pnpm -r test` (o `pnpm test`) — runner nativo de Node sobre `.ts`, cero deps
      de test: dominio (10), storage/registry (12), adapter SQLite (7 de conformidad),
-     auth (26) y web (2). Si un test de regla ⚠️ o de moneda se rompe, el comando falla aquí:
+     auth (34) y web (2). Si un test de regla ⚠️ o de moneda se rompe, el comando falla aquí:
      no hay forma de mergear con una regla ⚠️ rota sin pasar por este paso.
   3. `pnpm check:secretos` (`node scripts/check-secretos.mjs`) — falla (exit 1) si
      algún `.env` está trackeado por git; codifica la regla de "Secretos y

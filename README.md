@@ -6,6 +6,9 @@ funcional es `Features.md`; todo el código se deriva de él.
 ## Qué contiene
 
 - `packages/domain/` — reglas puras TS + tests (sin dependencias de UI ni de storage).
+- `packages/design-tokens/` — la línea gráfica de `Design.md` en una sola fuente: paleta
+  dual claro/oscuro, espaciado/radios y tipografía como constantes TS (mobile) y CSS
+  variables `--sd-*` (web). Nunca duplicar un hex fuera de este paquete.
 - `packages/storage/` — contratos (puertos hexagonales) + adapters de datos.
 - `apps/mobile/` — Expo (React Native), híbrido offline-first.
 - `apps/web/` — Angular, solo online.
@@ -48,7 +51,8 @@ funcional es `Features.md`; todo el código se deriva de él.
 - Typecheck de mobile (obligatorio antes de cerrar cualquier tarea mobile):
   `npx tsc --noEmit` en `apps/mobile`.
 - Test del monorepo: `pnpm -r test` desde la raíz (o `pnpm test`) — runner nativo
-  de Node sobre `.ts`, cero deps de test (dominio, storage, adapter SQLite y web).
+  de Node sobre `.ts`, cero deps de test (dominio, design-tokens, storage, auth,
+  adapter SQLite y web).
 - Gate anti-secretos: `pnpm check:secretos` — falla si un `.env` está trackeado
   por git. El orden de verificación completo (build → test → secretos → typecheck
   de mobile) está en `AGENTS.md` "Convenciones del repo".

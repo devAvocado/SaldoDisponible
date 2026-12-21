@@ -75,10 +75,10 @@ compartido entre la app móvil (Expo) y la web (Angular) **para** escribir las r
 negocio una sola vez y que ambas apps calculen el mismo dinero con el mismo código.
 
 **Criterios de aceptación**
-- [ ] Estructura: `packages/domain/`, `packages/storage/`, `apps/mobile/`, `apps/web/`.
-- [ ] El dominio es TS puro: sin dependencias de UI ni de storage (diseño hexagonal).
-- [ ] Ambas apps importan el mismo paquete de dominio; no hay lógica de negocio duplicada por plataforma.
-- [ ] Auth/membership no aparece en el dominio (vive en la capa de adapters).
+- [x] Estructura: `packages/domain/`, `packages/storage/`, `apps/mobile/`, `apps/web/`.
+- [x] El dominio es TS puro: sin dependencias de UI ni de storage (diseño hexagonal).
+- [x] Ambas apps importan el mismo paquete de dominio; no hay lógica de negocio duplicada por plataforma.
+- [x] Auth/membership no aparece en el dominio (vive en la capa de adapters).
 
 *Traza: AGENTS.md "Stack" y "Arquitectura de almacenamiento".*
 
@@ -90,13 +90,13 @@ redondeo ni decimales en ningún cálculo, y que la multi-moneda sea parte del m
 el día 1 sin retrofit.
 
 **Criterios de aceptación**
-- [ ] El tipo de dinero del dominio es `Money { currency: 'CRC' | 'USD', amount: entero }`: el amount es entero en **minor units por moneda** (₡ = colones enteros sin céntimos, $ = centavos enteros) y es único para toda la app.
-- [ ] La moneda es parte del tipo: ninguna operación (suma, resta, reparto de períodos) mezcla monedas sin una conversión explícita como input.
-- [ ] Tests del dominio verifican que ninguna operación produce decimales en ₡ ni en $.
-- [ ] El dominio recibe el rate de cambio como dato cuando convierte; nunca lo busca ni lo persiste (rates = infra de adapters, con cache offline).
-- [ ] ⚠️ Fidelidad histórica: el recálculo nunca re-convierte datos viejos con el rate de hoy (un registro conserva su moneda original y el rate usado al registrarse).
-- [ ] ⚠️ Las conversiones son solo para agregación/visualización: el registro original nunca se sobrescribe con una versión convertida.
-- [ ] El contrato de storage usa enteros por moneda (INTEGER en SQLite, BIGINT en Postgres/SQL Server, Long en Mongo).
+- [x] El tipo de dinero del dominio es `Money { currency: 'CRC' | 'USD', amount: entero }`: el amount es entero en **minor units por moneda** (₡ = colones enteros sin céntimos, $ = centavos enteros) y es único para toda la app.
+- [x] La moneda es parte del tipo: ninguna operación (suma, resta, reparto de períodos) mezcla monedas sin una conversión explícita como input.
+- [x] Tests del dominio verifican que ninguna operación produce decimales en ₡ ni en $.
+- [x] El dominio recibe el rate de cambio como dato cuando convierte; nunca lo busca ni lo persiste (rates = infra de adapters, con cache offline).
+- [x] ⚠️ Fidelidad histórica: el recálculo nunca re-convierte datos viejos con el rate de hoy (un registro conserva su moneda original y el rate usado al registrarse).
+- [x] ⚠️ Las conversiones son solo para agregación/visualización: el registro original nunca se sobrescribe con una versión convertida.
+- [x] El contrato de storage usa enteros por moneda (INTEGER en SQLite, BIGINT en Postgres/SQL Server, Long en Mongo).
 
 *Traza: AGENTS.md "Dinero" (multi-moneda dic 2026, reglas ⚠️ de conversión);
 Features.md convención de moneda (pendiente de actualización: aún dice "moneda única").*
@@ -108,14 +108,14 @@ Features.md convención de moneda (pendiente de actualización: aún dice "moned
 la app pueda funcionar sin autenticarse.
 
 **Criterios de aceptación**
-- [ ] Contratos `OnlineAdapter` y `LocalStore` definidos como puertos (hexagonal), sin lógica de negocio.
-- [ ] Cada registro del contrato de storage lleva `book_id` (scope personal o conjunto, aunque hoy sea usuario único).
-- [ ] Cada registro del contrato de storage lleva `currency` ('CRC' o 'USD', defecto 'CRC'), con el monto como entero en minor units por moneda (misma reserva "gratis desde el día 1" que `book_id`; retrofitarlo después sería migrar todo).
-- [ ] Cada registro lleva `updated_at` para last-write-wins por registro.
-- [ ] Pull "desde timestamp": trae registros con `updated_at > last_synced_at`.
-- [ ] Push idempotente por registro, sin transacciones multi-registro (compatible con Mongo standalone).
-- [ ] El identificador `user_id` del cliente es **nullable**: `null` = uso sin autenticarse — el sistema asume que toda la DB (online o personal) es del mismo usuario —, caso normal del adapter.
-- [ ] Cero lógica de negocio en el contrato: el manejo de sync lo hace el adapter cliente.
+- [x] Contratos `OnlineAdapter` y `LocalStore` definidos como puertos (hexagonal), sin lógica de negocio.
+- [x] Cada registro del contrato de storage lleva `book_id` (scope personal o conjunto, aunque hoy sea usuario único).
+- [x] Cada registro del contrato de storage lleva `currency` ('CRC' o 'USD', defecto 'CRC'), con el monto como entero en minor units por moneda (misma reserva "gratis desde el día 1" que `book_id`; retrofitarlo después sería migrar todo).
+- [x] Cada registro lleva `updated_at` para last-write-wins por registro.
+- [x] Pull "desde timestamp": trae registros con `updated_at > last_synced_at`.
+- [x] Push idempotente por registro, sin transacciones multi-registro (compatible con Mongo standalone).
+- [x] El identificador `user_id` del cliente es **nullable**: `null` = uso sin autenticarse — el sistema asume que toda la DB (online o personal) es del mismo usuario —, caso normal del adapter.
+- [x] Cero lógica de negocio en el contrato: el manejo de sync lo hace el adapter cliente.
 
 *Traza: AGENTS.md "OnlineAdapter: multi-DB + auth" y "Reservado gratis desde el día 1".*
 
@@ -125,9 +125,9 @@ suite de conformidad única que todo adapter deba pasar **para** garantizar que 
 almacenamiento del móvil es confiable y que cualquier adapter online es intercambiable.
 
 **Criterios de aceptación**
-- [ ] Adapter `LocalStore` con expo-sqlite (adapter por defecto del móvil).
-- [ ] `conformance-tests.ts` como suite única: todo adapter la pasa (dinero entero en minor units por motor y moneda —₡ colones, $ centavos—, `currency` en cada registro, `book_id`, `updated_at`, pull desde timestamp, push idempotente, cero lógica de negocio; el adapter cachea los rates con su timestamp, el contrato no los calcula).
-- [ ] La suite se mantiene al día cuando cambia el contrato.
+- [x] Adapter `LocalStore` con expo-sqlite (adapter por defecto del móvil).
+- [x] `conformance-tests.ts` como suite única: todo adapter la pasa (dinero entero en minor units por motor y moneda —₡ colones, $ centavos—, `currency` en cada registro, `book_id`, `updated_at`, pull desde timestamp, push idempotente, cero lógica de negocio; el adapter cachea los rates con su timestamp, el contrato no los calcula).
+- [x] La suite se mantiene al día cuando cambia el contrato.
 
 *Traza: AGENTS.md "Arquitectura de almacenamiento" (híbrido offline-first, suite única).*
 
@@ -138,10 +138,10 @@ sin sección `online` y pueda conmutar a DBs self-hosted (postgres/mongo/mssql) 
 el código de las apps.
 
 **Criterios de aceptación**
-- [ ] `storage.config.json` + `registry.ts` resuelven el adapter por nombre.
-- [ ] Sin sección `online` en el config, el móvil opera 100% offline con el adapter local.
-- [ ] Los adapters se agregan en `packages/storage/adapters/<nombre>/` (a futuro: `postgres`, `mongo`, `mssql`; la DB se aprovisiona por fuera del repo).
-- [ ] Las credenciales de las DB las lee el adapter del `.env`; el `storage.config.json` solo
+- [x] `storage.config.json` + `registry.ts` resuelven el adapter por nombre.
+- [x] Sin sección `online` en el config, el móvil opera 100% offline con el adapter local.
+- [x] Los adapters se agregan en `packages/storage/adapters/<nombre>/` (a futuro: `postgres`, `mongo`, `mssql`; la DB se aprovisiona por fuera del repo).
+- [x] Las credenciales de las DB las lee el adapter del `.env`; el `storage.config.json` solo
   selecciona el adapter y no guarda secretos (plantilla `.env.example` sin valores).
 
 *Traza: AGENTS.md "Arquitectura de almacenamiento" y "Secretos y configuración sensible".*
@@ -169,21 +169,21 @@ abierta entre usos y poder cerrarla explícitamente **para** que el auth no me f
 uso de la parte de la app que requiere compartir.
 
 **Criterios de aceptación**
-- [ ] Registro: el usuario puede crear su cuenta desde la app con email y contraseña
+- [x] Registro: el usuario puede crear su cuenta desde la app con email y contraseña
   nuevos y el flujo de confirmación/validación del proveedor.
-- [ ] Inicio de sesión explícito: el usuario entra con su email y contraseña; credenciales
+- [x] Inicio de sesión explícito: el usuario entra con su email y contraseña; credenciales
   incorrectas muestran un error claro sin revelar detalles internos.
-- [ ] Sesión abierta: la sesión persiste entre aperturas de la app; al reabrirla, el
+- [x] Sesión abierta: la sesión persiste entre aperturas de la app; al reabrirla, el
   usuario sigue logueado sin volver a ingresar credenciales.
-- [ ] Cierre de sesión explícito: el usuario puede salir de sesión en cualquier momento.
-- [ ] El auth vive en la capa de adapters/infraestructura (fuera del hexágono): el
+- [x] Cierre de sesión explícito: el usuario puede salir de sesión en cualquier momento.
+- [x] El auth vive en la capa de adapters/infraestructura (fuera del hexágono): el
   dominio nunca ve el `user_id` ni el estado de sesión (mismo criterio de HU-08).
-- [ ] El uso de una sola persona sigue funcionando sin autenticarse (HU-08): esta HU
+- [x] El uso de una sola persona sigue funcionando sin autenticarse (HU-08): esta HU
   solo aplica cuando hay auth configurado (compartir o sync entre dispositivos).
-- [ ] Caveat de Supabase free tier manejado y documentado: se pausa tras 7 días de
+- [x] Caveat de Supabase free tier manejado y documentado: se pausa tras 7 días de
   inactividad; con uso normal (abrir la app) no se duerme, y la app comunica el estado
   de la cuenta sin romper el flujo local.
-- [ ] Las credenciales de Supabase (URL + anon key) viven en el `.env` de cada app (móvil y
+- [x] Las credenciales de Supabase (URL + anon key) viven en el `.env` de cada app (móvil y
   web — cada framework carga sus variables de su manera, detalle de implementación) y nunca
   se commitean; la plantilla `.env.example` documenta los nombres de variables sin valores.
 
@@ -192,6 +192,10 @@ decisión del autor (dic 2026): el auth es inicial del proyecto (É0) con contra
 clásica. El re-login con biometría se elimina por no afectar el alcance de la aplicación;
 el sign-in social se difiere a HU-90 (⏳) y el passkey solo en web a HU-91 (⏳); el
 passkey en móvil no se adopta (caveats documentados en AGENTS.md).*
+Smoke manual del flujo real contra el stack local ejecutado el dic 20 2026 en las dos
+apps (web y teléfono real con Expo Go): todo en verde, incluido la persistencia de
+sesión entre aperturas en móvil y el mapeo de errores de apoyo contra fallos reales;
+ver `Todo.md` "Verificación de cierre del Sprint 1".
 
 ### HU-08 · Uso sin autenticación para una sola persona (M · 🆕 · enabler)
 **Como** usuario de una sola persona **quiero** usar la app sin login
@@ -200,11 +204,11 @@ passkey en móvil no se adopta (caveats documentados en AGENTS.md).*
 es mía) y el auth solo se requiere al compartir (pareja o sync entre dispositivos).
 
 **Criterios de aceptación**
-- [ ] La app funciona sin autenticarse — **incluida una DB online**: adapter con
+- [x] La app funciona sin autenticarse — **incluida una DB online**: adapter con
   `user_id = null` (caso normal del contrato de HU-03); el sistema asume que toda la DB
   es del mismo usuario.
-- [ ] Sin pareja configurada, la UI es la de hoy (monousuario), sin cambios.
-- [ ] No estar logueado no cambia ningún cálculo ni regla ⚠️ (el dominio nunca ve el
+- [x] Sin pareja configurada, la UI es la de hoy (monousuario), sin cambios.
+- [x] No estar logueado no cambia ningún cálculo ni regla ⚠️ (el dominio nunca ve el
   `user_id`); solo cambia qué zonas pueden sincronizar.
 
 *Traza: Features.md §11.1 🆕; AGENTS.md "La app funciona sin autenticarse"; decisión del
@@ -220,7 +224,72 @@ usuario).*
 > de mobile (**HU-92**) llevan su número al final del archivo (siguiente número libre) para
 > **no renumerar las 87 historias existentes**; su sprint va en el título y viven aquí porque
 > É1 es la primera épica con pantallas reales que probar y que mantener con calidad
-> (flujo dorado: cuentas → gastos → saldo/historial).
+> (flujo dorado: cuentas → gastos → saldo/historial). La línea gráfica (**HU-95** y
+> **HU-96**) se implementa al inicio de É1 y queda registrada aquí, antes de HU-09,
+> porque las primeras pantallas de É1 ya se construyen sobre los tokens y las
+> primitivas.
+
+### HU-95 · Paquete `packages/design-tokens` con la paleta de Design.md (S · enabler · inicio de É1)
+**Como** autor del proyecto **quiero** que la línea gráfica de `Design.md` viva en un solo
+paquete del monorepo **para** que ambas apps consuman los mismos tokens y cambiar la
+paleta actualice móvil y web a la vez (paridad visual garantizada, sin hex duplicados).
+
+**Criterios de aceptación**
+- [x] `packages/design-tokens` es un workspace pnpm (`@saldo-disponible/design-tokens`) con
+      build `tsc` (mismo patrón que domain/auth), integrado al orden de `pnpm -r build` y al
+      runner `pnpm -r test`.
+- [x] Constantes TS: paleta dual (claro/oscuro por rol de color), espaciado en escala base
+      4px, radios 8/12/16, tipografía Inter con pesos 400/500/600/700 y el token de cifras
+      tabulares para montos.
+- [x] CSS variables (`--sd-*`) para web vía el subpath `/css/variables.css`, con el bloque
+      oscuro conmutado por `prefers-color-scheme`.
+- [x] Tests que comparan los hex exactos de `Design.md` con el CSS de web: si se cambia la
+      paleta sin sincronizar las dos fuentes, la suite falla.
+- [x] Los checkboxes de `Design.md` §9 que esta HU cierra quedan cerrados (logo/marca queda
+      abierto con pedido explícito).
+
+**Definición de terminado**
+- [x] Tests del paquete en verde (8 condiciones) y `pnpm -r build`/`pnpm -r test` en verde.
+
+*Traza: Design.md §2/§3/§4/§7 (fuente de verdad visual); AGENTS.md "Stack" (monorepo
+pnpm workspaces, dominio escrito una sola vez — la línea gráfica sigue el mismo principio).*
+
+### HU-96 · Primitivas de diseño propias y UI de auth sobre los tokens (M · enabler · inicio de É1)
+**Como** autor del proyecto **quiero** primitivas de diseño propias estilizadas desde los
+tokens en ambas plataformas (sin kit externo de componentes) y la UI de auth migrada a
+ellas **para** que la UI actual deje de tener colores hardcoded que contradicen
+`Design.md` y el dark mode conmute desde el día 1 en las dos apps.
+
+**Criterios de aceptación**
+- [x] Mobile: primitivas en `apps/mobile/src/ui/` (Pantalla, Titulo, Texto, Aviso,
+      Formulario, CampoTexto, Boton con variante primario/secundario) sobre
+      Pressable/Text/View/TextInput estilizadas con `PALETA`/`ESPACIADO`/`RADIO`/`PESO`;
+      el tema se resuelve con `useColorScheme()` de `react-native` (hook estable en
+      RN 0.88/Expo 58, verificado contra la documentación versionada). Sin dependencias
+      nuevas de UI ni de navegación.
+- [x] `App.tsx` migrado a las primitivas: cero hex hardcoded en la UI (el texto del botón
+      primario blanco vive como token `TEXTO_SOBRE_MARCA`, Design.md §5); estados
+      implementados según §5: presionado = verde más oscuro, deshabilitado = gris muted.
+- [x] `app.json` con `"userInterfaceStyle": "automatic"`: la app sigue el tema del
+      sistema.
+- [x] Web: `src/styles.css` importa las variables del paquete y `src/app/app.css` usa
+      solo `--sd-*` (eliminado el azul `#1a73e8`, el rojo `#b00020`, el borde `#ccc` y el
+      gris `#e8e8e8`); botones según Design.md §5 (primario relleno verde con texto
+      blanco, secundario contorno verde); dark mode vía `prefers-color-scheme` del CSS
+      del paquete, sin lógica extra en la app.
+- [x] Cero lógica de negocio en los estilos: las primitivas solo presentan datos del
+      dominio/auth; el dominio no conoce la línea gráfica.
+
+**Definición de terminado**
+- [x] Gate completo en verde: `pnpm -r build` → `pnpm -r test` → `pnpm check:secretos` →
+      typecheck de mobile (`npx tsc --noEmit`). El build de web incluye las variables del
+      paquete en el CSS generado.
+
+*Traza: Design.md §2/§3/§5/§7; HU-95 (tokens que consumen); decisión del autor dic 2026
+(primitivas propias en ambas plataformas, ajustes locales aceptados; sin kit externo).*
+
+**Nota pendiente (fuera de alcance):** el ícono/splash de Android es azul y contradice la
+paleta verde; se rediseña con la decisión de logo/marca de `Design.md` §9 (abierto).
 
 ### HU-09 · Cuentas con saldo inicial (M · 🟢+🆕 · Sprint 2)
 **Como** dueño de mis cuentas bancarias y efectivo **quiero** registrar cada cuenta con
@@ -1419,6 +1488,156 @@ reescribir el hook).*
 
 ---
 
+## Enablers de validación y fix de auth ⏳ · futuro
+
+> Dos historias que salen del cierre de É0: HU-93 (la verificación del camino online
+> contra una DB real, que HU-08 cierra con caveat) y HU-94 (el edge case de sesión del
+> adapter de auth Supabase que la verificación de HU-08 dejó ver listo para su propio fix).
+> Ambas llevan su número al final del backlog para no renumerar el existente (mismo patrón
+> que HU-88/HU-89 y las mejoras de auth HU-90/HU-91). No implementar sin pedido explícito.
+
+### HU-93 · Validación del camino online self-hosted en una DB real (S · ⏳ · futuro)
+
+**Como** autor con una DB self-hosted en su server **quiero** validar el camino online
+(self-hosted, sin autenticarse) de la app contra esa DB real **para** confirmar que la
+configuración y el cableado del adapter online funcionan de punta a punta, sin que el uso
+de una sola persona se quede solo en la verificación del contrato.
+
+**Criterios de aceptación**
+- [ ] Con una DB self-hosted real y un adapter `online` configurado en
+  `storage.config.json`, la app se conecta a esa DB sin autenticarse (`user_id = NULL`) y
+  se usa como persona única (el sistema asume que toda la DB es de esa persona).
+- [ ] El adapter de datos (postgres en desarrollo, y el motor elegido en la validación)
+  pasa la suite de conformidad contra la DB real.
+- [ ] Se verifica de punta a punta el camino que la suite de conformidad ya cubre solo como
+  contrato: pull "desde timestamp", push idempotente por registro y el estado de sync
+  visible en la UI (tri-estado por scope).
+- [ ] Sin credenciales/DB real, la app sigue funcionando 100% offline en el defecto de una
+  sola persona (no hay regresión del camino sin cuenta, HU-08).
+
+*Traza: AGENTS.md "OnlineAdapter: multi-DB + auth" y "La app funciona sin autenticarse".
+Diferida de HU-08 (que cierra con este caveat): la verificación de la configuración del
+adapter online contra una DB real es trabajo propio del futuro del backlog, no del É0.*
+
+### HU-94 · Fix del edge case de sesión en el inicio de sesión (S · ⏳ · futuro)
+
+**Como** usuario que inicia sesión **quiero** que el login devuelva un error claro cuando el
+proveedor responde sin sesión activa y sin error **para** no quedar con una sesión fantasma
+que la UI interprete como "pendiente de confirmación".
+
+**Criterios de aceptación**
+- [ ] En el adapter de auth Supabase, si el inicio de sesión devuelve una respuesta sin
+  sesión activa y sin error, el resultado es un error de mapeo (`desconocido` en el
+  servicio), **no** un estado `requiereConfirmacion` — semántica exclusiva del registro
+  con confirmación de correo.
+- [ ] El registro sigue devolviendo `requiereConfirmacion` cuando el proveedor no entrega
+  sesión tras el alta (el flujo de confirmación de correo se preserva).
+- [ ] El mapeo de la respuesta del proveedor se extrae a una función pura con tests
+  dedicados (el fix se verifica sin red, en el mismo patrón de los tests del auth que usan
+  un cliente falso).
+- [ ] La suite de auth pasa completa y el runner `pnpm -r test` queda intacto y rápido.
+
+*Traza: HU-07 (auth Supabase). El edge case lo detectó la verificación de HU-08: el login
+podía devolver un estado de "confirmación pendiente" que en el login es un fallo silencioso.
+El fix ya está aplicado en `packages/auth/src/adaptador-supabase.ts` con su cobertura de
+tests; la historia queda para el registro formal en el backlog.*
+
+---
+
+## Fix de mensaje de auth · inmediato (pedido del autor, dic 2026)
+
+> Pedido explícito del autor (dic 2026): el detalle del error de credenciales sugiere
+> "crea una cuenta nueva", que fomenta duplicar cuentas cuando el camino correcto es
+> recuperarla. HU-97 se registra como fix inmediato (no se difiere a "futuro" junto a las
+> mejoras de auth HU-90/HU-91); la recuperación de contraseña es HU-98 (⏳ futuro, se
+> implementa con pedido explícito). Ambas llevan su número al final del backlog para no
+> renumerar el existente (mismo patrón que HU-88/HU-89 y las mejoras de auth).
+
+### HU-97 · Simplificar el mensaje de "Correo o contraseña incorrectos" (S · fix · inmediato)
+
+**Como** usuario que escribe mal su correo o su contraseña **quiero** que el error muestre
+solo "Correo o contraseña incorrectos" **para** que el mensaje no sugiera crear una cuenta
+nueva: cuando no se recuerda la contraseña el camino correcto es recuperarla (HU-98), y
+crear otra cuenta duplica el perfil y la historia financiera.
+
+**Criterios de aceptación**
+- [x] `credencialesIncorrectas` muestra solo el título: se elimina el detalle de apoyo
+  ("Revisa si hay un error de escritura. Si no recuerdas la contraseña, crea una cuenta nueva.").
+- [x] `detalle` en `MensajeApoyo` pasa a ser opcional y la UI (web y móvil) renderiza el
+  detalle solo cuando existe. Los otros ocho mensajes de apoyo quedan intactos.
+- [x] La suite de auth se actualiza (el test "todos los códigos tienen mensaje completo"
+  hoy exige `detalle` no vacío en los nueve códigos) y `pnpm -r test` queda en verde.
+- [x] La tabla de errores de `packages/auth/README.md` refleja el cambio (el ejemplo de la
+  sección "Errores de apoyo" ya no menciona la sugerencia de crear cuenta nueva).
+
+*Traza: pedido del autor (dic 2026). El detalle "crea una cuenta nueva" fomenta duplicar
+cuentas; con "Olvidé contraseña" (HU-98) el camino de recuperación es por correo. Nota:
+`correoYaRegistrado` ya dice "recupera tu contraseña desde la app" — promesa que se vuelve
+cierta con HU-98.*
+
+### HU-98 · "Olvidé contraseña": recuperación por correo (M · ⏳ · futuro)
+
+**Como** usuario que no recuerda su contraseña **quiero** recuperarla desde la app
+**para** iniciar sesión de nuevo sin duplicar mi cuenta.
+
+**Criterios de aceptación**
+- [ ] Enlace/botón "Olvidé contraseña" en el formulario de login de ambas apps, que llama
+  `resetPasswordForEmail` del adapter de auth Supabase (infraestructura, fuera del dominio:
+  el dominio nunca ve identidad ni el correo de sesión).
+- [ ] El usuario recibe el correo de recuperación y restablece su contraseña; el mensaje de
+  apoyo confirma la petición sin revelar si el correo tiene cuenta existente (la
+  anti-enumeración del proveedor se preserva).
+- [ ] Errores del proveedor mapeados a los códigos de apoyo existentes (sin conexión,
+  demasiados intentos, desconocido), con su tabla en el README de auth actualizada.
+- [ ] Tests del flujo con el cliente falso del auth (mismo patrón de la suite actual) y
+  `pnpm -r test` queda en verde.
+- [ ] Verificación end-to-end contra el stack local (Mailpit recibe el correo de
+  recuperación; la config local limita a 2 correos por hora).
+- [ ] Con HU-98 implementada, el detalle de `correoYaRegistrado` ("recupera tu contraseña
+  desde la app") deja de ser una promesa falsa.
+
+*Traza: pedido del autor (dic 2026); no existía HU para "olvidé contraseña" (HU-90 es
+sign-in social y HU-91 passkey-web). Supabase lo soporta nativo
+(`resetPasswordForEmail`); el stack local ya trae inbox de correos para probarlo.*
+
+---
+
+## Endurecimiento de seguridad de la web ⏳ · futuro (se implementa con pedido explícito)
+
+> Pedido del autor (dic 2026): al revisar el endurecimiento de seguridad disponible sin
+> backend, la CSP de la web se registra como HU propia (número al final del backlog para
+> no renumerar el existente, mismo patrón que HU-90/HU-91). Las cookies HttpOnly para la
+> sesión NO se difieren a una HU futura: el flag solo lo puede emitir un servidor vía
+> `Set-Cookie` y la arquitectura no tiene intermediario servidor (la SPA habla directo con
+> Supabase), así que la decisión de mantener `localStorage` se documenta en
+> `packages/auth/README.md` y queda ahí.
+
+### HU-99 · Content-Security-Policy en la web (S · ⏳ · futuro)
+
+**Como** usuario de la app web **quiero** que el navegador aplique una
+Content-Security-Policy **para** reducir la superficie de XSS (bloquear scripts inline y
+la exfiltración a orígenes no autorizados) más allá del escaping de Angular.
+
+**Criterios de aceptación**
+- [ ] Política CSP en la web con baseline seguro: `default-src 'self'` y
+  `script-src 'self'` (bloquea scripts inline y `eval`; Angular Ivy compila los templates
+  sin eval, así que la política es compatible con el build).
+- [ ] `connect-src` no rompe el self-hosting: la URL de Supabase es configurable vía
+  `.env` (cada quien trae su propia DB), así que la política se genera desde el
+  environment en el build (mismo patrón que el generador de environment de la web,
+  `apps/web/scripts/generar-env.mjs`) o se define un allowlist que no rompa DBs
+  self-hosted; nunca un dominio hardcodeado.
+- [ ] La app sigue funcionando con la CSP activa: `ng build`/`ng serve` y la UI sin
+  errores de consola (estilos del bundle, favicon y llamadas a Supabase cubiertos por la
+  política).
+- [ ] Se verifica manualmente contra el stack local y `pnpm -r test` queda en verde.
+
+*Traza: pedido del autor (dic 2026). Es el endurecimiento de seguridad real disponible
+sin backend; la sesión se queda en `localStorage`/expo-sqlite (decisión documentada en el
+README de auth: HttpOnly requiere intermediario servidor, no existe en la arquitectura).*
+
+---
+
 ## Verificación de cobertura (paso 6 de la skill)
 
 ### Funcionalidad de Features.md → historias
@@ -1448,6 +1667,10 @@ reescribir el hook).*
 | AGENTS.md "Secretos y configuración sensible" | HU-05 (credenciales de DB del adapter; config sin secretos) y HU-07 (credenciales de Supabase); los adapters futuros y el server de la pareja heredan la regla |
 | Decisión del autor (dic 2026): pruebas de UI y de integration con gate en cada commit | HU-88 (Playwright web + integration tests, Sprint 2) y HU-89 (Maestro Android + hook pre-commit con lefthook, Sprint 3), enablers de É1 |
 | apps/mobile/AGENTS.md: lint antes de dar tarea por terminada, pero el scaffold no tiene config de ESLint (`npx expo lint` falla; el gate vigente es el typecheck) | HU-92 (enabler de lint de mobile, Sprint 2). La web sin lint queda fuera de alcance de esta historia |
+| AGENTS.md "OnlineAdapter: multi-DB + auth": validación del camino online contra DB real (caveat difirió de HU-08) | HU-93 (⏳ futuro). HU-08 cierra con el caveat documentado y la verificación del contrato ya cubierta por la suite de conformidad |
+| HU-07 (auth Supabase): edge case de sesión sin sesión activa en el login | HU-94 (⏳ futuro). El fix del adapter y su cobertura de tests ya están aplicados en el repo; la historia queda para el registro formal |
+| Pedido del autor (dic 2026): el error de credenciales sugiere crear una cuenta nueva (fomenta duplicar cuentas) | HU-97 (fix, inmediato): el mensaje muestra solo el título. El camino de recuperación es HU-98 (⏳ futuro) |
+| No existía HU para "Olvidé contraseña" (Supabase `resetPasswordForEmail` sin cablear) | HU-98 (⏳ futuro). `correoYaRegistrado` hoy promete "recupera tu contraseña desde la app"; la promesa se vuelve cierta con HU-98 |
 
 ### Reglas ⚠️ → criterios de aceptación
 

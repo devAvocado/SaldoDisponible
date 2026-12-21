@@ -14,7 +14,6 @@ const MENSAJES_LOCALES: Record<CodigoError, MensajeApoyo> = {
   credencialesIncorrectas: {
     codigo: 'credencialesIncorrectas',
     titulo: 'Correo o contraseña incorrectos',
-    detalle: 'Revisa si hay un error de escritura. Si no recuerdas la contraseña, crea una cuenta nueva.',
   },
   correoYaRegistrado: {
     codigo: 'correoYaRegistrado',

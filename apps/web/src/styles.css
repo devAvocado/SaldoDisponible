@@ -1,1 +1,8 @@
-/* You can add global styles to this file, and also import other style files */
+@import '@saldo-disponible/design-tokens/css/variables.css';
+
+body {
+  margin: 0;
+  background-color: var(--sd-color-superficie);
+  color: var(--sd-color-texto);
+  font-family: var(--sd-fuente);
+}

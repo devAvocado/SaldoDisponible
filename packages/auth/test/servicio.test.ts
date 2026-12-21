@@ -146,6 +146,24 @@ describe('inicio de sesión', () => {
     assert.equal(resultado.tipo, 'error');
     assert.equal(resultado.tipo === 'error' && resultado.mensaje.codigo, 'sinConexion');
   });
+
+  it('respuesta vacía del proveedor en el login se comunica como error desconocido', async () => {
+    const falso = crearClienteFalso({ inicio: {} });
+    const servicio = crearServicioAuth({ url: 'https://ejemplo.com', anonKey: 'clave', crearCliente: () => falso.cliente });
+    const resultado = await servicio.iniciarSesion('yo@ejemplo.com', 'secreta123');
+    assert.equal(resultado.tipo, 'error');
+    assert.equal(resultado.tipo === 'error' && resultado.mensaje.codigo, 'desconocido');
+  });
+
+  it('el fallo sin sesión del adapter se traduce a error desconocido', async () => {
+    const falso = crearClienteFalso({
+      inicio: { error: { mensaje: 'Respuesta del proveedor sin sesión activa tras el inicio de sesión.' } },
+    });
+    const servicio = crearServicioAuth({ url: 'https://ejemplo.com', anonKey: 'clave', crearCliente: () => falso.cliente });
+    const resultado = await servicio.iniciarSesion('yo@ejemplo.com', 'secreta123');
+    assert.equal(resultado.tipo, 'error');
+    assert.equal(resultado.tipo === 'error' && resultado.mensaje.codigo, 'desconocido');
+  });
 });
 
 describe('estado de sesión', () => {

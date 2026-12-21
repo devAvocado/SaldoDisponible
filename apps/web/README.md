@@ -17,6 +17,10 @@ hay fallback).
 - `src/environments/environment.ts` — **generado**, gitignoreado:
   `scripts/generar-env.mjs` lo crea desde el `.env` local en cada
   `prestart`/`prebuild`/`pretest`; nunca se commitea.
+- `src/styles.css` — importa las CSS variables de la línea gráfica
+  (`@saldo-disponible/design-tokens/css/variables.css`) y fija el fondo/texto/fuente
+  base del documento; el dark mode conmuta por `prefers-color-scheme` sin lógica de
+  la app (HU-96).
 - `.env.example` — nombres de las variables de Supabase (URL + anon key); el
   `.env` real está gitignoreado y nunca se commitea.
 - El resto del scaffold Angular estándar (`src/`, `public/`, configs de
@@ -35,7 +39,8 @@ hay fallback).
 - El refresco automático de tokens corre mientras la página está abierta
   (`iniciarRefrescoAutomatico()` al crear el componente).
 - Los errores de auth son de apoyo y nunca exponen detalles internos:
-  `@saldo-disponible/auth` los mapea a `MensajeApoyo` (título + detalle).
+  `@saldo-disponible/auth` los mapea a `MensajeApoyo` (título + detalle opcional;
+  la UI muestra el detalle solo cuando existe).
 - Caveat del plan gratuito de Supabase: el proyecto se pausa tras 7 días de
   inactividad; el servicio lo muestra con un mensaje de apoyo y se despierta
   solo al siguiente intento.
@@ -45,8 +50,10 @@ hay fallback).
 
 ## Contrato / interfaz pública
 
-- Consume el dominio con `@saldo-disponible/domain` y el auth con
-  `@saldo-disponible/auth` (ambos workspace `workspace:*`).
+- Consume el dominio con `@saldo-disponible/domain`, el auth con
+  `@saldo-disponible/auth` y la línea gráfica con `@saldo-disponible/design-tokens`
+  (todos workspace `workspace:*`). Los estilos usan solo las variables `--sd-*` del
+  paquete: cero hex hardcoded en la UI.
 - Build: `ng build` en esta carpeta, o `pnpm -r build` desde la raíz del repo
   (el `prebuild` genera el environment desde el `.env`).
 - Tests: `ng test` (builder de Angular con Vitest sobre jsdom).

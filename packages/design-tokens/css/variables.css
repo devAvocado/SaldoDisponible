@@ -1,0 +1,38 @@
+:root {
+  --sd-color-marca: #15803D;
+  --sd-color-marca-presionado: #116631;
+  --sd-color-marca-acento: #16A34A;
+  --sd-color-gasto: #B45309;
+  --sd-color-alerta-tecnica: #B91C1C;
+  --sd-color-superficie: #F8FAFC;
+  --sd-color-texto: #0F172A;
+  --sd-color-texto-muted: #64748B;
+  --sd-color-borde: #E2E8F0;
+  --sd-espaciado-xs: 4px;
+  --sd-espaciado-sm: 8px;
+  --sd-espaciado-md: 12px;
+  --sd-espaciado-lg: 16px;
+  --sd-espaciado-xl: 24px;
+  --sd-espaciado-xxl: 32px;
+  --sd-espaciado-max: 48px;
+  --sd-radio-chip: 8px;
+  --sd-radio-control: 12px;
+  --sd-radio-card: 16px;
+  --sd-fuente: 'Inter', ui-sans-serif, system-ui, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --sd-cifras-tabulares: tabular-nums;
+  --sd-color-texto-sobre-marca: #FFFFFF;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --sd-color-marca: #22C55E;
+    --sd-color-marca-presionado: #1B9E4B;
+    --sd-color-marca-acento: #4ADE80;
+    --sd-color-gasto: #F59E0B;
+    --sd-color-alerta-tecnica: #F87171;
+    --sd-color-superficie: #0F172A;
+    --sd-color-texto: #F1F5F9;
+    --sd-color-texto-muted: #94A3B8;
+    --sd-color-borde: #334155;
+  }
+}

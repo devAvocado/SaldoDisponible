@@ -12,6 +12,13 @@ plano. Sin sección `online` en `storage.config.json`, funciona 100% offline.
   (HU-07): formulario de registro/login con mensajes de apoyo, vista de sesión
   activa con cierre de sesión, y el saludo del dominio siempre visible (el uso de
   una sola persona funciona sin cuenta, HU-08).
+- `src/ui/` — primitivas de diseño propias (HU-96): `Pantalla`, `Titulo`, `Texto`,
+  `Aviso`, `Formulario`, `CampoTexto` y `Boton` (primario/secundario) estilizadas desde
+  los tokens de `@saldo-disponible/design-tokens`, sin kit externo de componentes.
+  `tema.ts` (`usarTema()`) resuelve el tema con `useColorScheme()` de `react-native`:
+  la app sigue el tema del sistema (`userInterfaceStyle: "automatic"` en `app.json`) y
+  dark mode desde el día 1. Cero hex hardcoded en la UI: el único valor de texto sobre
+  relleno de marca (`TEXTO_SOBRE_MARCA`) también es un token del paquete.
 - `src/auth.ts` — instancia el servicio de auth (`@saldo-disponible/auth`) con las
   credenciales del `.env`; sin credenciales exporta `null` y la app funciona sin
   cuenta. Importa el polyfill `expo-sqlite/localStorage/install` que persiste la
@@ -44,7 +51,8 @@ plano. Sin sección `online` en `storage.config.json`, funciona 100% offline.
   inactividad; el servicio lo muestra con un mensaje de apoyo ("Servicio en
   pausa") y se despierta solo al siguiente intento. No se pierden datos.
 - Los errores de auth son de apoyo y nunca exponen detalles internos:
-  `@saldo-disponible/auth` los mapea a `MensajeApoyo` (título + detalle).
+  `@saldo-disponible/auth` los mapea a `MensajeApoyo` (título + detalle opcional;
+  la UI muestra el detalle solo cuando existe).
 - Para probar en desarrollo el proyecto Supabase debe tener "Confirm email"
   desactivado; el código igualmente maneja el estado `pendienteConfirmacion`
   (solo aparece en el resultado de registrar/iniciar sesión).
@@ -57,10 +65,37 @@ plano. Sin sección `online` en `storage.config.json`, funciona 100% offline.
 - Los datos manuales del usuario (simuladores) solo se usan para el cálculo:
   nunca se persisten como transacciones ni entran al historial.
 
+## Probar auth en dispositivo real con el stack local
+
+El stack de Supabase local (`supabase start`) corre en la máquina de desarrollo y
+Kong escucha en todas las interfaces (`0.0.0.0:54321`), pero el teléfono solo lo
+alcanza con una dirección de la red, no con loopback:
+
+- Con `EXPO_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321` en el `.env` de mobile, en
+  el teléfono esa IP es el propio teléfono → el fetch se rechaza y el servicio lo
+  traduce correctamente a "sin conexión" (el mapeo de error funciona; lo que
+  apunta al lugar equivocado es la URL).
+- Para un dispositivo real: apuntar el `.env` a la IP de la LAN de la máquina
+  (`EXPO_PUBLIC_SUPABASE_URL=http://<IP-LAN>:54321`; obtenerla con `hostname -I`,
+  ignorando los bridges `172.x` de Docker). El stack ya está bound a todas las
+  interfaces y no hay firewall bloqueando entrantes por defecto.
+- **Reiniciar el dev server tras editar el `.env`** (Ctrl+C y `pnpm start`): las
+  variables `EXPO_PUBLIC_*` se inlinean en el bundle al arrancar Metro; el hot
+  reload solo no toma el nuevo valor. Luego recargar la app en Expo Go.
+- Caveats: la IP es DHCP y puede cambiar (si de pronto vuelve "sin conexión",
+  verificar `hostname -I`); teléfono y máquina deben estar en la misma red (sin
+  aislamiento de clientes del router). Funciona igual en Expo Go de Android e iOS.
+- Alternativa inmune a cambios de IP (solo Android, por cable USB): mantener
+  `127.0.0.1` en el `.env` y redirigir el puerto con
+  `adb reverse tcp:54321 tcp:54321` con el debugging USB activo.
+- El web se queda con `127.0.0.1` (el navegador vive en la misma máquina y esa
+  dirección es más estable que la IP DHCP).
+
 ## Contrato / interfaz pública
 
-- Consume el dominio con `@saldo-disponible/domain` y el auth con
-  `@saldo-disponible/auth` (ambos workspace `workspace:*`).
+- Consume el dominio con `@saldo-disponible/domain`, el auth con
+  `@saldo-disponible/auth` y la línea gráfica con `@saldo-disponible/design-tokens`
+  (todos workspace `workspace:*`).
 - Correr la app: `npx expo start` (o `pnpm start`).
 
 ## Qué NO va aquí

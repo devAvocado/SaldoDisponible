@@ -23,6 +23,24 @@ function correoDeSesion(sesion: AuthSession | null): string | null {
   return sesion ? (sesion.user.email ?? null) : null;
 }
 
+export function mapearRespuestaAuth(
+  sesion: { user: { email?: string } } | null,
+  correoRespaldo: string,
+  error: unknown,
+  esperaConfirmacion: boolean,
+): RespuestaAutenticacion {
+  if (error) {
+    return { error: descripcionDe(error) };
+  }
+  if (sesion) {
+    return { sesion: { correo: sesion.user.email ?? correoRespaldo } };
+  }
+  if (esperaConfirmacion) {
+    return { requiereConfirmacion: true };
+  }
+  return { error: { mensaje: 'Respuesta del proveedor sin sesión activa tras el inicio de sesión.' } };
+}
+
 export function crearClienteSupabase(opciones: OpcionesCrearCliente): ClienteAutenticacion {
   if (!opciones.url || !opciones.anonKey) {
     throw new Error(
@@ -43,13 +61,7 @@ export function crearClienteSupabase(opciones: OpcionesCrearCliente): ClienteAut
   async function registrar(correo: string, contrasena: string): Promise<RespuestaAutenticacion> {
     try {
       const respuesta = await cliente.auth.signUp({ email: correo, password: contrasena });
-      if (respuesta.error) {
-        return { error: descripcionDe(respuesta.error) };
-      }
-      if (respuesta.data.session) {
-        return { sesion: { correo: respuesta.data.user?.email ?? correo } };
-      }
-      return { requiereConfirmacion: true };
+      return mapearRespuestaAuth(respuesta.data.session, correo, respuesta.error ?? null, true);
     } catch (exception) {
       return { error: descripcionDe(exception) };
     }
@@ -58,13 +70,7 @@ export function crearClienteSupabase(opciones: OpcionesCrearCliente): ClienteAut
   async function iniciarSesion(correo: string, contrasena: string): Promise<RespuestaAutenticacion> {
     try {
       const respuesta = await cliente.auth.signInWithPassword({ email: correo, password: contrasena });
-      if (respuesta.error) {
-        return { error: descripcionDe(respuesta.error) };
-      }
-      if (respuesta.data.session) {
-        return { sesion: { correo: respuesta.data.user?.email ?? correo } };
-      }
-      return { requiereConfirmacion: true };
+      return mapearRespuestaAuth(respuesta.data.session, correo, respuesta.error ?? null, false);
     } catch (exception) {
       return { error: descripcionDe(exception) };
     }

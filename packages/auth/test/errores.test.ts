@@ -16,7 +16,7 @@ describe('mapearError', () => {
   it('mapea credenciales inválidas sin revelar detalles internos', () => {
     const mensaje = mapearError({ estado: 400, mensaje: 'Invalid login credentials' });
     assert.equal(mensaje.codigo, 'credencialesIncorrectas');
-    assert.ok(!mensaje.detalle.includes('Invalid'));
+    assert.equal(mensaje.detalle, undefined);
     assert.ok(!mensaje.titulo.includes('Invalid'));
   });
 
@@ -54,7 +54,7 @@ describe('mensajeLocal', () => {
     assert.equal(primera.codigo, segunda.codigo);
   });
 
-  it('todos los códigos tienen mensaje completo', () => {
+  it('todos los códigos tienen titulo y detalle (salvo credencialesIncorrectas)', () => {
     const codigos = [
       'datosInvalidos',
       'contrasenaCorta',
@@ -70,7 +70,10 @@ describe('mensajeLocal', () => {
       const mensaje = mensajeLocal(codigo);
       assert.equal(mensaje.codigo, codigo);
       assert.ok(mensaje.titulo.length > 0);
-      assert.ok(mensaje.detalle.length > 0);
+      if (codigo !== 'credencialesIncorrectas') {
+        assert.ok(mensaje.detalle !== undefined);
+        assert.ok(mensaje.detalle.length > 0);
+      }
     }
   });
 });

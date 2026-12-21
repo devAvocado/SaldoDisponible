@@ -19,7 +19,11 @@ introduce esos términos).
 - `src/adaptador-supabase.ts` — la fábrica por defecto: `createClient` de
   supabase-js con `persistSession: true` y `detectSessionInUrl: false`, y el
   mapeo de `signUp`/`signInWithPassword`/`getSession`/`signOut`/`onAuthStateChange`
-  al puerto. `signOut` usa `scope: 'local'`: el cierre de sesión de este device
+  al puerto. El mapeo de la respuesta vive en `mapearRespuestaAuth` (función pura,
+  exportada del módulo pero **no** del entry principal: se prueba sin red). El
+  login sin sesión activa y sin error devuelve un error, **no** "confirmación
+  pendiente": esa semántica es exclusiva del registro (`esperaConfirmacion`)
+  (HU-94). `signOut` usa `scope: 'local'`: el cierre de sesión de este device
   nunca depende de la red.
 - `src/errores.ts` — los mensajes de apoyo por código y `mapearError` (traduce
   errores del proveedor a códigos sin revelar detalles internos).
@@ -27,7 +31,11 @@ introduce esos términos).
 - `test/errores.test.ts` — mapeo de errores y mensajes de apoyo (sin red).
 - `test/servicio.test.ts` — ramas del servicio con cliente falso: registro
   (logueado / pendiente de confirmación / error), login, validación local,
-  observación y delegación de cierre/refresco.
+  observación y delegación de cierre/refresco; la respuesta vacía del proveedor
+  en el login se traduce a error `desconocido`.
+- `test/adaptador-mapeo.test.ts` — `mapearRespuestaAuth`: el login sin sesión
+  devuelve error (no confirmación), el registro conserva la confirmación, el
+  error del proveedor tiene prioridad y se propaga con su estado.
 - `test/frontera.test.ts` — la frontera del dominio: ningún archivo de
   `packages/domain/src` ni dependencia menciona identidad ni auth.
 
@@ -89,18 +97,30 @@ mensaje claro en español (no en tiempo de ejecución, silencioso).
   sesión persistida, o `sinSesion`), así que la UI no necesita una consulta extra
   al arrancar.
 
+**Por qué `localStorage` y no cookies HttpOnly (decisión consciente, sin HU futura):** el
+flag `HttpOnly` solo lo puede emitir un servidor vía `Set-Cookie`; esta web es una SPA que
+habla directo con Supabase y no tiene intermediario servidor que gestione la sesión, así
+que HttpOnly no es posible desde el cliente (supabase-js no lo ofrece). Se documenta como
+decisión y no se difiere a una HU futura: no es accionable sin un servidor que la
+arquitectura no tiene. El riesgo real — un XSS que lea el token — está mitigado por las
+capas ya existentes: escaping automático de Angular, cero `innerHTML`/`bypassTrustValue` y
+`detectSessionInUrl: false`. El endurecimiento de seguridad disponible sin backend es la
+CSP de la web (HU-99, backlog).
+
 ## Errores de apoyo
 
 Ningún error del proveedor se muestra tal cual: `mapearError` lo traduce a un
-`MensajeApoyo` (`titulo` + `detalle`) con tono de apoyo, nunca de juzgamiento, y
-sin revelar detalles internos (p. ej. "Invalid login credentials" se convierte en
-"Correo o contraseña incorrectos" con sugerencia de crear cuenta nueva).
+`MensajeApoyo` (`titulo` + `detalle` opcional) con tono de apoyo, nunca de
+juzgamiento, y sin revelar detalles internos (p. ej. "Invalid login credentials"
+se convierte solo en "Correo o contraseña incorrectos", sin sugerencia de crear
+una cuenta nueva que fomenta duplicar cuentas — HU-97; la recuperación de
+contraseña es HU-98, futura). La UI renderiza el detalle solo cuando existe.
 
 | Código | Cuándo |
 | --- | --- |
 | `datosInvalidos` | Correo vacío o mal formado (validación local, no llega al proveedor). |
 | `contrasenaCorta` | Menos de 6 caracteres (validación local). |
-| `credencialesIncorrectas` | Email o contraseña incorrectos. |
+| `credencialesIncorrectas` | Email o contraseña incorrectos (solo título, sin detalle de apoyo). |
 | `correoYaRegistrado` | El correo ya tiene cuenta. |
 | `correoNoConfirmado` | La cuenta existe pero el correo no se confirmó. |
 | `sinConexion` | Fallo de red (fetch failed, ECONNREFUSED, timeout…). |
@@ -139,10 +159,16 @@ montan la UI de auth como capa adicional sobre el flujo principal.
 ## Verificación
 
 ```bash
-pnpm --filter @saldo-disponible/auth test   # 26 condiciones, sin red
+pnpm --filter @saldo-disponible/auth test   # 34 condiciones, sin red
 pnpm --filter @saldo-disponible/auth build  # tsc a dist/
 ```
 
 Smoke contra el stack local (requiere `supabase start` en `supabase/`): registro,
 login, persistencia entre reaperturas, observación, errores de apoyo y cierre,
-todo contra la pila real de Supabase en `127.0.0.1:54321`.
+todo contra la pila real de Supabase en `127.0.0.1:54321`. **Ejecutado el dic
+20 2026** en las dos apps vía prueba manual del autor: todo en verde, incluida
+la persistencia de sesión en dispositivo real (mobile, matar y reabrir la app) y
+tras recargar la página (web). Para probar en un teléfono real la URL del `.env`
+de mobile debe apuntar a la IP de la LAN de la máquina, no a `127.0.0.1` (esa IP
+en el teléfono es el teléfono mismo y el fetch se traduce a "sin conexión"); el
+procedimiento está en `apps/mobile/README.md`.

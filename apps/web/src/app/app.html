@@ -20,7 +20,11 @@
       </p>
     }
     @if (aviso(); as mensaje) {
-      <p class="error">{{ mensaje.titulo }}<br />{{ mensaje.detalle }}</p>
+      <p class="error">
+        {{ mensaje.titulo }}@if (mensaje.detalle) {
+        <br />{{ mensaje.detalle }}
+        }
+      </p>
     }
     <button type="button" (click)="autenticar('registrar')" [disabled]="procesando()">
       Crear cuenta

@@ -1,9 +1,18 @@
 import { useEffect, useState } from 'react';
-import { AppState, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { AppState } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { saludoDesdeDominio } from '@saldo-disponible/domain';
 import { servicioAuth } from './src/auth';
 import type { EstadoSesion, ResultadoAutenticacion } from '@saldo-disponible/auth';
+import {
+  Aviso,
+  Boton,
+  CampoTexto,
+  Formulario,
+  Pantalla,
+  Titulo,
+  Texto,
+} from './src/ui/primitivas';
 
 export default function App() {
   const [estado, setEstado] = useState<EstadoSesion>('sinSesion');
@@ -53,123 +62,55 @@ export default function App() {
   }
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.saludo}>{saludoDesdeDominio()}</Text>
+    <Pantalla>
+      <Titulo>{saludoDesdeDominio()}</Titulo>
       {!servicioAuth && (
-        <Text style={styles.notas}>
+        <Texto muted>
           Para compartir con otra persona falta configurar Supabase en el .env de la app (los
           nombres de las variables están en .env.example). Puedes seguir usando la app sin cuenta.
-        </Text>
+        </Texto>
       )}
       {servicioAuth && estado === 'sinSesion' && (
-        <View style={styles.formulario}>
-          <TextInput
-            style={styles.campo}
-            placeholder="Tu correo"
-            autoCapitalize="none"
-            autoCorrect={false}
-            keyboardType="email-address"
-            value={correo}
-            onChangeText={setCorreo}
-          />
-          <TextInput
-            style={styles.campo}
+        <Formulario>
+          <CampoTexto placeholder="Tu correo" value={correo} onChangeText={setCorreo} keyboardType="email-address" />
+          <CampoTexto
             placeholder="Tu contraseña (mínimo 6 caracteres)"
-            autoCapitalize="none"
-            autoCorrect={false}
-            secureTextEntry
             value={contrasena}
             onChangeText={setContrasena}
+            secureTextEntry
           />
           {resultado?.tipo === 'pendienteConfirmacion' && (
-            <Text style={styles.notas}>
+            <Texto muted>
               Cuenta creada para {resultado.correo}. Abre tu correo y confirma la cuenta para
               poder iniciar sesión.
-            </Text>
+            </Texto>
           )}
           {resultado?.tipo === 'error' && (
-            <Text style={styles.error}>
-              {resultado.mensaje.titulo}
-              {'\n'}
-              {resultado.mensaje.detalle}
-            </Text>
+            <Aviso>
+              {resultado.mensaje.detalle
+                ? `${resultado.mensaje.titulo}\n${resultado.mensaje.detalle}`
+                : resultado.mensaje.titulo}
+            </Aviso>
           )}
-          <Pressable style={styles.boton} onPress={() => autenticar('registrar')}>
-            <Text style={styles.botonTexto}>Crear cuenta</Text>
-          </Pressable>
-          <Pressable style={styles.botonSecundario} onPress={() => autenticar('iniciarSesion')}>
-            <Text style={styles.botonTextoSecundario}>Iniciar sesión</Text>
-          </Pressable>
-        </View>
+          <Boton onPress={() => autenticar('registrar')}>Crear cuenta</Boton>
+          <Boton onPress={() => autenticar('iniciarSesion')} variante="secundario">
+            Iniciar sesión
+          </Boton>
+        </Formulario>
       )}
       {servicioAuth && estado === 'logueado' && (
-        <View style={styles.formulario}>
-          <Text style={styles.notas}>
+        <Formulario>
+          <Texto muted>
             {correoActivo
               ? `Tu cuenta está activa en este dispositivo (${correoActivo}).`
               : 'Tu cuenta está activa en este dispositivo.'}
-          </Text>
-          <Pressable style={styles.botonSecundario} onPress={cerrarSesion}>
-            <Text style={styles.botonTextoSecundario}>Cerrar sesión</Text>
-          </Pressable>
-        </View>
+          </Texto>
+          <Boton onPress={cerrarSesion} variante="secundario">
+            Cerrar sesión
+          </Boton>
+        </Formulario>
       )}
       <StatusBar style="auto" />
-    </View>
+    </Pantalla>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#fff',
-    padding: 24,
-    gap: 12,
-  },
-  saludo: {
-    fontSize: 18,
-    fontWeight: '600',
-  },
-  notas: {
-    fontSize: 14,
-    color: '#555',
-    lineHeight: 20,
-  },
-  error: {
-    fontSize: 14,
-    color: '#b00020',
-    lineHeight: 20,
-  },
-  formulario: {
-    gap: 12,
-  },
-  campo: {
-    borderWidth: 1,
-    borderColor: '#ccc',
-    borderRadius: 8,
-    padding: 12,
-    fontSize: 16,
-  },
-  boton: {
-    backgroundColor: '#1a73e8',
-    borderRadius: 8,
-    padding: 12,
-    alignItems: 'center',
-  },
-  botonSecundario: {
-    backgroundColor: '#e8e8e8',
-    borderRadius: 8,
-    padding: 12,
-    alignItems: 'center',
-  },
-  botonTexto: {
-    color: '#fff',
-    fontSize: 16,
-    fontWeight: '600',
-  },
-  botonTextoSecundario: {
-    color: '#333',
-    fontSize: 16,
-    fontWeight: '600',
-  },
-});

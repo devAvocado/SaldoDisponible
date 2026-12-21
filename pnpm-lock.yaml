@@ -190,6 +190,9 @@ importers:
       '@saldo-disponible/auth':
         specifier: workspace:*
         version: link:../../packages/auth
+      '@saldo-disponible/design-tokens':
+        specifier: workspace:*
+        version: link:../../packages/design-tokens
       '@saldo-disponible/domain':
         specifier: workspace:*
         version: link:../../packages/domain
@@ -242,6 +245,9 @@ importers:
       '@saldo-disponible/auth':
         specifier: workspace:*
         version: link:../../packages/auth
+      '@saldo-disponible/design-tokens':
+        specifier: workspace:*
+        version: link:../../packages/design-tokens
       '@saldo-disponible/domain':
         specifier: workspace:*
         version: link:../../packages/domain
@@ -286,6 +292,12 @@ importers:
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+
+  packages/design-tokens:
+    devDependencies:
       typescript:
         specifier: 5.9.3
         version: 5.9.3
