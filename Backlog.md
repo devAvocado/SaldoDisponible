@@ -52,9 +52,11 @@
 Los enablers de É0 son historias técnicas cuyo beneficiario es el autor del proyecto y su
 valor habilitar el resto del backlog; son legítimas como technical stories (el Product
 Owner es el autor). El resto de las épicas sigue el orden de dependencias: datos
-fundamentales → reglas del dominio ⚠️ → features que las consumen. Los enablers de
-pruebas de UI de É1 (HU-88, HU-89) y el enabler de lint de mobile (HU-92) siguen el mismo
-patrón y llevan su número al final del archivo para no renumerar el backlog existente.
+fundamentales → reglas del dominio ⚠️ → features que las consumen. Las historias que se
+descubren después se appendean con el siguiente número libre para no renumerar las
+existentes y viven en la sección que les corresponde: los enablers de É1 (línea gráfica
+HU-95/HU-96, pruebas de UI y lint HU-88/HU-89/HU-92) dentro de É1, y las mejoras y fixes
+de auth y la seguridad web (HU-90 en adelante) en sus secciones al final del archivo.
 
 **MVP (acordado en AGENTS.md):** las 🟢 de `Features.md` más 3 🆕 base: saldo inicial de
 cuentas (HU-09), campo comercio en gastos (HU-12) y modo de advertencia configurable de
@@ -63,7 +65,7 @@ sin pedido explícito (en particular É11, Modo Pareja).
 
 ---
 
-## É0 — Fundaciones técnicas y cuenta de usuario · Sprint 1
+## É0 — Fundaciones técnicas y cuenta de usuario · Sprint 1 · ✅ cerrado (dic 2026)
 
 > Las 2 historias de auth (HU-07, HU-08) son **iniciales del proyecto** por decisión del
 > autor (dic 2026). No bloquean las fundaciones técnicas: se pueden hacer en paralelo o
@@ -195,7 +197,7 @@ passkey en móvil no se adopta (caveats documentados en AGENTS.md).*
 Smoke manual del flujo real contra el stack local ejecutado el dic 20 2026 en las dos
 apps (web y teléfono real con Expo Go): todo en verde, incluido la persistencia de
 sesión entre aperturas en móvil y el mapeo de errores de apoyo contra fallos reales;
-ver `Todo.md` "Verificación de cierre del Sprint 1".
+ver la evidencia de cierre al final de la sección É0.
 
 ### HU-08 · Uso sin autenticación para una sola persona (M · 🆕 · enabler)
 **Como** usuario de una sola persona **quiero** usar la app sin login
@@ -216,18 +218,40 @@ autor (dic 2026): parte del inicio del proyecto (É0), más la corrección (dic 
 DB online también se usa sin autenticarse (`user_id = NULL`; toda la DB es de un solo
 usuario).*
 
+**Evidencia de cierre de É0 (dic 2026):** las 8 historias (HU-01 a HU-08) entregadas y
+verificadas.
+
+- Gates del monorepo en verde en el orden documentado de las convenciones del repo:
+  `pnpm -r build` → `pnpm -r test` (dominio, storage/registry, adapter SQLite de
+  conformidad, auth y web) → `pnpm check:secretos` → typecheck de mobile
+  (`npx tsc --noEmit`).
+- Smoke manual del flujo real de auth contra el stack local en las dos apps (dic 20 2026),
+  incluido teléfono real con Expo Go: registro, login, cierre y persistencia de sesión
+  entre aperturas en verde; el mapeo `sinConexion` validado contra un fallo de red real
+  (procedimiento para dispositivos reales en `apps/mobile/README.md`).
+- Uso sin autenticación verificado en las dos apps (HU-08): sin credenciales en el `.env`,
+  mobile exporta `servicioAuth = null` y la app funciona sin cuenta; web es null-safe y se
+  usa online sin login. La frontera dominio-auth la verifica `test/frontera.test.ts` del
+  paquete auth (cero términos de identidad en los fuentes del dominio y cero deps de auth
+  en su `package.json`).
+- Caveats diferidos con registro propio: la validación del camino online contra una DB
+  self-hosted real se difiere a **HU-93** (futuro; el contrato con `user_id = null` ya está
+  cubierto por la suite de conformidad y el registry); el edge case de sesión del login
+  quedó registrado como **HU-94** con su fix ya aplicado y cubierto por tests
+  (`mapearRespuestaAuth`: el login sin sesión devuelve error `desconocido`; el registro
+  conserva `requiereConfirmacion`).
+
 ---
 
 ## É1 — Cuentas, ingresos, gastos y tarjetas · Sprints 2-3
 
 > Los enablers de pruebas de UI de esta épica (**HU-88** y **HU-89**) y el enabler de lint
-> de mobile (**HU-92**) llevan su número al final del archivo (siguiente número libre) para
-> **no renumerar las 87 historias existentes**; su sprint va en el título y viven aquí porque
-> É1 es la primera épica con pantallas reales que probar y que mantener con calidad
-> (flujo dorado: cuentas → gastos → saldo/historial). La línea gráfica (**HU-95** y
-> **HU-96**) se implementa al inicio de É1 y queda registrada aquí, antes de HU-09,
-> porque las primeras pantallas de É1 ya se construyen sobre los tokens y las
-> primitivas.
+> de mobile (**HU-92**) se numeraron al final de la secuencia para **no renumerar las
+> historias existentes** y viven aquí porque É1 es la primera épica con pantallas reales
+> que probar y que mantener con calidad (flujo dorado: cuentas → gastos → saldo/historial);
+> su sprint va en el título de cada historia. La línea gráfica (**HU-95** y **HU-96**) se
+> implementó al inicio de É1 (dic 2026, ✅ hechas) y queda registrada aquí, antes de HU-09,
+> porque las primeras pantallas de É1 se construyen sobre los tokens y las primitivas.
 
 ### HU-95 · Paquete `packages/design-tokens` con la paleta de Design.md (S · enabler · inicio de É1)
 **Como** autor del proyecto **quiero** que la línea gráfica de `Design.md` viva en un solo
@@ -485,6 +509,46 @@ HU-88 en el Sprint 3.
 - [ ] Versión de lefthook exacta en el `package.json` raíz (sin rangos).
 
 *Traza: HU-88 (la base de UI de la que esta HU hereda el patrón), HU-06 (orden de verificación del repo), decisión del autor dic 2026 (gate completo en cada commit).*
+
+### HU-92 · Lint de mobile configurado y en verde (S · enabler · Sprint 2)
+
+> El `AGENTS.md` local de `apps/mobile` exige correr lint antes de dar cualquier tarea por
+> terminada (`npx expo lint`), pero el scaffold no tiene config de ESLint y el comando
+> falla: el gate vigente que pasa es el typecheck (`npx tsc --noEmit`, "Convenciones del
+> repo" del AGENTS.md raíz). Esta historia se numeró al final del backlog para no renumerar
+> las existentes y se ubica aquí, junto a HU-88/HU-89, por ser enabler de esta épica
+> (mismo patrón que las mejoras de auth HU-90/HU-91, que quedan en su sección al final del
+> archivo). La web tampoco tiene lint configurado hoy; queda fuera de alcance de esta
+> historia (si se quiere, sería su propia historia).
+
+**Como** autor del proyecto **quiero** que la app móvil tenga un linter configurado con su
+comando documentado **para** que los problemas de código (imports rotos, variables sin
+usar, inconsistencias de estilo) se detecten antes de los commits y las pantallas de É1
+lleguen con calidad consistente desde el inicio, sin depender de que alguien lea el código
+línea por línea.
+
+**Criterios de aceptación**
+- [ ] El comando de lint que documenta el `AGENTS.md` local de mobile (`npx expo lint`)
+   corre en verde sobre el código actual de `apps/mobile`.
+- [ ] Las dependencias de lint se agregan con versión exacta en `apps/mobile/package.json`
+   (sin `^`/`~`; convención del monorepo).
+- [ ] El código actual pasa el lint: los hallazgos se arreglan o se documentan como
+   excepciones razonadas, no se silencian en masa con un override global.
+- [ ] El comando de lint queda documentado en las convenciones del repo (AGENTS.md raíz)
+   junto al typecheck vigente y en el README de `apps/mobile`.
+- [ ] El runner de tests rápido (`pnpm -r test`) queda intacto: el lint vive en su comando
+   propio y en el gate del pre-commit (mismo patrón que las suites de UI de HU-88/HU-89).
+
+**Definición de terminado**
+- [ ] `npx expo lint` en verde y `npx tsc --noEmit` en verde: el typecheck no se sustituye
+   (ESLint no chequea tipos; ambos comandos conviven en el gate).
+- [ ] README de `apps/mobile` y AGENTS.md raíz documentan el comando y el orden de
+   verificación actualizado.
+
+*Traza: apps/mobile/AGENTS.md ("Run lint and typecheck before declaring any task done");
+AGENTS.md raíz "Convenciones del repo" (typecheck de mobile como gate vigente); HU-89
+(cuando implemente el gate del pre-commit, el comando de lint se añade a la cadena sin
+reescribir el hook).*
 
 ---
 
@@ -1442,49 +1506,6 @@ contra phishing.
 
 *Traza: decisión del autor (dic 2026); docs de Supabase de passkeys (experimental, opt-in,
 RP ID estable); AGENTS.md "OnlineAdapter: multi-DB + auth" (caveats documentados).*
-
----
-
-## Enabler de lint de mobile ⏳ · Sprint 2
-
-> El `AGENTS.md` local de `apps/mobile` exige correr lint antes de dar cualquier tarea por
-> terminada (`npx expo lint`), pero el scaffold no tiene config de ESLint y el comando
-> falla: el gate vigente que pasa es el typecheck (`npx tsc --noEmit`, "Convenciones del
-> repo" del AGENTS.md raíz). Este enabler lleva su número al final del backlog para no
-> renumerar el existente (mismo patrón que HU-88/HU-89 y las mejoras de auth HU-90/HU-91).
-> Se puede adelantar al Sprint 1 si la capacidad lo permite. La web tampoco tiene lint
-> configurado hoy; queda fuera de alcance de este enabler (si se quiere, sería su propia
-> historia).
-
-### HU-92 · Lint de mobile configurado y en verde (S · enabler · Sprint 2)
-**Como** autor del proyecto **quiero** que la app móvil tenga un linter configurado con su
-comando documentado **para** que los problemas de código (imports rotos, variables sin
-usar, inconsistencias de estilo) se detecten antes de los commits y las pantallas de É1
-lleguen con calidad consistente desde el inicio, sin depender de que alguien lea el código
-línea por línea.
-
-**Criterios de aceptación**
-- [ ] El comando de lint que documenta el `AGENTS.md` local de mobile (`npx expo lint`)
-   corre en verde sobre el código actual de `apps/mobile`.
-- [ ] Las dependencias de lint se agregan con versión exacta en `apps/mobile/package.json`
-   (sin `^`/`~`; convención del monorepo).
-- [ ] El código actual pasa el lint: los hallazgos se arreglan o se documentan como
-   excepciones razonadas, no se silencian en masa con un override global.
-- [ ] El comando de lint queda documentado en las convenciones del repo (AGENTS.md raíz)
-   junto al typecheck vigente y en el README de `apps/mobile`.
-- [ ] El runner de tests rápido (`pnpm -r test`) queda intacto: el lint vive en su comando
-   propio y en el gate del pre-commit (mismo patrón que las suites de UI de HU-88/HU-89).
-
-**Definición de terminado**
-- [ ] `npx expo lint` en verde y `npx tsc --noEmit` en verde: el typecheck no se sustituye
-   (ESLint no chequea tipos; ambos comandos conviven en el gate).
-- [ ] README de `apps/mobile` y AGENTS.md raíz documentan el comando y el orden de
-   verificación actualizado.
-
-*Traza: apps/mobile/AGENTS.md ("Run lint and typecheck before declaring any task done");
-AGENTS.md raíz "Convenciones del repo" (typecheck de mobile como gate vigente); HU-89
-(cuando implemente el gate del pre-commit, el comando de lint se añade a la cadena sin
-reescribir el hook).*
 
 ---
 
