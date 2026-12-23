@@ -192,6 +192,10 @@ export function instanciasVencidas(
   );
 }
 
+export function esInstanciaDeSerie(id: string, serieId: string): boolean {
+  return id.startsWith(`${serieId}#`);
+}
+
 export function totalDeIngresosPorMoneda(ingresos: readonly Money[]): Money[] {
   const totales = new Map<Currency, Money>();
   for (const monto of ingresos) {

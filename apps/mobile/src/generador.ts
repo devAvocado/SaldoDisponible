@@ -18,10 +18,15 @@ export async function generarIngresosVencidos(
   libroId: string,
   fechaHoy: Date | number = new Date(),
 ): Promise<void> {
+  const persistidos = await store.obtenerPorLibro(libroId);
+  const idsPersistidos = new Set(persistidos.map((registro) => registro.id));
   const series = await store.obtenerIngresosRecurrentesPorLibro(libroId);
   for (const serie of series) {
     const instancias = instanciasVencidas(serieADominio(serie), fechaHoy);
     for (const instancia of instancias) {
+      if (idsPersistidos.has(instancia.id)) {
+        continue;
+      }
       await store.guardar({
         id: instancia.id,
         libroId,

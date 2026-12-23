@@ -30,3 +30,7 @@ export function agregarIngresos(nuevos: readonly IngresoMemoria[]): void {
   }
   ingresos.set([...porId.values()]);
 }
+
+export function eliminarIngreso(id: string): void {
+  ingresos.set(ingresos().filter((ingreso) => ingreso.id !== id));
+}

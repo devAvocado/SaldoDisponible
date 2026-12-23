@@ -12,6 +12,7 @@ export {
   crearIngresoPuntual,
   crearIngresoRecurrente,
   instanciasVencidas,
+  esInstanciaDeSerie,
   totalDeIngresosPorMoneda,
 } from './ingresos.ts';
 export type {

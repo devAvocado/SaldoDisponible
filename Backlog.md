@@ -346,9 +346,9 @@ puntuales), asignarlos a una cuenta y marcarlos como recurrentes (ej. quincenal)
 ya registrados **para** corregir datos, con la app advirtiendo cuando se editan montos.
 
 **Criterios de aceptación**
-- [ ] Editar y eliminar ingresos registrados.
-- [ ] ⚠️ Al editar un **monto**, la app advierte que la edición está pensada para corregir errores con datos reales y que no se debe editar números para "mejorar" el historial, porque contaminaría los insights de gasto y las comparativas.
-- [ ] El aviso de edición de montos se muestra antes de guardar el cambio.
+- [x] Editar y eliminar ingresos registrados.
+- [x] ⚠️ Al editar un **monto**, la app advierte que la edición está pensada para corregir errores con datos reales y que no se debe editar números para "mejorar" el historial, porque contaminaría los insights de gasto y las comparativas.
+- [x] El aviso de edición de montos se muestra antes de guardar el cambio.
 
 *Traza: Features.md §1 ⚠️.*
 

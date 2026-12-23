@@ -14,11 +14,17 @@ plano. Sin sección `online` en `storage.config.json`, funciona 100% offline.
   ingresos vencidos y tiene botón a la pantalla de ingresos), `cuenta.tsx`
   (alta/edición/eliminación con selector de moneda ₡/$ y campos opcionales de
   tasa y monto mínimo), `ingresos.tsx` (lista de ingresos con totales por
-  moneda del dominio y etiquetas "recurrente <frecuencia>" de las instancias
-  generadas) y `ingreso.tsx` (alta de ingresos: monto, cuenta destino, fecha
+  moneda del dominio, sección "Series recurrentes" con editar/eliminar y
+  botones de editar/eliminar por ingreso — el de eliminar se oculta en las
+  instancias de una serie, que solo se editan; etiquetas "recurrente
+  <frecuencia>" de las instancias generadas) y `ingreso.tsx` (alta y edición
+  de ingresos — edición con el parámetro `id`: monto, cuenta destino, fecha
   con `@react-native-community/datetimepicker` y selector puntual/recurrente
-  con frecuencia semanal/quincenal/mensual; al guardar una serie corre el
-  generador) y `auth.tsx` (la UI mínima de auth de HU-07: registro/login,
+  con frecuencia semanal/quincenal/mensual, oculto al editar; al editar una
+  serie se ajusta solo la frecuencia y el monto, y si el monto parseado
+  difiere del original se muestra un banner pasivo de corrección de datos
+  reales antes de guardar; al guardar una serie corre el generador) y
+  `auth.tsx` (la UI mínima de auth de HU-07: registro/login,
   mensajes de apoyo, estado de cuenta pendiente y cierre de sesión; el uso sin
   cuenta sigue funcionando, HU-08). El entry es `expo-router/entry`; `App.tsx`
   y `index.tsx` raíz del scaffold fueron eliminados.
@@ -56,9 +62,11 @@ plano. Sin sección `online` en `storage.config.json`, funciona 100% offline.
   `LocalStore`, calcula las instancias con `instanciasVencidas` del dominio y
   las guarda como `Registro` normales con id determinista `${serieId}#${indice}`
   y `actualizadoEn = fecha` de la instancia (la regeneración es un no-op de
-  LWW; una edición del usuario con timestamp posterior gana). Se corre al
-  entrar a primer plano (sin scheduler en background, mismo patrón que los
-  aportes automáticos).
+  LWW; una edición del usuario con timestamp posterior gana). Desde HU-11 lee
+  los registros del libro una vez y **salta las instancias ya persistidas**,
+  así editar una serie solo afecta las instancias futuras y las ya generadas
+  conservan sus datos tal como se guardaron. Se corre al entrar a primer plano
+  (sin scheduler en background, mismo patrón que los aportes automáticos).
 - `eslint.config.js` — config flat de ESLint de Expo (`eslint-config-expo`) con
   `dist/` ignorado; deps exactas en `devDependencies`. Corre con
   `npx expo lint` (script `pnpm lint`), parte del gate de mobile junto con el

@@ -8,7 +8,7 @@ import {
   totalDeIngresosPorMoneda,
 } from '@saldo-disponible/domain';
 import type { Currency, Frecuencia, Money } from '@saldo-disponible/domain';
-import { agregarIngresos, cuentas as cuentasEstado, ingresos as ingresosEstado, nuevaId } from './estado-memoria';
+import { agregarIngresos, cuentas as cuentasEstado, eliminarIngreso, ingresos as ingresosEstado, nuevaId } from './estado-memoria';
 import type { IngresoMemoria } from './estado-memoria';
 
 function formatearDinero(monto: Money): string {
@@ -60,6 +60,21 @@ function fechaDelInput(texto: string): number | null {
   return ms;
 }
 
+function fechaComoTexto(ms: number): string {
+  const momento = new Date(ms);
+  const anio = momento.getUTCFullYear();
+  const mes = String(momento.getUTCMonth() + 1).padStart(2, '0');
+  const dia = String(momento.getUTCDate()).padStart(2, '0');
+  return `${anio}-${mes}-${dia}`;
+}
+
+function textoDeMontoOriginal(monto: Money): string {
+  if (monto.currency === 'USD') {
+    return (monto.amount / 100).toFixed(2);
+  }
+  return String(monto.amount);
+}
+
 function hoyComoTexto(): string {
   const hoy = new Date();
   const anio = hoy.getFullYear();
@@ -85,6 +100,8 @@ export class Ingresos {
   );
   protected readonly cuentaId = signal<string | null>(null);
   protected readonly aviso = signal<string | null>(null);
+  protected readonly editandoId = signal<string | null>(null);
+  protected readonly montoOriginal = signal<number | null>(null);
   protected readonly monedaFormulario = computed<Currency>(() => {
     const cuenta = this.cuentas().find((existente) => existente.id === this.cuentaId());
     return cuenta?.saldoInicial.currency ?? 'CRC';
@@ -94,6 +111,44 @@ export class Ingresos {
   protected textoFecha = hoyComoTexto();
   protected recurrente = false;
   protected frecuencia: Frecuencia = 'mensual';
+  protected etiquetaOriginal: string | null = null;
+
+  protected montoModificado(): boolean {
+    if (this.editandoId() === null || this.montoOriginal() === null) {
+      return false;
+    }
+    const cuenta = this.cuentas().find((existente) => existente.id === this.cuentaId());
+    if (cuenta === undefined) {
+      return false;
+    }
+    const monto = parsearMonto(this.textoMonto, cuenta.saldoInicial.currency);
+    return monto !== null && monto !== this.montoOriginal();
+  }
+
+  protected editar(ingreso: IngresoMemoria): void {
+    this.editandoId.set(ingreso.id);
+    const cuenta = this.cuentas().find((existente) => existente.id === ingreso.cuentaId);
+    if (cuenta !== undefined) {
+      this.cuentaId.set(ingreso.cuentaId);
+    }
+    this.textoMonto = textoDeMontoOriginal(ingreso.monto);
+    this.textoFecha = fechaComoTexto(ingreso.fecha);
+    this.etiquetaOriginal = ingreso.etiqueta;
+    this.montoOriginal.set(ingreso.monto.amount);
+    this.aviso.set(null);
+  }
+
+  protected eliminar(ingreso: IngresoMemoria): void {
+    eliminarIngreso(ingreso.id);
+    if (this.editandoId() === ingreso.id) {
+      this.editandoId.set(null);
+      this.montoOriginal.set(null);
+      this.etiquetaOriginal = null;
+      this.textoMonto = '';
+      this.textoFecha = hoyComoTexto();
+      this.aviso.set(null);
+    }
+  }
 
   protected seleccionarCuenta(id: string): void {
     this.cuentaId.set(id);
@@ -150,7 +205,25 @@ export class Ingresos {
     }
     try {
       const actualizadoEn = Date.now();
-      if (this.recurrente) {
+      const idEditando = this.editandoId();
+      if (idEditando !== null) {
+        const ingreso = crearIngresoPuntual(
+          idEditando,
+          crearMoneda(cuenta.saldoInicial.currency, monto),
+          cuenta.id,
+          fecha,
+          actualizadoEn,
+        );
+        agregarIngresos([
+          Object.freeze({
+            id: ingreso.id,
+            cuentaId: ingreso.cuentaId,
+            monto: ingreso.monto,
+            fecha: ingreso.fecha,
+            etiqueta: this.etiquetaOriginal,
+          }),
+        ]);
+      } else if (this.recurrente) {
         const serie = crearIngresoRecurrente(
           nuevaId('serie'),
           crearMoneda(cuenta.saldoInicial.currency, monto),
@@ -190,6 +263,9 @@ export class Ingresos {
         ]);
       }
       this.textoMonto = '';
+      this.editandoId.set(null);
+      this.montoOriginal.set(null);
+      this.etiquetaOriginal = null;
       this.aviso.set(null);
     } catch {
       this.aviso.set('El ingreso no se pudo registrar: revisa los campos.');

@@ -10,6 +10,10 @@
       @if (ingreso.etiqueta !== null) {
         <p class="notas">{{ ingreso.etiqueta }}</p>
       }
+      <div class="acciones">
+        <button type="button" class="secundario" (click)="editar(ingreso)">Editar</button>
+        <button type="button" class="secundario" (click)="eliminar(ingreso)">Eliminar</button>
+      </div>
     </div>
   }
 }
@@ -27,6 +31,14 @@
       </button>
     }
   }
+  @if (montoModificado()) {
+    <p class="error">
+      Estás corrigiendo el monto de un ingreso ya registrado. La edición está pensada para
+      corregir errores con datos reales: si cambias números para "mejorar" el historial, los
+      insights de gasto y las comparativas se contaminarían. Si es una corrección real de tus
+      datos, guarda con confianza.
+    </p>
+  }
   <input
     type="text"
     name="monto"
@@ -34,11 +46,13 @@
     [(ngModel)]="textoMonto"
   />
   <input type="date" name="fecha" [(ngModel)]="textoFecha" />
-  <div class="selector">
-    <button type="button" [class.secundario]="recurrente" (click)="elegirPuntual()">Puntual</button>
-    <button type="button" [class.secundario]="!recurrente" (click)="elegirRecurrente()">Recurrente</button>
-  </div>
-  @if (recurrente) {
+  @if (editandoId() === null) {
+    <div class="selector">
+      <button type="button" [class.secundario]="recurrente" (click)="elegirPuntual()">Puntual</button>
+      <button type="button" [class.secundario]="!recurrente" (click)="elegirRecurrente()">Recurrente</button>
+    </div>
+  }
+  @if (recurrente && editandoId() === null) {
     <div class="selector">
       <button type="button" [class.secundario]="frecuencia !== 'semanal'" (click)="elegirFrecuencia('semanal')">
         Semanal

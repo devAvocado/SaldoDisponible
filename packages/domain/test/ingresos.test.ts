@@ -4,6 +4,7 @@ import {
   crearIngresoPuntual,
   crearIngresoRecurrente,
   instanciasVencidas,
+  esInstanciaDeSerie,
   totalDeIngresosPorMoneda,
 } from '../src/ingresos.ts';
 import { crearMoneda } from '../src/money.ts';
@@ -138,6 +139,15 @@ test('determinismo: mismas entradas → mismos ids y fechas, ids estables', () =
   assert.ok(
     primera.every((instance) => instance.cuentaId === 'c1' && instance.monto.currency === 'USD' && instance.monto.amount === 250),
   );
+});
+
+test('esInstanciaDeSerie reconoce la convención de id del generador', () => {
+  assert.equal(esInstanciaDeSerie('serie-x#0', 'serie-x'), true);
+  assert.equal(esInstanciaDeSerie('serie-x#12', 'serie-x'), true);
+  assert.equal(esInstanciaDeSerie('puntual-abc123', 'serie-x'), false);
+  assert.equal(esInstanciaDeSerie('serie-y#0', 'serie-x'), false);
+  assert.equal(esInstanciaDeSerie('serie-x', 'serie-x'), false);
+  assert.equal(esInstanciaDeSerie('pre-serie-x#0', 'serie-x'), false);
 });
 
 test('totalDeIngresosPorMoneda agrega por moneda sin mezclar', () => {

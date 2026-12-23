@@ -40,13 +40,16 @@ Reglas puras TS de la app: el único lugar donde vive la lógica de negocio.
   generador: semanal `fechaInicio + 7k` días; quincenal anclada a los días 1 y
   15 del calendario; mensual con clamp al último día del mes, incluido año
   bisiesto; horizonte desde `fechaInicio` hasta hoy + fin del mes actual; ids
-  deterministas `${serieId}#${indice}` con índice 0-based) y
-  `totalDeIngresosPorMoneda` (agrega por moneda sin mezclar, misma técnica que
-  `saldosPorMoneda`).
+  deterministas `${serieId}#${indice}` con índice 0-based),
+  `esInstanciaDeSerie(id, serieId)` (HU-11: reconoce la convención de id del
+  generador con `startsWith(`${serieId}#`)`, para que la UI distinga instancias
+  de series) y `totalDeIngresosPorMoneda` (agrega por moneda sin mezclar, misma
+  técnica que `saldosPorMoneda`).
 - `test/ingresos.test.ts` — tests de ingresos: validaciones de los
   constructores, las tres frecuencias (anclaje de calendario quincenal, clamp
-  mensual con bisiesto), horizonte fin-del-mes, determinismo de ids y fechas y
-  estabilidad de las instancias regeneradas.
+  mensual con bisiesto), horizonte fin-del-mes, determinismo de ids y fechas,
+  estabilidad de las instancias regeneradas y la convención de ids de
+  `esInstanciaDeSerie`.
 
 ## Decisiones y reglas
 
@@ -88,7 +91,8 @@ Reglas puras TS de la app: el único lugar donde vive la lógica de negocio.
   `saldosPorMoneda(cuentas)` y `estimacionAnual(saldo, tasaPorCiento)`.
 - API de ingresos (HU-10): `crearIngresoPuntual(id, monto, cuentaId, fecha, actualizadoEn?)`,
   `crearIngresoRecurrente(id, monto, cuentaId, frecuencia, fechaInicio, actualizadoEn?)`,
-  `instanciasVencidas(serie, fechaHoy)` y `totalDeIngresosPorMoneda(ingresos)`.
+  `instanciasVencidas(serie, fechaHoy)`, `esInstanciaDeSerie(id, serieId)` y
+  `totalDeIngresosPorMoneda(ingresos)`.
   La moneda del ingreso es la moneda de su cuenta destino: cero conversión
   implícita al asignar.
 - Build a `dist/` con `tsc` (ESM, strict, NodeNext). Sin dependencias de runtime.

@@ -19,19 +19,27 @@ hay fallback).
   memoria y es **transicional hasta HU-101** (el adapter `postgres` de
   `OnlineAdapter` le da persistencia vía `storage.config.json`).
 - `src/app/estado-memoria.ts` — el estado compartido en memoria de la app
-  (signals de cuentas e ingresos, generador de ids `nuevaId(prefijo)` y
-  `agregarIngresos` con dedupe por id): es lo que hoy hace de "persistencia"
-  transicional de web; cuando llegue HU-101 se sustituye por el adapter
-  `postgres` del `OnlineAdapter`.
+  (signals de cuentas e ingresos, generador de ids `nuevaId(prefijo)`,
+  `agregarIngresos` con dedupe por id — que también sirve de upsert para editar
+  un ingreso existente — y `eliminarIngreso(id)`): es lo que hoy hace de
+  "persistencia" transicional de web; cuando llegue HU-101 se sustituye por el
+  adapter `postgres` del `OnlineAdapter`.
 - `src/app/ingresos.ts` + `src/app/ingresos.html` + `src/app/ingresos.css` —
-  ingresos puntuales y recurrentes (HU-10): lista con fecha, cuenta destino y
-  totales por moneda vía `totalDeIngresosPorMoneda`; etiquetas "recurrente
-  <frecuencia>" de las instancias generadas con `instanciasVencidas` del dominio
-  al guardar una serie (ids deterministas `${serieId}#${indice}` dedupean la
-  regeneración); formulario con monto, cuenta destino (la moneda del ingreso es
-  la de su cuenta, cero conversión implícita), fecha nativa `<input
+  ingresos puntuales y recurrentes (HU-10, con edición y eliminación de HU-11):
+  lista con fecha, cuenta destino y totales por moneda vía
+  `totalDeIngresosPorMoneda`; botones Editar/Eliminar por ingreso y etiquetas
+  "recurrente <frecuencia>" de las instancias generadas con `instanciasVencidas`
+  del dominio al guardar una serie (ids deterministas `${serieId}#${indice}`
+  dedupean la regeneración); formulario con monto, cuenta destino (la moneda del
+  ingreso es la de su cuenta, cero conversión implícita), fecha nativa `<input
   type="date">` y selector puntual/recurrente con frecuencia
-  semanal/quincenal/mensual. El estado también es **transicional hasta HU-101**.
+  semanal/quincenal/mensual. En modo edición el selector puntual/recurrente se
+  oculta y el guardado es un upsert con el mismo id conservando la etiqueta
+  original; si el monto modificado difiere del original se muestra un banner
+  pasivo de corrección de datos reales antes de guardar. El estado también es
+  **transicional hasta HU-101**; la edición de cualquier ingreso (sin restricción
+  de instancias de serie, que solo aplica en mobile) es la divergencia
+  transicional documentada de HU-11.
 - `src/app/servicio-auth.ts` — servicio Angular que instancia el servicio de
   auth (`@saldo-disponible/auth`) con las credenciales del environment; sin
   credenciales queda `null` y la app funciona sin cuenta.
