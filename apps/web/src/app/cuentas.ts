@@ -2,6 +2,7 @@ import { Component, computed, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { crearCuenta, crearMoneda, estimacionAnual, saldosPorMoneda } from '@saldo-disponible/domain';
 import type { Cuenta, Currency, Money } from '@saldo-disponible/domain';
+import { cuentas as cuentasEstado, nuevaId } from './estado-memoria';
 
 function formatearDinero(monto: Money): string {
   if (monto.currency === 'USD') {
@@ -28,13 +29,6 @@ function parsearMonto(texto: string, moneda: Currency): number | null {
   return Number.isSafeInteger(centavos) ? centavos : null;
 }
 
-let contador = 0;
-
-function nuevaId(): string {
-  contador += 1;
-  return `cuenta-${Date.now().toString(36)}-${contador}`;
-}
-
 @Component({
   imports: [FormsModule],
   selector: 'app-cuentas',
@@ -42,7 +36,7 @@ function nuevaId(): string {
   templateUrl: './cuentas.html',
 })
 export class Cuentas {
-  protected readonly cuentas = signal<readonly Cuenta[]>([]);
+  protected readonly cuentas = cuentasEstado;
   protected readonly totales = computed(() => saldosPorMoneda(this.cuentas()).map(formatearDinero));
 
   protected nombre = '';
@@ -119,21 +113,21 @@ export class Cuentas {
     }
     try {
       const cuenta = crearCuenta(
-        this.editandoId() ?? nuevaId(),
+        this.editandoId() ?? nuevaId('cuenta'),
         this.nombre.trim(),
         crearMoneda(this.moneda, saldo),
         tasa,
         minimo === null ? undefined : crearMoneda(this.moneda, minimo),
         Date.now(),
       );
-      const actual = this.cuentas();
+      const actual = cuentasEstado();
       const indice = actual.findIndex((existente) => existente.id === cuenta.id);
       if (indice === -1) {
-        this.cuentas.set([...actual, cuenta]);
+        cuentasEstado.set([...actual, cuenta]);
       } else {
         const copia = [...actual];
         copia[indice] = cuenta;
-        this.cuentas.set(copia);
+        cuentasEstado.set(copia);
       }
       this.nueva();
     } catch {
@@ -145,7 +139,7 @@ export class Cuentas {
     if (id === null) {
       return;
     }
-    this.cuentas.set(this.cuentas().filter((cuenta) => cuenta.id !== id));
+    cuentasEstado.set(cuentasEstado().filter((cuenta) => cuenta.id !== id));
     this.nueva();
   }
 

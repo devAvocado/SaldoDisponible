@@ -18,6 +18,20 @@ hay fallback).
   se suma al saldo ni se guarda como registro). El estado vive en signals en
   memoria y es **transicional hasta HU-101** (el adapter `postgres` de
   `OnlineAdapter` le da persistencia vía `storage.config.json`).
+- `src/app/estado-memoria.ts` — el estado compartido en memoria de la app
+  (signals de cuentas e ingresos, generador de ids `nuevaId(prefijo)` y
+  `agregarIngresos` con dedupe por id): es lo que hoy hace de "persistencia"
+  transicional de web; cuando llegue HU-101 se sustituye por el adapter
+  `postgres` del `OnlineAdapter`.
+- `src/app/ingresos.ts` + `src/app/ingresos.html` + `src/app/ingresos.css` —
+  ingresos puntuales y recurrentes (HU-10): lista con fecha, cuenta destino y
+  totales por moneda vía `totalDeIngresosPorMoneda`; etiquetas "recurrente
+  <frecuencia>" de las instancias generadas con `instanciasVencidas` del dominio
+  al guardar una serie (ids deterministas `${serieId}#${indice}` dedupean la
+  regeneración); formulario con monto, cuenta destino (la moneda del ingreso es
+  la de su cuenta, cero conversión implícita), fecha nativa `<input
+  type="date">` y selector puntual/recurrente con frecuencia
+  semanal/quincenal/mensual. El estado también es **transicional hasta HU-101**.
 - `src/app/servicio-auth.ts` — servicio Angular que instancia el servicio de
   auth (`@saldo-disponible/auth`) con las credenciales del environment; sin
   credenciales queda `null` y la app funciona sin cuenta.
@@ -57,9 +71,10 @@ hay fallback).
 - Las cuentas de web (HU-09) son transicionales: el estado vive en memoria y se
   pierde al recargar la página. La persistencia real llega con HU-101 (adapter
   `postgres` + conexión vía `storage.config.json`); hasta entonces no hay store
-  local en web (es solo online por diseño). La tasa de interés es ⚠️ solo
-  informativa en las dos apps: la estimación es texto de apoyo, nunca se suma al
-  saldo/presupuesto ni se persiste como registro.
+  local en web (es solo online por diseño). Los ingresos de web (HU-10) heredan
+  el mismo caveat transicional. La tasa de interés es ⚠️ solo informativa en las
+  dos apps: la estimación es texto de apoyo, nunca se suma al saldo/presupuesto
+  ni se persiste como registro.
 
 ## Contrato / interfaz pública
 

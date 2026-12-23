@@ -1,4 +1,5 @@
 import type { Cuenta } from './cuentas.ts';
+import type { IngresoRecurrente } from './ingresos-recurrentes.ts';
 import type { Registro, UsuarioId } from './registro.ts';
 
 export interface LocalStore {
@@ -9,6 +10,9 @@ export interface LocalStore {
   guardarCuenta(cuenta: Cuenta): Promise<void>;
   obtenerCuentasPorLibro(libroId: string): Promise<Cuenta[]>;
   eliminarCuenta(cuentaId: string): Promise<void>;
+  guardarIngresoRecurrente(serie: IngresoRecurrente): Promise<void>;
+  obtenerIngresosRecurrentesPorLibro(libroId: string): Promise<IngresoRecurrente[]>;
+  eliminarIngresoRecurrente(serieId: string): Promise<void>;
 }
 
 export interface ResultadoPush {

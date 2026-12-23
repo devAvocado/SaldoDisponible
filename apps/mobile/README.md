@@ -10,16 +10,23 @@ plano. Sin sección `online` en `storage.config.json`, funciona 100% offline.
   `_layout.tsx` (Stack con las pantallas, restauración de sesión al entrar a
   primer plano y `userInterfaceStyle: "automatic"`), `index.tsx` (lista de
   cuentas con totales por moneda del dominio y estimación anual como texto de
-  apoyo, ⚠️ informativa), `cuenta.tsx` (alta/edición/eliminación con selector de
-  moneda ₡/$ y campos opcionales de tasa y monto mínimo) y `auth.tsx` (la UI
-  mínima de auth de HU-07: registro/login, mensajes de apoyo, estado de cuenta
-  pendiente y cierre de sesión; el uso sin cuenta sigue funcionando, HU-08).
-  El entry es `expo-router/entry`; `App.tsx` y `index.tsx` raíz del scaffold
-  fueron eliminados.
+  apoyo, ⚠️ informativa; al entrar a primer plano corre el generador de
+  ingresos vencidos y tiene botón a la pantalla de ingresos), `cuenta.tsx`
+  (alta/edición/eliminación con selector de moneda ₡/$ y campos opcionales de
+  tasa y monto mínimo), `ingresos.tsx` (lista de ingresos con totales por
+  moneda del dominio y etiquetas "recurrente <frecuencia>" de las instancias
+  generadas) y `ingreso.tsx` (alta de ingresos: monto, cuenta destino, fecha
+  con `@react-native-community/datetimepicker` y selector puntual/recurrente
+  con frecuencia semanal/quincenal/mensual; al guardar una serie corre el
+  generador) y `auth.tsx` (la UI mínima de auth de HU-07: registro/login,
+  mensajes de apoyo, estado de cuenta pendiente y cierre de sesión; el uso sin
+  cuenta sigue funcionando, HU-08). El entry es `expo-router/entry`; `App.tsx`
+  y `index.tsx` raíz del scaffold fueron eliminados.
 - `src/ui/` — primitivas de diseño propias (HU-96): `Pantalla`, `Titulo`, `Texto`,
   `Aviso`, `Formulario`, `CampoTexto` y `Boton` (primario/secundario) estilizadas desde
   los tokens de `@saldo-disponible/design-tokens`, sin kit externo de componentes.
-  `tema.ts` (`usarTema()`) resuelve el tema con `useColorScheme()` de `react-native`:
+  `tema.ts` (`useTema()`, nombre de hook para la regla de lint de React) resuelve
+  el tema con `useColorScheme()` de `react-native`:
   la app sigue el tema del sistema (`userInterfaceStyle: "automatic"` en `app.json`) y
   dark mode desde el día 1. Cero hex hardcoded en la UI: el único valor de texto sobre
   relleno de marca (`TEXTO_SOBRE_MARCA`) también es un token del paquete.
@@ -36,8 +43,26 @@ plano. Sin sección `online` en `storage.config.json`, funciona 100% offline.
   del adapter SQLite (libro fijo `personal`, ids nuevos generados con
   `nuevaId()`). Sin sección `online` en `storage.config.json`, la app es
   100% offline.
-- `src/dinero.ts` — `formatearDinero(monto)`: presentación de `Money` en ₡/$ sin
-  lógica de negocio (solo formato).
+- `src/dinero.ts` — `formatearDinero(monto)` (presentación de `Money` en ₡/$ sin
+  lógica de negocio) y `parsearMonto(texto, moneda)` (texto del usuario a entero
+  de minor units: colones enteros, dólares en centavos; rechazo de decimales en
+  ₡).
+- `src/fechas.ts` — `formatearFecha(ms)`: presentación de fechas del dominio con
+  getters UTC (las fechas se normalizan a medianoche UTC en el dominio). El
+  formulario mantiene un `Date` local y se lo pasa a los constructores del
+  dominio (que usan getters locales).
+- `src/generador.ts` — el generador de ingresos vencidos (HU-10):
+  `generarIngresosVencidos(store, libroId, fechaHoy)` lee las series del
+  `LocalStore`, calcula las instancias con `instanciasVencidas` del dominio y
+  las guarda como `Registro` normales con id determinista `${serieId}#${indice}`
+  y `actualizadoEn = fecha` de la instancia (la regeneración es un no-op de
+  LWW; una edición del usuario con timestamp posterior gana). Se corre al
+  entrar a primer plano (sin scheduler en background, mismo patrón que los
+  aportes automáticos).
+- `eslint.config.js` — config flat de ESLint de Expo (`eslint-config-expo`) con
+  `dist/` ignorado; deps exactas en `devDependencies`. Corre con
+  `npx expo lint` (script `pnpm lint`), parte del gate de mobile junto con el
+  typecheck.
 - `app.json`, `tsconfig.json`, `package.json` — configuración de Expo: entry
   `expo-router/entry`, `scheme: "mobile"`, `typedRoutes` y el alias `@/*` →
   `./src/*`.
@@ -77,6 +102,12 @@ plano. Sin sección `online` en `storage.config.json`, funciona 100% offline.
   mecanismo sirve para restore.
 - Los datos manuales del usuario (simuladores) solo se usan para el cálculo:
   nunca se persisten como transacciones ni entran al historial.
+- El date picker de los ingresos es `@react-native-community/datetimepicker`
+  en modo `date` (instalado con `npx expo install`, versión exacte fijada y
+  config plugin añadido a `app.json` por el instalador). En **Expo Go** el
+  diálogo nativo no se puede estilizar con la línea gráfica de la app; el
+  estilizado se difiere a un dev build con el plugin del paquete (opción
+  documentada, no implementada).
 
 ## Probar auth en dispositivo real con el stack local
 

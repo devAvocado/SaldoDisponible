@@ -4,9 +4,10 @@ import { saludoDesdeDominio } from '@saldo-disponible/domain';
 import type { EstadoSesion, MensajeApoyo } from '@saldo-disponible/auth';
 import { ServicioAuth } from './servicio-auth';
 import { Cuentas } from './cuentas';
+import { Ingresos } from './ingresos';
 
 @Component({
-  imports: [FormsModule, Cuentas],
+  imports: [FormsModule, Cuentas, Ingresos],
   selector: 'app-root',
   styleUrl: './app.css',
   templateUrl: './app.html',

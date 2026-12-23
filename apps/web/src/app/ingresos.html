@@ -1,0 +1,55 @@
+<h2>Tus ingresos</h2>
+@if (ingresos().length === 0) {
+  <p class="notas">Aún no hay ingresos. Registra el primero para empezar a ver tu flujo.</p>
+} @else {
+  <p class="notas">Ingresos registrados: {{ totales().join(' · ') }}</p>
+  @for (ingreso of ordenados(); track ingreso.id) {
+    <div class="ingreso">
+      <strong>{{ fechaDe(ingreso) }}</strong>
+      <p class="notas">{{ nombreDeCuenta(ingreso.cuentaId) }} · {{ montoDe(ingreso) }}</p>
+      @if (ingreso.etiqueta !== null) {
+        <p class="notas">{{ ingreso.etiqueta }}</p>
+      }
+    </div>
+  }
+}
+@if (aviso() !== null) {
+  <p class="error">{{ aviso() }}</p>
+}
+<div class="formulario">
+  @if (cuentas().length === 0) {
+    <p class="notas">Crea una cuenta primero para asignarle ingresos.</p>
+  } @else {
+    <p class="notas">Cuenta que recibe el ingreso</p>
+    @for (cuenta of cuentas(); track cuenta.id) {
+      <button type="button" [class.secundario]="cuentaId() !== cuenta.id" (click)="seleccionarCuenta(cuenta.id)">
+        {{ cuenta.nombre }}
+      </button>
+    }
+  }
+  <input
+    type="text"
+    name="monto"
+    [placeholder]="monedaFormulario() === 'CRC' ? 'Monto en colones' : 'Monto en dólares'"
+    [(ngModel)]="textoMonto"
+  />
+  <input type="date" name="fecha" [(ngModel)]="textoFecha" />
+  <div class="selector">
+    <button type="button" [class.secundario]="recurrente" (click)="elegirPuntual()">Puntual</button>
+    <button type="button" [class.secundario]="!recurrente" (click)="elegirRecurrente()">Recurrente</button>
+  </div>
+  @if (recurrente) {
+    <div class="selector">
+      <button type="button" [class.secundario]="frecuencia !== 'semanal'" (click)="elegirFrecuencia('semanal')">
+        Semanal
+      </button>
+      <button type="button" [class.secundario]="frecuencia !== 'quincenal'" (click)="elegirFrecuencia('quincenal')">
+        Quincenal
+      </button>
+      <button type="button" [class.secundario]="frecuencia !== 'mensual'" (click)="elegirFrecuencia('mensual')">
+        Mensual
+      </button>
+    </div>
+  }
+  <button type="button" (click)="guardar()">Guardar ingreso</button>
+</div>

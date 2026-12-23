@@ -30,6 +30,23 @@ Reglas puras TS de la app: el único lugar donde vive la lógica de negocio.
 - `test/cuentas.test.ts` — tests de cuentas (validaciones, agregación por
   moneda, pureza de la estimación) y la regla ⚠️ de que la tasa nunca entra en
   operaciones de dinero ni se persiste como registro.
+- `src/ingresos.ts` — ingresos periódicos y puntuales (HU-10): tipo
+  `TipoDeMovimiento` (`'ingreso' | 'gasto'`; el campo `tipo` queda reservado
+  para categorías de gasto), tipo `Frecuencia`
+  (`'semanal' | 'quincenal' | 'mensual'`), tipos `IngresoPuntual`,
+  `IngresoRecurrente` e `InstanciaIngreso`. Constructores validados (monto
+  entero > 0, cuenta con id no vacío, fecha es un día calendario válido y se
+  normaliza a medianoche UTC), `instanciasVencidas` (el motor puro del
+  generador: semanal `fechaInicio + 7k` días; quincenal anclada a los días 1 y
+  15 del calendario; mensual con clamp al último día del mes, incluido año
+  bisiesto; horizonte desde `fechaInicio` hasta hoy + fin del mes actual; ids
+  deterministas `${serieId}#${indice}` con índice 0-based) y
+  `totalDeIngresosPorMoneda` (agrega por moneda sin mezclar, misma técnica que
+  `saldosPorMoneda`).
+- `test/ingresos.test.ts` — tests de ingresos: validaciones de los
+  constructores, las tres frecuencias (anclaje de calendario quincenal, clamp
+  mensual con bisiesto), horizonte fin-del-mes, determinismo de ids y fechas y
+  estabilidad de las instancias regeneradas.
 
 ## Decisiones y reglas
 
@@ -69,6 +86,11 @@ Reglas puras TS de la app: el único lugar donde vive la lógica de negocio.
   `repartirEnPeriodos(monto, periodos)`, `convertir(monto, rate, destino)`.
 - API de cuentas: `crearCuenta(id, nombre, saldoInicial, tasa?, montoMinimo?, actualizadoEn?)`,
   `saldosPorMoneda(cuentas)` y `estimacionAnual(saldo, tasaPorCiento)`.
+- API de ingresos (HU-10): `crearIngresoPuntual(id, monto, cuentaId, fecha, actualizadoEn?)`,
+  `crearIngresoRecurrente(id, monto, cuentaId, frecuencia, fechaInicio, actualizadoEn?)`,
+  `instanciasVencidas(serie, fechaHoy)` y `totalDeIngresosPorMoneda(ingresos)`.
+  La moneda del ingreso es la moneda de su cuenta destino: cero conversión
+  implícita al asignar.
 - Build a `dist/` con `tsc` (ESM, strict, NodeNext). Sin dependencias de runtime.
 - Tests: `pnpm --filter @saldo-disponible/domain test` (runner nativo de Node,
   cero deps) o `pnpm test` desde la raíz (runner del monorepo, HU-06; el orden de

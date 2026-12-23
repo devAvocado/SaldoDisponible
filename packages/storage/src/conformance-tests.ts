@@ -1,12 +1,35 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import type { Currency } from '@saldo-disponible/domain';
+import type { Currency, Frecuencia, TipoDeMovimiento } from '@saldo-disponible/domain';
 import type { Cuenta } from './cuentas.ts';
 import type { LocalStore, OnlineAdapter } from './contratos.ts';
+import type { IngresoRecurrente } from './ingresos-recurrentes.ts';
 import type { Registro, UsuarioId } from './registro.ts';
 
-function registro(id: string, libroId: string, moneda: Currency, monto: number, actualizadoEn: number): Registro {
-  return Object.freeze({ id, libroId, moneda, monto, actualizadoEn });
+function registro(
+  id: string,
+  libroId: string,
+  moneda: Currency,
+  monto: number,
+  actualizadoEn: number,
+  tipoDeMovimiento: TipoDeMovimiento = 'gasto',
+  fecha = 1_000,
+  cuentaId = 'cuenta-1',
+): Registro {
+  return Object.freeze({ id, libroId, moneda, monto, tipoDeMovimiento, fecha, cuentaId, actualizadoEn });
+}
+
+function serie(
+  id: string,
+  libroId: string,
+  cuentaId: string,
+  monto: number,
+  moneda: Currency,
+  frecuencia: Frecuencia,
+  fechaInicio: number,
+  actualizadoEn = 1_000,
+): IngresoRecurrente {
+  return Object.freeze({ id, libroId, cuentaId, monto, moneda, frecuencia, fechaInicio, actualizadoEn });
 }
 
 function cuenta(
@@ -165,6 +188,61 @@ export function conformidadLocalStore(obtenerStore: () => LocalStore): void {
     const tras = await store.obtenerCuentasPorLibro('personal');
     assert.equal(tras[0]?.saldoInicial, 200);
   });
+
+  test('tipoDeMovimiento, fecha y cuentaId viajan en cada registro', async () => {
+    const store = obtenerStore();
+    const ingreso = registro('ing1', 'personal', 'CRC', 1500, 1_000, 'ingreso', 5_000, 'cuenta-1');
+    await store.guardar(ingreso);
+    await store.guardar(registro('gas1', 'personal', 'CRC', 300, 2_000));
+    const todos = await store.obtenerPorLibro('personal');
+    const porId = new Map(todos.map((r) => [r.id, r]));
+    assert.deepEqual(porId.get('ing1'), ingreso);
+    assert.equal(porId.get('ing1')?.tipoDeMovimiento, 'ingreso');
+    assert.equal(porId.get('ing1')?.fecha, 5_000);
+    assert.equal(porId.get('ing1')?.cuentaId, 'cuenta-1');
+    assert.equal(porId.get('gas1')?.tipoDeMovimiento, 'gasto');
+    const cambios = await store.obtenerCambiosDesde('personal', 0);
+    assert.equal(cambios.length, 2);
+    const tipos = cambios.map((r) => r.tipoDeMovimiento).sort();
+    assert.deepEqual(tipos, ['gasto', 'ingreso']);
+  });
+
+  test('CRUD de ingreso recurrente: crear, leer por libro y eliminar', async () => {
+    const store = obtenerStore();
+    const s = serie('serie-1', 'personal', 'cuenta-1', 5000, 'CRC', 'quincenal', 20_000);
+    await store.guardarIngresoRecurrente(s);
+    const porLibro = await store.obtenerIngresosRecurrentesPorLibro('personal');
+    assert.equal(porLibro.length, 1);
+    assert.deepEqual(porLibro[0], s);
+    await store.guardarIngresoRecurrente(serie('serie-2', 'conjunto', 'cuenta-2', 250, 'USD', 'mensual', 30_000));
+    assert.equal((await store.obtenerIngresosRecurrentesPorLibro('personal')).length, 1);
+    await store.eliminarIngresoRecurrente('serie-1');
+    assert.equal((await store.obtenerIngresosRecurrentesPorLibro('personal')).length, 0);
+    assert.equal((await store.obtenerIngresosRecurrentesPorLibro('conjunto')).length, 1);
+  });
+
+  test('serie con enteros en monto y fechaInicio (CHECK por columna) y LWW en una sola sentencia', async () => {
+    const store = obtenerStore();
+    await assert.rejects(
+      store.guardarIngresoRecurrente(serie('serie-3', 'personal', 'cuenta-1', 1.5, 'CRC', 'mensual', 20_000)),
+      /entero/,
+    );
+    await assert.rejects(
+      store.guardarIngresoRecurrente(serie('serie-3', 'personal', 'cuenta-1', 5000, 'CRC', 'mensual', 20_000.5)),
+      /entero/,
+    );
+    assert.equal((await store.obtenerIngresosRecurrentesPorLibro('personal')).length, 0);
+    const vieja = serie('serie-4', 'personal', 'cuenta-1', 100, 'CRC', 'semanal', 10_000, 1_000);
+    await store.guardarIngresoRecurrente(vieja);
+    await store.guardarIngresoRecurrente(serie('serie-4', 'personal', 'cuenta-1', 200, 'CRC', 'semanal', 10_000, 2_000));
+    const porLibro = await store.obtenerIngresosRecurrentesPorLibro('personal');
+    assert.equal(porLibro.length, 1);
+    assert.equal(porLibro[0]?.monto, 200);
+    assert.equal(porLibro[0]?.actualizadoEn, 2_000);
+    await store.guardarIngresoRecurrente(serie('serie-4', 'personal', 'cuenta-1', 50, 'CRC', 'semanal', 10_000, 1_500));
+    const tras = await store.obtenerIngresosRecurrentesPorLibro('personal');
+    assert.equal(tras[0]?.monto, 200);
+  });
 }
 
 export function conformidadOnlineAdapter(obtenerAdapter: (usuarioId: UsuarioId) => OnlineAdapter): void {
@@ -202,6 +280,24 @@ export function conformidadOnlineAdapter(obtenerAdapter: (usuarioId: UsuarioId) 
     await adapter.conectar(null);
     await adapter.push([registro('r1', 'pareja', 'CRC', 100, 1_500), registro('r2', 'pareja', 'CRC', 200, 3_000)]);
     assert.equal(await adapter.ultimoCambioEn('pareja'), 3_000);
+    await adapter.desconectar();
+  });
+
+  test('tipoDeMovimiento, fecha y cuentaId viajan en push y pull', async () => {
+    const adapter = obtenerAdapter(null);
+    await adapter.conectar(null);
+    const lote = [
+      registro('ing1', 'pareja', 'CRC', 1500, 1_000, 'ingreso', 5_000, 'cuenta-1'),
+      registro('gas1', 'pareja', 'CRC', 300, 2_000),
+    ];
+    await adapter.push(lote);
+    const pullados = await adapter.pull('pareja', 0);
+    const porId = new Map(pullados.map((r) => [r.id, r]));
+    assert.deepEqual(porId.get('ing1'), lote[0]);
+    assert.equal(porId.get('ing1')?.tipoDeMovimiento, 'ingreso');
+    assert.equal(porId.get('ing1')?.fecha, 5_000);
+    assert.equal(porId.get('ing1')?.cuentaId, 'cuenta-1');
+    assert.equal(porId.get('gas1')?.tipoDeMovimiento, 'gasto');
     await adapter.desconectar();
   });
 }

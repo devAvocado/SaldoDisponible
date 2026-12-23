@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { AppState } from 'react-native';
 import { servicioAuth } from '@/auth';
 import type { EstadoSesion, ResultadoAutenticacion } from '@saldo-disponible/auth';
 import { Aviso, Boton, CampoTexto, Formulario, Pantalla, Titulo, Texto } from '@/ui/primitivas';

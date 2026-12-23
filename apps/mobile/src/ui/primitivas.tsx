@@ -7,10 +7,10 @@ import {
   RADIO,
   TEXTO_SOBRE_MARCA,
 } from '@saldo-disponible/design-tokens';
-import { usarTema } from './tema';
+import { useTema } from './tema';
 
 export function Pantalla({ children }: { children: ReactNode }) {
-  const t = usarTema();
+  const t = useTema();
   return (
     <View
       style={{
@@ -26,7 +26,7 @@ export function Pantalla({ children }: { children: ReactNode }) {
 }
 
 export function Titulo({ children }: { children: ReactNode }) {
-  const t = usarTema();
+  const t = useTema();
   return (
     <Text
       style={{
@@ -42,7 +42,7 @@ export function Titulo({ children }: { children: ReactNode }) {
 }
 
 export function Texto({ children, muted = false }: { children: ReactNode; muted?: boolean }) {
-  const t = usarTema();
+  const t = useTema();
   return (
     <Text
       style={{
@@ -59,7 +59,7 @@ export function Texto({ children, muted = false }: { children: ReactNode; muted?
 }
 
 export function Aviso({ children }: { children: ReactNode }) {
-  const t = usarTema();
+  const t = useTema();
   return (
     <Text
       style={{
@@ -92,7 +92,7 @@ export function CampoTexto({
   secureTextEntry?: boolean;
   keyboardType?: 'default' | 'email-address';
 }) {
-  const t = usarTema();
+  const t = useTema();
   return (
     <TextInput
       placeholder={placeholder}
@@ -127,7 +127,7 @@ export function Boton({
   variante?: 'primario' | 'secundario';
   deshabilitado?: boolean;
 }) {
-  const t = usarTema();
+  const t = useTema();
   const primario = {
     backgroundColor: deshabilitado ? t.textoMuted : t.marca,
     borderRadius: RADIO.control,

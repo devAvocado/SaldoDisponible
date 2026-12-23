@@ -12,3 +12,7 @@ export const LIBRO_ID = 'personal';
 export function nuevaId(): string {
   return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
 }
+
+export function ahoraEnMs(): number {
+  return Date.now();
+}

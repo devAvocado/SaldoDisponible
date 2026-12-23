@@ -5,13 +5,22 @@ Contratos de almacenamiento (puertos hexagonales) y adapters de datos.
 ## Qué contiene
 
 - `src/registro.ts` — el tipo `Registro` que lleva todo registro del contrato y
-  el tipo `UsuarioId` nullable.
+  el tipo `UsuarioId` nullable. Desde HU-10 cada registro lleva además
+  `tipoDeMovimiento` (`'ingreso' | 'gasto'`), `fecha` (milisegundos UTC de
+  medianoche del día calendario) y `cuentaId` (la cuenta destino, no nullable).
 - `src/cuentas.ts` — el tipo `Cuenta` del contrato (HU-09): `id`, `libroId`,
   `nombre`, `moneda`, `saldoInicial` entero, `tasaAnualPorCiento` y
   `montoMinimo` opcionales y `actualizadoEn` para LWW.
+- `src/ingresos-recurrentes.ts` — el tipo `IngresoRecurrente` del contrato
+  (HU-10), espejo del `Cuenta`: `id`, `libroId`, `cuentaId`, `monto` entero,
+  `moneda`, `frecuencia`, `fechaInicio` y `actualizadoEn` para LWW. La
+  generación de instancias la hace el dominio; el contrato solo persiste la serie.
 - `src/contratos.ts` — los dos puertos: `OnlineAdapter` y `LocalStore`, más el
   tipo `ResultadoPush` del push por registro. El `LocalStore` incluye el CRUD de
-  cuenta (`guardarCuenta`/`obtenerCuentasPorLibro`/`eliminarCuenta`).
+  cuenta (`guardarCuenta`/`obtenerCuentasPorLibro`/`eliminarCuenta`) y el de
+  serie de ingresos recurrentes
+  (`guardarIngresoRecurrente`/`obtenerIngresosRecurrentesPorLibro`/
+  `eliminarIngresoRecurrente`).
 - `src/index.ts` — re-exporta todo (la interfaz pública del paquete).
 - `src/registry.ts` — la selección de adapter: valida `storage.config.json` y
   resuelve las instancias por nombre desde fábricas que inyecta la app (el
@@ -23,8 +32,9 @@ Contratos de almacenamiento (puertos hexagonales) y adapters de datos.
   cobertura por condición del contrato (dinero entero por moneda, `currency` por
   registro, `book_id`, LWW con `updated_at`, pull desde timestamp, push
   idempotente por registro y persistencia pura; más las 4 condiciones de cuenta
-  de HU-09: CRUD por libro, enteros de saldo/monto mínimo por columna, moneda y
-  scope por cuenta y LWW de una sola sentencia por guardar). Se consume por el
+  de HU-09 y las 3 de ingresos de HU-10: roundtrip de los campos nuevos de
+  `Registro`, CRUD de serie por libro y CHECKs de entero + LWW de una sola
+  sentencia por guardar de serie). Se consume por el
   subpath `@saldo-disponible/storage/conformance-tests` y **nunca se
   re-exporta desde `src/index.ts`** (trae `node:test`, que rompería los bundles
   de Metro del móvil). Se mantiene al día en la misma edición que cambie el
@@ -48,6 +58,9 @@ reescritura):
 | `moneda` | `Currency` | `'CRC' \| 'USD'` — el tipo viene del dominio (fuente única). |
 | `monto` | `number` | Entero en minor units de la moneda: ₡ = colones enteros sin céntimos, $ = centavos enteros (2 decimales). |
 | `actualizadoEn` | `number` | Timestamp (ms desde epoch) para last-write-wins por registro (`updated_at`). |
+| `tipoDeMovimiento` | `'ingreso' \| 'gasto'` | Discriminador ingreso/gasto (HU-10). El campo `tipo` queda reservado para categorías de gasto (HU-12/HU-13). El tipo vive en el dominio (`ingresos.ts`) y el storage lo importa como tipo. |
+| `fecha` | `number` | Milisegundos UTC de medianoche del día calendario del registro (HU-10): determinista, sin ambigüedad de timezone y CHECKeable en el adapter. |
+| `cuentaId` | `string` | Cuenta destino del registro (HU-10), no nullable. |
 
 El monto se valida como entero seguro en los adapters (nunca decimales por
 accidente); el contrato es solo el tipo.
@@ -64,6 +77,19 @@ la estimación que se muestra se calcula en el dominio y nunca se guarda como
 registro. El monto mínimo se guarda y se muestra; sin regla de alerta en esta
 HU.
 
+## El tipo `IngresoRecurrente`
+
+Las series de ingresos recurrentes (HU-10) son un tipo propio del contrato con
+el mismo patrón de scope que `Registro` y `Cuenta`: `id`, `libroId`, `cuentaId`
+(cuenta destino, no nullable), `monto` entero en minor units de la moneda,
+`moneda`, `frecuencia` (`'semanal' | 'quincenal' | 'mensual'`), `fechaInicio`
+(mismo formato UTC que `fecha`) y `actualizadoEn` para LWW. El contrato solo
+persiste la serie: la generación de instancias vencidas es lógica del dominio
+(`instanciasVencidas`), y las instancias se guardan como `Registro` normales
+con id determinista `${serieId}#${indice}`. El `OnlineAdapter` **no cambia**: el
+sync solo mueve `Registro`; la sincronización de la serie en modo pareja es una
+HU futura, fuera de alcance.
+
 ## Los puertos
 
 ### `LocalStore` (store offline)
@@ -77,6 +103,11 @@ HU.
   sentencia por llamada (mismo patrón que `guardar`; HU-09).
 - `obtenerCuentasPorLibro(libroId)` — todas las cuentas de un scope.
 - `eliminarCuenta(cuentaId)` — borra una cuenta por `id`.
+- `guardarIngresoRecurrente(serie)` — upsert por `id` con LWW de
+  `actualizadoEn`, una sola sentencia por llamada (mismo patrón que `guardar`;
+  HU-10).
+- `obtenerIngresosRecurrentesPorLibro(libroId)` — todas las series de un scope.
+- `eliminarIngresoRecurrente(serieId)` — borra una serie por `id`.
 
 ### `OnlineAdapter` (DBs en la nube)
 

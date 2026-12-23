@@ -1,8 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import type { DriverSqlite, Fila } from '../src/driver.ts';
 
-export function abrirSqliteMemoria(): DriverSqlite {
-  const baseDatos = new DatabaseSync(':memory:');
+export function driverDe(baseDatos: DatabaseSync): DriverSqlite {
   return {
     ejecuta(sql) {
       baseDatos.exec(sql);
@@ -17,4 +16,8 @@ export function abrirSqliteMemoria(): DriverSqlite {
       baseDatos.close();
     },
   };
+}
+
+export function abrirSqliteMemoria(): DriverSqlite {
+  return driverDe(new DatabaseSync(':memory:'));
 }

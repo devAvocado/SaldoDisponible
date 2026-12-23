@@ -12,6 +12,7 @@ import type { Cuenta as CuentaDominio } from '@saldo-disponible/domain';
 import type { Cuenta } from '@saldo-disponible/storage';
 import { LIBRO_ID, store } from '@/storage';
 import { formatearDinero } from '@/dinero';
+import { generarIngresosVencidos } from '@/generador';
 import { Aviso, Boton, Pantalla, Titulo, Texto } from '@/ui/primitivas';
 import { ESPACIADO } from '@saldo-disponible/design-tokens';
 
@@ -29,6 +30,7 @@ function cuentaADominio(cuenta: Cuenta): CuentaDominio {
 export default function Cuentas() {
   const [cuentas, setCuentas] = useState<readonly Cuenta[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [errorIngresos, setErrorIngresos] = useState<string | null>(null);
 
   useFocusEffect(
     useCallback(() => {
@@ -41,6 +43,16 @@ export default function Cuentas() {
         .catch(() => {
           setError('No pudimos leer tus cuentas de este dispositivo. Inténtalo de nuevo al abrir la app.');
         });
+    }, []),
+  );
+
+  useFocusEffect(
+    useCallback(() => {
+      generarIngresosVencidos(store, LIBRO_ID).catch(() => {
+        setErrorIngresos(
+          'No pudimos generar tus ingresos recurrentes en este dispositivo. Se reintentará al abrir la app.',
+        );
+      });
     }, []),
   );
 
@@ -58,6 +70,7 @@ export default function Cuentas() {
         </Texto>
       )}
       {error !== null && <Aviso>{error}</Aviso>}
+      {errorIngresos !== null && <Aviso>{errorIngresos}</Aviso>}
       {cuentas.map((cuenta) => (
         <View key={cuenta.id} style={{ gap: ESPACIADO.xs }}>
           <Titulo>{cuenta.nombre}</Titulo>
@@ -75,7 +88,10 @@ export default function Cuentas() {
           )}
         </View>
       ))}
-      <Boton onPress={() => router.push('/cuenta')}>Nueva cuenta</Boton>
+      <Boton onPress={() => router.push('/ingresos')}>Ingresos</Boton>
+      <Boton onPress={() => router.push('/cuenta')} variante="secundario">
+        Nueva cuenta
+      </Boton>
       <Boton onPress={() => router.push('/auth')} variante="secundario">
         Tu cuenta (auth)
       </Boton>

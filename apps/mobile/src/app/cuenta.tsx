@@ -3,27 +3,10 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { View } from 'react-native';
 import { crearCuenta, crearMoneda, estimacionAnual } from '@saldo-disponible/domain';
 import type { Currency } from '@saldo-disponible/domain';
-import type { Cuenta } from '@saldo-disponible/storage';
-import { LIBRO_ID, nuevaId, store } from '@/storage';
-import { formatearDinero } from '@/dinero';
+import { LIBRO_ID, nuevaId, ahoraEnMs, store } from '@/storage';
+import { formatearDinero, parsearMonto } from '@/dinero';
 import { Aviso, Boton, CampoTexto, Formulario, Pantalla, Titulo, Texto } from '@/ui/primitivas';
 import { ESPACIADO } from '@saldo-disponible/design-tokens';
-
-function parsearMonto(texto: string, moneda: Currency): number | null {
-  const limpio = texto.trim().replace(/,/g, '');
-  if (limpio === '') {
-    return null;
-  }
-  const valor = Number(limpio);
-  if (!Number.isFinite(valor) || valor < 0) {
-    return null;
-  }
-  if (moneda === 'CRC') {
-    return Number.isInteger(valor) ? valor : null;
-  }
-  const centavos = Math.round(valor * 100);
-  return Number.isSafeInteger(centavos) ? centavos : null;
-}
 
 function parsearTasa(texto: string): number | undefined {
   const limpio = texto.trim();
@@ -45,13 +28,12 @@ export default function Cuenta() {
   const [textoMontoMinimo, setTextoMontoMinimo] = useState('');
   const [moneda, setMoneda] = useState<Currency>('CRC');
   const [error, setError] = useState<string | null>(null);
-  const [cargando, setCargando] = useState(false);
+  const [cargando, setCargando] = useState(editando);
 
   useEffect(() => {
     if (!editando) {
       return;
     }
-    setCargando(true);
     store
       .obtenerCuentasPorLibro(LIBRO_ID)
       .then((cuentas) => {
@@ -99,7 +81,7 @@ export default function Cuenta() {
       setError('La tasa anual debe ser un número mayor o igual a cero.');
       return;
     }
-    const actualizadoEn = Date.now();
+    const actualizadoEn = ahoraEnMs();
     const cuentaDominio = crearCuenta(
       id ?? nuevaId(),
       nombre.trim(),

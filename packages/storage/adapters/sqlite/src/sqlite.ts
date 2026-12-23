@@ -1,12 +1,17 @@
-import type { Currency } from '@saldo-disponible/domain';
-import type { Cuenta, LocalStore, Registro } from '@saldo-disponible/storage';
+import type { Currency, Frecuencia, TipoDeMovimiento } from '@saldo-disponible/domain';
+import type { Cuenta, IngresoRecurrente, LocalStore, Registro } from '@saldo-disponible/storage';
 import type { DriverSqlite, Fila } from './driver.ts';
+
+const VERSION_ESQUEMA = 2;
 
 const ESQUEMA = `CREATE TABLE IF NOT EXISTS registros (
   id TEXT PRIMARY KEY NOT NULL,
   libroId TEXT NOT NULL,
   moneda TEXT NOT NULL,
   monto INTEGER NOT NULL CHECK (typeof(monto) = 'integer'),
+  tipoDeMovimiento TEXT NOT NULL CHECK (tipoDeMovimiento IN ('ingreso', 'gasto')),
+  fecha INTEGER NOT NULL CHECK (typeof(fecha) = 'integer'),
+  cuentaId TEXT NOT NULL,
   actualizadoEn INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_registros_libro_actualizadoEn ON registros (libroId, actualizadoEn);
@@ -20,24 +25,59 @@ CREATE TABLE IF NOT EXISTS cuentas (
   montoMinimo INTEGER CHECK (montoMinimo IS NULL OR typeof(montoMinimo) = 'integer'),
   actualizadoEn INTEGER NOT NULL
 );
-CREATE INDEX IF NOT EXISTS idx_cuentas_libro ON cuentas (libroId);`;
+CREATE INDEX IF NOT EXISTS idx_cuentas_libro ON cuentas (libroId);
+CREATE TABLE IF NOT EXISTS ingresos_recurrentes (
+  id TEXT PRIMARY KEY NOT NULL,
+  libroId TEXT NOT NULL,
+  cuentaId TEXT NOT NULL,
+  monto INTEGER NOT NULL CHECK (typeof(monto) = 'integer'),
+  moneda TEXT NOT NULL,
+  frecuencia TEXT NOT NULL CHECK (frecuencia IN ('semanal', 'quincenal', 'mensual')),
+  fechaInicio INTEGER NOT NULL CHECK (typeof(fechaInicio) = 'integer'),
+  actualizadoEn INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_ingresos_recurrentes_libro ON ingresos_recurrentes (libroId);`;
 
-const GUARDAR_SQL = `INSERT INTO registros (id, libroId, moneda, monto, actualizadoEn)
-VALUES (?, ?, ?, ?, ?)
+const MIGRACION_V1_A_V2 = `ALTER TABLE registros ADD COLUMN tipoDeMovimiento TEXT NOT NULL DEFAULT 'gasto' CHECK (tipoDeMovimiento IN ('ingreso', 'gasto'));
+ALTER TABLE registros ADD COLUMN fecha INTEGER NOT NULL DEFAULT 0 CHECK (typeof(fecha) = 'integer');
+ALTER TABLE registros ADD COLUMN cuentaId TEXT NOT NULL DEFAULT '';`;
+
+const GUARDAR_SQL = `INSERT INTO registros (id, libroId, moneda, monto, tipoDeMovimiento, fecha, cuentaId, actualizadoEn)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(id) DO UPDATE SET
   libroId = excluded.libroId,
   moneda = excluded.moneda,
   monto = excluded.monto,
+  tipoDeMovimiento = excluded.tipoDeMovimiento,
+  fecha = excluded.fecha,
+  cuentaId = excluded.cuentaId,
   actualizadoEn = excluded.actualizadoEn
 WHERE excluded.actualizadoEn >= registros.actualizadoEn`;
 
-const POR_LIBRO_SQL = `SELECT id, libroId, moneda, monto, actualizadoEn
+const POR_LIBRO_SQL = `SELECT id, libroId, moneda, monto, tipoDeMovimiento, fecha, cuentaId, actualizadoEn
 FROM registros WHERE libroId = ? ORDER BY actualizadoEn, id`;
 
-const CAMBIOS_DESDE_SQL = `SELECT id, libroId, moneda, monto, actualizadoEn
+const CAMBIOS_DESDE_SQL = `SELECT id, libroId, moneda, monto, tipoDeMovimiento, fecha, cuentaId, actualizadoEn
 FROM registros WHERE libroId = ? AND actualizadoEn > ? ORDER BY actualizadoEn, id`;
 
 const ELIMINAR_SQL = `DELETE FROM registros WHERE id = ?`;
+
+const GUARDAR_SERIE_SQL = `INSERT INTO ingresos_recurrentes (id, libroId, cuentaId, monto, moneda, frecuencia, fechaInicio, actualizadoEn)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(id) DO UPDATE SET
+  libroId = excluded.libroId,
+  cuentaId = excluded.cuentaId,
+  monto = excluded.monto,
+  moneda = excluded.moneda,
+  frecuencia = excluded.frecuencia,
+  fechaInicio = excluded.fechaInicio,
+  actualizadoEn = excluded.actualizadoEn
+WHERE excluded.actualizadoEn >= ingresos_recurrentes.actualizadoEn`;
+
+const SERIES_POR_LIBRO_SQL = `SELECT id, libroId, cuentaId, monto, moneda, frecuencia, fechaInicio, actualizadoEn
+FROM ingresos_recurrentes WHERE libroId = ? ORDER BY fechaInicio, id`;
+
+const ELIMINAR_SERIE_SQL = `DELETE FROM ingresos_recurrentes WHERE id = ?`;
 
 const GUARDAR_CUENTA_SQL = `INSERT INTO cuentas (id, libroId, nombre, moneda, saldoInicial, tasaAnualPorCiento, montoMinimo, actualizadoEn)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
@@ -70,6 +110,22 @@ function filaARegistro(fila: Fila): Registro {
     libroId: fila['libroId'] as string,
     moneda: fila['moneda'] as Currency,
     monto: fila['monto'] as number,
+    tipoDeMovimiento: fila['tipoDeMovimiento'] as TipoDeMovimiento,
+    fecha: fila['fecha'] as number,
+    cuentaId: fila['cuentaId'] as string,
+    actualizadoEn: fila['actualizadoEn'] as number,
+  });
+}
+
+function filaASerie(fila: Fila): IngresoRecurrente {
+  return Object.freeze({
+    id: fila['id'] as string,
+    libroId: fila['libroId'] as string,
+    cuentaId: fila['cuentaId'] as string,
+    monto: fila['monto'] as number,
+    moneda: fila['moneda'] as Currency,
+    frecuencia: fila['frecuencia'] as Frecuencia,
+    fechaInicio: fila['fechaInicio'] as number,
     actualizadoEn: fila['actualizadoEn'] as number,
   });
 }
@@ -94,17 +150,40 @@ export class SqliteLocalStore implements LocalStore {
 
   constructor(driver: DriverSqlite) {
     this.driver = driver;
+    this.migrar();
+  }
+
+  private tablaExiste(nombre: string): boolean {
+    return this.driver.lee(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
+      [nombre],
+    ).length > 0;
+  }
+
+  private migrar(): void {
+    const filasVersion = this.driver.lee('PRAGMA user_version', []);
+    const version = (filasVersion[0]?.['user_version'] as number | undefined) ?? 0;
+    if (version === 0 && this.tablaExiste('registros')) {
+      this.driver.ejecuta(MIGRACION_V1_A_V2);
+    }
     this.driver.ejecuta(ESQUEMA);
+    if (version < VERSION_ESQUEMA) {
+      this.driver.ejecuta(`PRAGMA user_version = ${VERSION_ESQUEMA}`);
+    }
   }
 
   async guardar(registro: Registro): Promise<void> {
     validarEnteroSeguro('monto', registro.monto);
+    validarEnteroSeguro('fecha', registro.fecha);
     validarEnteroSeguro('actualizadoEn', registro.actualizadoEn);
     this.driver.escribe(GUARDAR_SQL, [
       registro.id,
       registro.libroId,
       registro.moneda,
       registro.monto,
+      registro.tipoDeMovimiento,
+      registro.fecha,
+      registro.cuentaId,
       registro.actualizadoEn,
     ]);
   }
@@ -146,5 +225,29 @@ export class SqliteLocalStore implements LocalStore {
 
   async eliminarCuenta(cuentaId: string): Promise<void> {
     this.driver.escribe(ELIMINAR_CUENTA_SQL, [cuentaId]);
+  }
+
+  async guardarIngresoRecurrente(serie: IngresoRecurrente): Promise<void> {
+    validarEnteroSeguro('monto', serie.monto);
+    validarEnteroSeguro('fechaInicio', serie.fechaInicio);
+    validarEnteroSeguro('actualizadoEn', serie.actualizadoEn);
+    this.driver.escribe(GUARDAR_SERIE_SQL, [
+      serie.id,
+      serie.libroId,
+      serie.cuentaId,
+      serie.monto,
+      serie.moneda,
+      serie.frecuencia,
+      serie.fechaInicio,
+      serie.actualizadoEn,
+    ]);
+  }
+
+  async obtenerIngresosRecurrentesPorLibro(libroId: string): Promise<IngresoRecurrente[]> {
+    return this.driver.lee(SERIES_POR_LIBRO_SQL, [libroId]).map(filaASerie);
+  }
+
+  async eliminarIngresoRecurrente(serieId: string): Promise<void> {
+    this.driver.escribe(ELIMINAR_SERIE_SQL, [serieId]);
   }
 }

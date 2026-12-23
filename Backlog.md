@@ -334,12 +334,12 @@ puntuales), asignarlos a una cuenta y marcarlos como recurrentes (ej. quincenal)
 **para** que la app conozca mi flujo de dinero real y pueda proyectar mi liquidez.
 
 **Criterios de aceptación**
-- [ ] Registrar ingresos puntuales o periódicos con monto y fecha.
-- [ ] Asignar el ingreso a una cuenta existente.
-- [ ] Marcar ingresos como recurrentes con frecuencia (semanal / quincenal / mensual).
-- [ ] Los ingresos recurrentes se generan determinista e idempotentemente al vencer cada instancia, al abrir la app (sin scheduler en background).
+- [x] Registrar ingresos puntuales o periódicos con monto y fecha.
+- [x] Asignar el ingreso a una cuenta existente.
+- [x] Marcar ingresos como recurrentes con frecuencia (semanal / quincenal / mensual).
+- [x] Los ingresos recurrentes se generan determinista e idempotentemente al vencer cada instancia, al abrir la app (sin scheduler en background).
 
-*Traza: Features.md §1 (HU-02 histórica); AGENTS.md (generación determinista).*
+*Traza: Features.md §1 (HU-02 histórica); AGENTS.md (generación determinista). Implementada (dic 2026): dominio (`crearIngresoPuntual`/`crearIngresoRecurrente`/`instanciasVencidas`/`totalDeIngresosPorMoneda`, quincenal anclada a días 1 y 15, mensual con clamp al último día del mes, ids deterministas `${serieId}#${indice}`), contrato de storage con los campos nuevos de `Registro` (`tipoDeMovimiento`/`fecha`/`cuentaId`) y CRUD de `IngresoRecurrente` con su suite de conformidad (14 locales + 1 online), adapter SQLite con esquema v2 y migración de v1, mobile con generador al entrar a primer plano y formulario con date picker, web en memoria (transicional hasta HU-101).*
 
 ### HU-11 · Corregir ingresos registrados (M · 🆕 · Sprint 2)
 **Como** usuario que comete errores al registrar **quiero** editar o eliminar ingresos
