@@ -6,8 +6,12 @@ Contratos de almacenamiento (puertos hexagonales) y adapters de datos.
 
 - `src/registro.ts` — el tipo `Registro` que lleva todo registro del contrato y
   el tipo `UsuarioId` nullable.
+- `src/cuentas.ts` — el tipo `Cuenta` del contrato (HU-09): `id`, `libroId`,
+  `nombre`, `moneda`, `saldoInicial` entero, `tasaAnualPorCiento` y
+  `montoMinimo` opcionales y `actualizadoEn` para LWW.
 - `src/contratos.ts` — los dos puertos: `OnlineAdapter` y `LocalStore`, más el
-  tipo `ResultadoPush` del push por registro.
+  tipo `ResultadoPush` del push por registro. El `LocalStore` incluye el CRUD de
+  cuenta (`guardarCuenta`/`obtenerCuentasPorLibro`/`eliminarCuenta`).
 - `src/index.ts` — re-exporta todo (la interfaz pública del paquete).
 - `src/registry.ts` — la selección de adapter: valida `storage.config.json` y
   resuelve las instancias por nombre desde fábricas que inyecta la app (el
@@ -18,12 +22,15 @@ Contratos de almacenamiento (puertos hexagonales) y adapters de datos.
 - `src/conformance-tests.ts` — suite única que todo adapter debe pasar, con
   cobertura por condición del contrato (dinero entero por moneda, `currency` por
   registro, `book_id`, LWW con `updated_at`, pull desde timestamp, push
-  idempotente por registro y persistencia pura). Se consume por el subpath
-  `@saldo-disponible/storage/conformance-tests` y **nunca se re-exporta desde
-  `src/index.ts`** (trae `node:test`, que rompería los bundles de Metro del
-  móvil). Se mantiene al día en la misma edición que cambie el contrato: si el
-  puerto o el tipo `Registro` cambian, la suite se actualiza aquí mismo y se
-  documenta el cambio en el README del adapter que la pase.
+  idempotente por registro y persistencia pura; más las 4 condiciones de cuenta
+  de HU-09: CRUD por libro, enteros de saldo/monto mínimo por columna, moneda y
+  scope por cuenta y LWW de una sola sentencia por guardar). Se consume por el
+  subpath `@saldo-disponible/storage/conformance-tests` y **nunca se
+  re-exporta desde `src/index.ts`** (trae `node:test`, que rompería los bundles
+  de Metro del móvil). Se mantiene al día en la misma edición que cambie el
+  contrato: si el puerto o los tipos `Registro`/`Cuenta` cambian, la suite se
+  actualiza aquí mismo y se documenta el cambio en el README del adapter que la
+  pase.
 - `adapters/sqlite/` — adapter `LocalStore` sobre expo-sqlite (módulo propio con
   su README). Pendientes: `postgres`, `mongo` y `mssql`. El nombre se selecciona
   en `storage.config.json` vía `registry.ts` (sección «Selección de adapter»).
@@ -45,6 +52,18 @@ reescritura):
 El monto se valida como entero seguro en los adapters (nunca decimales por
 accidente); el contrato es solo el tipo.
 
+## El tipo `Cuenta`
+
+Las cuentas con saldo inicial (HU-09) son un tipo propio del contrato con el
+mismo patrón de scope que `Registro`: `id`, `libroId` (scope personal o
+conjunto, desde el día 1), `nombre`, `moneda` (`Currency` del dominio),
+`saldoInicial` entero en minor units de la moneda, `tasaAnualPorCiento` y
+`montoMinimo` opcionales y `actualizadoEn` para LWW. La tasa es solo
+informacional (⚠️ HU-100): el contrato la persiste como dato del usuario, pero
+la estimación que se muestra se calcula en el dominio y nunca se guarda como
+registro. El monto mínimo se guarda y se muestra; sin regla de alerta en esta
+HU.
+
 ## Los puertos
 
 ### `LocalStore` (store offline)
@@ -54,6 +73,10 @@ accidente); el contrato es solo el tipo.
 - `obtenerCambiosDesde(libroId, desdeTimestamp)` — registros con
   `actualizadoEn > desdeTimestamp` (pull "desde timestamp" del lado local).
 - `eliminar(registroId)` — borra por `id`.
+- `guardarCuenta(cuenta)` — upsert por `id` con LWW de `actualizadoEn`, una sola
+  sentencia por llamada (mismo patrón que `guardar`; HU-09).
+- `obtenerCuentasPorLibro(libroId)` — todas las cuentas de un scope.
+- `eliminarCuenta(cuentaId)` — borra una cuenta por `id`.
 
 ### `OnlineAdapter` (DBs en la nube)
 

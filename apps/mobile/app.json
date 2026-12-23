@@ -22,7 +22,12 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
-      "expo-sqlite"
-    ]
+      "expo-sqlite",
+      "expo-router"
+    ],
+    "scheme": "mobile",
+    "experiments": {
+      "typedRoutes": true
+    }
   }
 }

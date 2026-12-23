@@ -1,20 +1,10 @@
 import { useEffect, useState } from 'react';
 import { AppState } from 'react-native';
-import { StatusBar } from 'expo-status-bar';
-import { saludoDesdeDominio } from '@saldo-disponible/domain';
-import { servicioAuth } from './src/auth';
+import { servicioAuth } from '@/auth';
 import type { EstadoSesion, ResultadoAutenticacion } from '@saldo-disponible/auth';
-import {
-  Aviso,
-  Boton,
-  CampoTexto,
-  Formulario,
-  Pantalla,
-  Titulo,
-  Texto,
-} from './src/ui/primitivas';
+import { Aviso, Boton, CampoTexto, Formulario, Pantalla, Titulo, Texto } from '@/ui/primitivas';
 
-export default function App() {
+export default function Auth() {
   const [estado, setEstado] = useState<EstadoSesion>('sinSesion');
   const [correo, setCorreo] = useState('');
   const [contrasena, setContrasena] = useState('');
@@ -23,17 +13,8 @@ export default function App() {
 
   useEffect(() => {
     const desuscribirSesion = servicioAuth?.observarSesion(setEstado);
-    servicioAuth?.iniciarRefrescoAutomatico();
-    const suscripcionAppState = AppState.addEventListener('change', (estadoApp) => {
-      if (estadoApp === 'active') {
-        servicioAuth?.iniciarRefrescoAutomatico();
-      } else if (estadoApp === 'background') {
-        servicioAuth?.detenerRefrescoAutomatico();
-      }
-    });
     return () => {
       desuscribirSesion?.();
-      suscripcionAppState.remove();
     };
   }, []);
 
@@ -63,7 +44,7 @@ export default function App() {
 
   return (
     <Pantalla>
-      <Titulo>{saludoDesdeDominio()}</Titulo>
+      <Titulo>Tu cuenta</Titulo>
       {!servicioAuth && (
         <Texto muted>
           Para compartir con otra persona falta configurar Supabase en el .env de la app (los
@@ -110,7 +91,6 @@ export default function App() {
           </Boton>
         </Formulario>
       )}
-      <StatusBar style="auto" />
     </Pantalla>
   );
 }

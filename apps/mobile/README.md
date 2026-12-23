@@ -6,12 +6,16 @@ plano. Sin sección `online` en `storage.config.json`, funciona 100% offline.
 
 ## Qué contiene
 
-- `App.tsx` — componente raíz; importa `saludoDesdeDominio()` de
-  `@saldo-disponible/domain` (verificación HU-01 de que la app consume el dominio
-  compartido sin duplicar lógica por plataforma) y muestra la UI mínima de auth
-  (HU-07): formulario de registro/login con mensajes de apoyo, vista de sesión
-  activa con cierre de sesión, y el saludo del dominio siempre visible (el uso de
-  una sola persona funciona sin cuenta, HU-08).
+- `src/app/` — rutas de **expo-router** (la navegación de toda la app):
+  `_layout.tsx` (Stack con las pantallas, restauración de sesión al entrar a
+  primer plano y `userInterfaceStyle: "automatic"`), `index.tsx` (lista de
+  cuentas con totales por moneda del dominio y estimación anual como texto de
+  apoyo, ⚠️ informativa), `cuenta.tsx` (alta/edición/eliminación con selector de
+  moneda ₡/$ y campos opcionales de tasa y monto mínimo) y `auth.tsx` (la UI
+  mínima de auth de HU-07: registro/login, mensajes de apoyo, estado de cuenta
+  pendiente y cierre de sesión; el uso sin cuenta sigue funcionando, HU-08).
+  El entry es `expo-router/entry`; `App.tsx` y `index.tsx` raíz del scaffold
+  fueron eliminados.
 - `src/ui/` — primitivas de diseño propias (HU-96): `Pantalla`, `Titulo`, `Texto`,
   `Aviso`, `Formulario`, `CampoTexto` y `Boton` (primario/secundario) estilizadas desde
   los tokens de `@saldo-disponible/design-tokens`, sin kit externo de componentes.
@@ -27,7 +31,16 @@ plano. Sin sección `online` en `storage.config.json`, funciona 100% offline.
   (su exports map no trae tipos).
 - `.env.example` — nombres de las variables de Supabase (URL + anon key); el
   `.env` real está gitignoreado y nunca se commitea.
-- `index.ts`, `app.json`, `tsconfig.json` — scaffold de Expo (blank-typescript).
+- `src/storage.ts` — wiring del storage del móvil: resuelve el adapter vía el
+  registry del dominio con la fábrica `crearSqliteLocalStore` del subpath `/expo`
+  del adapter SQLite (libro fijo `personal`, ids nuevos generados con
+  `nuevaId()`). Sin sección `online` en `storage.config.json`, la app es
+  100% offline.
+- `src/dinero.ts` — `formatearDinero(monto)`: presentación de `Money` en ₡/$ sin
+  lógica de negocio (solo formato).
+- `app.json`, `tsconfig.json`, `package.json` — configuración de Expo: entry
+  `expo-router/entry`, `scheme: "mobile"`, `typedRoutes` y el alias `@/*` →
+  `./src/*`.
 - `AGENTS.md` — instrucciones locales de Expo (comandos, router, EAS); se
   consulta antes de tocar APIs de Expo, sus versiones cambian cada SDK.
 - `assets/` — iconos y splash.

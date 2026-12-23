@@ -3,9 +3,10 @@ import { FormsModule } from '@angular/forms';
 import { saludoDesdeDominio } from '@saldo-disponible/domain';
 import type { EstadoSesion, MensajeApoyo } from '@saldo-disponible/auth';
 import { ServicioAuth } from './servicio-auth';
+import { Cuentas } from './cuentas';
 
 @Component({
-  imports: [FormsModule],
+  imports: [FormsModule, Cuentas],
   selector: 'app-root',
   styleUrl: './app.css',
   templateUrl: './app.html',

@@ -322,11 +322,11 @@ eliminarla) **para** que toda la app (Plata por Día, colchón, riesgo) calcule 
 base real y no sobre una base falsa.
 
 **Criterios de aceptación**
-- [ ] Crear/editar/eliminar cuentas con: nombre, tasa de interés y monto mínimo opcional.
-- [ ] 🆕 Al registrar la cuenta se indica el **saldo inicial** con el que arranca (sin él todo se calcula sobre base falsa).
-- [ ] El saldo inicial alimenta los cálculos de liquidez y colchón desde el primer día.
+- [x] Crear/editar/eliminar cuentas con: nombre, tasa de interés y monto mínimo opcional.
+- [x] 🆕 Al registrar la cuenta se indica el **saldo inicial** con el que arranca (sin él todo se calcula sobre base falsa).
+- [x] El saldo inicial alimenta los cálculos de liquidez y colchón desde el primer día.
 
-*Traza: Features.md §1 (HU-01 histórica). 🆕 base del MVP acordado.*
+*Traza: Features.md §1 (HU-01 histórica). 🆕 base del MVP acordado. Implementada (dic 2026): dominio (`crearCuenta`/`saldosPorMoneda`/`estimacionAnual`), contrato de storage con CRUD de cuenta, adapter SQLite con LWW por cuenta, mobile con expo-router y web en memoria (transicional hasta HU-101).*
 
 ### HU-10 · Ingresos periódicos y puntuales (M · 🟢 · Sprint 2)
 **Como** quien recibe salario o ingresos extra **quiero** añadir ingresos (periódicos o
@@ -549,6 +549,43 @@ línea por línea.
 AGENTS.md raíz "Convenciones del repo" (typecheck de mobile como gate vigente); HU-89
 (cuando implemente el gate del pre-commit, el comando de lint se añade a la cadena sin
 reescribir el hook).*
+
+### HU-100 · Tasa de interés de cuentas: informativa y estimación (S · 🆕 · Sprint 2)
+
+**Como** usuario con cuentas que tienen tasa de interés **quiero** ver una estimación de
+cuánto podría generar con lo que tengo **para** tener una idea del rendimiento de mis
+cuentas, sabiendo que es un apoyo informativo y no una promesa de ganancia.
+
+Se implementa junto con HU-09 (decisión del autor dic 2026): la regla ⚠️ se codifica en
+Features.md §1 y la estimación se muestra en las pantallas de cuentas de las dos apps.
+
+**Criterios de aceptación**
+- [x] ⚠️ La regla de Features.md §1: la tasa de interés es **solo informativa** — nunca se suma al saldo ni al presupuesto (razones: suele ser muy baja y hay tantas variables que el cálculo rara vez coincide con lo que paga el banco).
+- [x] La estimación se muestra en las pantallas de cuentas de las dos apps como texto de apoyo ("podrías generar ~X al año") con su disclaimer; el tono es de apoyo y no juzga.
+- [x] La estimación nunca se suma al saldo ni al presupuesto, **nunca se guarda como registro** y no entra al historial (misma filosofía que los datos del simulador).
+- [x] Tests de que la tasa nunca entra en operaciones de dinero (no es `Money`: es un porcentaje opcional) y de que la estimación es pura, redondea a entero de la misma moneda y no toca el saldo original.
+
+*Traza: Features.md §1 ⚠️; decisión del autor (dic 2026): se implementa junto con HU-09. Implementada junto con HU-09 (dic 2026).*
+
+### HU-101 · Adapter `postgres` de OnlineAdapter y persistencia de la web (M · enabler · Sprint 3)
+
+**Como** autor del proyecto **quiero** un adapter `postgres` de `OnlineAdapter` con su
+persistencia real en la web **para** que las cuentas de la web dejen de ser un estado
+en memoria transicional y la app web (solo online) persista los datos del usuario en la
+DB que el autor aprovisiona por fuera.
+
+Enabler de Sprint 3 que corre junto a HU-89 y el resto del sprint: cierra el camino
+transicional que HU-09 dejó en la web (decisión del autor dic 2026: la UI web de cuentas
+se hace sin persistencia y el adapter queda como la siguiente HU).
+
+**Criterios de aceptación**
+- [ ] Paquete `packages/storage/adapters/postgres/` con seam de driver (mismo patrón que el adapter SQLite: producción con driver real y tests headless) que implementa el puerto `OnlineAdapter`.
+- [ ] Dinero como `BIGINT` por moneda (consistente con la sección "Dinero" de AGENTS.md y la condición 1 de la suite de conformidad); `currency`, `book_id`, `user_id` nullable y `updated_at` por registro según el contrato.
+- [ ] Pasa la suite de conformidad online: pull "desde timestamp" y push idempotente por registro sin transacciones multi-registro (condición 6 del contrato).
+- [ ] Credenciales por `.env`/`.env.example` (nunca commiteadas; la regla de "Secretos y configuración sensible" de AGENTS.md se hereda como todo adapter nuevo).
+- [ ] La web se conecta vía config `storage.config.json` y las cuentas de la web pasan de estado en memoria a persistencia; la nota transicional del `apps/web/README.md` se resuelve en la misma edición.
+
+*Traza: AGENTS.md "OnlineAdapter: multi-DB + auth" (adapters `postgres`/`mongo`/`mssql`, el driver es dueño de la conexión) y "Dinero" (BIGINT); decisión del autor (dic 2026): la web queda en memoria hasta esta HU.*
 
 ---
 
@@ -1665,7 +1702,7 @@ README de auth: HttpOnly requiere intermediario servidor, no existe en la arquit
 
 | Sección de Features.md | Historias que la cubren |
 |---|---|
-| §1 Cuentas y dinero | HU-09, HU-10, HU-11 |
+| §1 Cuentas y dinero | HU-09, HU-10, HU-11, HU-100 (tasa informativa y estimación, junto con HU-09) |
 | §2 Gastos y tarjetas | HU-12, HU-13, HU-14, HU-15, HU-16, HU-17, HU-18, HU-19, HU-20 |
 | §3 Modo Súper | HU-35, HU-36, HU-37, HU-38 |
 | §4 Tasa 0 | HU-39, HU-40, HU-41, HU-42, HU-43, HU-44 |
@@ -1692,11 +1729,13 @@ README de auth: HttpOnly requiere intermediario servidor, no existe en la arquit
 | HU-07 (auth Supabase): edge case de sesión sin sesión activa en el login | HU-94 (⏳ futuro). El fix del adapter y su cobertura de tests ya están aplicados en el repo; la historia queda para el registro formal |
 | Pedido del autor (dic 2026): el error de credenciales sugiere crear una cuenta nueva (fomenta duplicar cuentas) | HU-97 (fix, inmediato): el mensaje muestra solo el título. El camino de recuperación es HU-98 (⏳ futuro) |
 | No existía HU para "Olvidé contraseña" (Supabase `resetPasswordForEmail` sin cablear) | HU-98 (⏳ futuro). `correoYaRegistrado` hoy promete "recupera tu contraseña desde la app"; la promesa se vuelve cierta con HU-98 |
+| Decisión del autor (dic 2026): la web de cuentas es en memoria (transicional) y el adapter `postgres` de OnlineAdapter queda diferida | HU-101 (enabler de Sprint 3). Hasta entonces la UI de cuentas de la web no persiste y su README lo documenta |
 
 ### Reglas ⚠️ → criterios de aceptación
 
 | Regla ⚠️ (Features.md) | Codificada en |
 |---|---|
+| §1: la tasa de interés de cuentas es solo informativa y nunca entra al saldo/presupuesto | HU-100 (pantallas en HU-09) |
 | §1/§2: edición de montos con aviso de datos reales | HU-11, HU-13 |
 | §2: nunca se guardan números de tarjeta ni CVV | HU-14 |
 | §2: modo B — datos manuales no recomendables y solo para cálculo | HU-18 |

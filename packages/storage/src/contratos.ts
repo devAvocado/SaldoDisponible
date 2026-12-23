@@ -1,3 +1,4 @@
+import type { Cuenta } from './cuentas.ts';
 import type { Registro, UsuarioId } from './registro.ts';
 
 export interface LocalStore {
@@ -5,6 +6,9 @@ export interface LocalStore {
   obtenerPorLibro(libroId: string): Promise<Registro[]>;
   obtenerCambiosDesde(libroId: string, desdeTimestamp: number): Promise<Registro[]>;
   eliminar(registroId: string): Promise<void>;
+  guardarCuenta(cuenta: Cuenta): Promise<void>;
+  obtenerCuentasPorLibro(libroId: string): Promise<Cuenta[]>;
+  eliminarCuenta(cuentaId: string): Promise<void>;
 }
 
 export interface ResultadoPush {

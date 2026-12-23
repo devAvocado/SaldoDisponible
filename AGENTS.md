@@ -106,6 +106,20 @@ Repo: `github.com/devAvocado/SaldoDisponible` · Licencia **MIT** · Hash del re
   estilos; el dominio no conoce la línea gráfica. Pendiente con pedido explícito: el
   ícono/splash de Android (azul actual) se rediseña con la decisión de logo/marca de
   `Design.md` §9 (abierto).
+- **Cuentas con saldo inicial (HU-09 + HU-100, dic 2026):** el dominio tiene
+  `cuentas.ts` con `crearCuenta`, `saldosPorMoneda` y `estimacionAnual` (Money puro;
+  la tasa es un porcentaje opcional, ⚠️ solo informativa — la estimación se redondea a
+  entero de la misma moneda, nunca se suma al saldo ni se persiste como registro, y
+  las tests lo verifican por mutación). El contrato `LocalStore` se extendió con el
+  CRUD de cuenta (`guardarCuenta`/`obtenerCuentasPorLibro`/`eliminarCuenta`): la
+  cuenta lleva `libroId`, `moneda`, `saldoInicial` entero y `actualizadoEn` con LWW
+  de una sola sentencia por guardar; la suite de conformidad creció a 11 condiciones
+  y el adapter SQLite tiene su tabla `cuentas` con CHECKs de entero por columna.
+  Mobile navega con **expo-router** (`main: expo-router/entry`, rutas en `src/app/`,
+  `App.tsx`/`index.tsx` raíz eliminados) con la UI de cuentas sobre las primitivas
+  de `src/ui/`; la UI de cuentas de **web es en memoria (signals)** y es
+  **transicional hasta HU-101** (el adapter `postgres` de `OnlineAdapter` le da
+  persistencia; registrado en el backlog, no implementar sin pedido explícito).
 - **Pruebas de UI y de integration planificadas (dic 2026, aún sin implementar):** dos
   enablers de É1 en el backlog (**HU-88**, Sprint 2: Playwright sobre Chrome real para
   web + integration tests headless del cableado app + dominio + storage sobre el adapter
@@ -114,7 +128,8 @@ Repo: `github.com/devAvocado/SaldoDisponible` · Licencia **MIT** · Hash del re
   Decisiones ya tomadas: el runner `pnpm -r test` queda intacto y rápido (sin nada de
   UI); las suites de UI viven en el gate del pre-commit; el tiempo extra por commit está
   aceptado con el escape hatch de git (`--no-verify`) para casos urgentes. No implementar
-  sin pedido explícito (son enablers de É1, que empieza con HU-09).
+  sin pedido explícito (son enablers de É1; HU-09 ya implementada, el flujo dorado de
+  HU-88 ya tiene sus cuentas de base).
 
 ## Fuente de verdad: `Features.md`
 

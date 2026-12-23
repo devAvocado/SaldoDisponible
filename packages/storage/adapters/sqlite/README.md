@@ -10,8 +10,10 @@ tests headless: la persistencia offline del dispositivo, dinero entero en
   (`ejecuta`, `escribe`, `lee`, `cierra`) que abstraé el motor. El store habla
   con el driver, nunca con el motor directo.
 - `src/sqlite.ts` — `SqliteLocalStore`: implementa el puerto `LocalStore` del
-  contrato (`guardar`, `obtenerPorLibro`, `obtenerCambiosDesde`, `eliminar`) y
-  crea el esquema de la tabla `registros` al instanciarse.
+  contrato (`guardar`, `obtenerPorLibro`, `obtenerCambiosDesde`, `eliminar` y el
+  CRUD de cuenta de HU-09: `guardarCuenta`, `obtenerCuentasPorLibro`,
+  `eliminarCuenta`) y crea el esquema de las tablas `registros` y `cuentas` al
+  instanciarse.
 - `src/expo.ts` — `abrirSqliteExpo(nombreBaseDatos)`: el driver de producción
   sobre expo-sqlite (`openDatabaseSync` y la API sync del SDK 58: `execSync`,
   `runSync`, `getAllSync`, `closeSync`, verificada contra docs.expo.dev). Se
@@ -44,6 +46,14 @@ tests headless: la persistencia offline del dispositivo, dinero entero en
   establecida en AGENTS.md ("last-write-wins por registro con `updated_at`")
   aplicada en la capa de datos: un pull que traiga un registro viejo nunca pisa
   un cambio local más reciente.
+- La tabla `cuentas` (HU-09) sigue el mismo patrón: `saldoInicial INTEGER NOT
+  NULL` con CHECK de entero por columna (₡ colones enteros, $ centavos
+  enteros), `montoMinimo INTEGER` con CHECK de entero que admite NULL,
+  `tasaAnualPorCiento REAL` con CHECK de mayor o igual a cero que admite NULL
+  (la tasa es un porcentaje, no dinero), `moneda` y `libroId` por cuenta y
+  `actualizadoEn` para LWW. `guardarCuenta` es un upsert de una sola sentencia
+  con el mismo guard `excluded.actualizadoEn >= cuentas.actualizadoEn`; índice
+  `(libroId)` para la lectura por scope.
 - Validación de enteros en el adapter (`Number.isSafeInteger` para `monto` y
   `actualizadoEn`; el error contiene la palabra "entero" y la suite la
   verifica): el dinero va en minor units enteras por moneda y los timestamps en

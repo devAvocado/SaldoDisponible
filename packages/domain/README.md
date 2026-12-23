@@ -21,6 +21,15 @@ Reglas puras TS de la app: el único lugar donde vive la lógica de negocio.
   el original (las conversiones son solo para agregación/visualización) y la
   conversión depende solo del rate explícito como input (fidelidad histórica).
   Se rompen si alguien "arregla" una regla ⚠️.
+- `src/cuentas.ts` — cuentas con saldo inicial (HU-09): tipo `Cuenta`
+  (nombre, `saldoInicial: Money`, tasa opcional y monto mínimo opcional),
+  `crearCuenta` validado (saldo ≥ 0, tasa ≥ 0, id y nombre no vacíos),
+  `saldosPorMoneda` (agrega por moneda sin mezclar) y `estimacionAnual`
+  (pura: `saldo × tasa/100` redondeada a entero de la misma moneda, nunca toca
+  el saldo original).
+- `test/cuentas.test.ts` — tests de cuentas (validaciones, agregación por
+  moneda, pureza de la estimación) y la regla ⚠️ de que la tasa nunca entra en
+  operaciones de dinero ni se persiste como registro.
 
 ## Decisiones y reglas
 
@@ -44,6 +53,10 @@ Reglas puras TS de la app: el único lugar donde vive la lógica de negocio.
   (`Money` es inmutable, congelado).
 - El reparto de períodos (preparación para HU-27) redondea hacia arriba por
   período, siempre en minor units de la moneda: sin decimales en ₡ ni en $.
+- ⚠️ La tasa de interés de una cuenta es **solo informativa** (HU-100, regla de
+  Features.md §1): es un porcentaje opcional, nunca un `Money`; la estimación
+  anual es texto de apoyo para las pantallas, se redondea a entero de la misma
+  moneda y nunca se suma al saldo/presupuesto ni se persiste como registro.
 - El `rate` de `convertir` se expresa en mayor-units de la moneda destino por
   cada 1 mayor-unit de la moneda origen (la forma que devuelve Frankfurter); el
   resultado se redondea a entero en minor units de destino.
@@ -54,6 +67,8 @@ Reglas puras TS de la app: el único lugar donde vive la lógica de negocio.
   `workspace:*` desde ambas apps).
 - API de dinero: `crearMoneda(currency, amount)`, `sumar`, `restar`,
   `repartirEnPeriodos(monto, periodos)`, `convertir(monto, rate, destino)`.
+- API de cuentas: `crearCuenta(id, nombre, saldoInicial, tasa?, montoMinimo?, actualizadoEn?)`,
+  `saldosPorMoneda(cuentas)` y `estimacionAnual(saldo, tasaPorCiento)`.
 - Build a `dist/` con `tsc` (ESM, strict, NodeNext). Sin dependencias de runtime.
 - Tests: `pnpm --filter @saldo-disponible/domain test` (runner nativo de Node,
   cero deps) o `pnpm test` desde la raíz (runner del monorepo, HU-06; el orden de

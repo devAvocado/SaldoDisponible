@@ -27,6 +27,7 @@
 
 - 🟢 Registrar cuentas bancarias o efectivo con nombre, tasa de interés y monto mínimo opcional (crear / editar / eliminar) (HU-01)
   - 🆕 Al registrar la cuenta, el usuario indica el **saldo inicial** con el que arranca: sin eso, toda la app (Plata por Día, colchón, riesgo) calcula sobre una base falsa
+  - ⚠️ La tasa de interés de una cuenta es **solo informativa**: le da al usuario una idea de cuánto puede generar con lo que tiene (la app muestra una estimación como texto de apoyo), pero **nunca se suma al saldo ni al presupuesto**, por dos razones: (1) suele ser muy baja y (2) hay tantas variables que el cálculo rara vez coincide con lo que paga el banco. La estimación nunca se guarda como registro ni entra al historial (misma filosofía que los datos del simulador).
 - 🟢 Añadir ingresos (salario o extra), periódicos o puntuales, asignarlos a una cuenta y marcarlos como recurrentes (ej. quincenal) (HU-02)
 - 🆕 **Editar o eliminar** ingresos registrados
   - ⚠️ La edición está pensada para **corregir errores con datos reales**: la app lo advierte al editar montos — no se debe editar números para "mejorar" el historial, porque contaminaría los insights de gasto y las comparativas

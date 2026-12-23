@@ -1,11 +1,34 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Currency } from '@saldo-disponible/domain';
+import type { Cuenta } from './cuentas.ts';
 import type { LocalStore, OnlineAdapter } from './contratos.ts';
 import type { Registro, UsuarioId } from './registro.ts';
 
 function registro(id: string, libroId: string, moneda: Currency, monto: number, actualizadoEn: number): Registro {
   return Object.freeze({ id, libroId, moneda, monto, actualizadoEn });
+}
+
+function cuenta(
+  id: string,
+  libroId: string,
+  nombre: string,
+  moneda: Currency,
+  saldoInicial: number,
+  tasaAnualPorCiento?: number,
+  montoMinimo?: number,
+  actualizadoEn = 1_000,
+): Cuenta {
+  return Object.freeze({
+    id,
+    libroId,
+    nombre,
+    moneda,
+    saldoInicial,
+    ...(tasaAnualPorCiento !== undefined ? { tasaAnualPorCiento } : {}),
+    ...(montoMinimo !== undefined ? { montoMinimo } : {}),
+    actualizadoEn,
+  });
 }
 
 export function conformidadLocalStore(obtenerStore: () => LocalStore): void {
@@ -88,6 +111,59 @@ export function conformidadLocalStore(obtenerStore: () => LocalStore): void {
     assert.deepEqual(primera[0], r);
     await store.eliminar('r1');
     assert.equal((await store.obtenerPorLibro('personal')).length, 0);
+  });
+
+  test('CRUD de cuenta: crear, leer por libro y eliminar', async () => {
+    const store = obtenerStore();
+    const c = cuenta('cuenta-1', 'personal', 'Banco', 'CRC', 1500, 5, 10_000);
+    await store.guardarCuenta(c);
+    const porLibro = await store.obtenerCuentasPorLibro('personal');
+    assert.equal(porLibro.length, 1);
+    assert.deepEqual(porLibro[0], c);
+    await store.eliminarCuenta('cuenta-1');
+    assert.equal((await store.obtenerCuentasPorLibro('personal')).length, 0);
+  });
+
+  test('cuenta con enteros en saldo inicial y monto mínimo (CHECK por columna)', async () => {
+    const store = obtenerStore();
+    await store.guardarCuenta(cuenta('cuenta-2', 'personal', 'Efectivo', 'USD', 199));
+    await assert.rejects(
+      store.guardarCuenta(cuenta('cuenta-3', 'personal', 'Rotas', 'CRC', 1.5)),
+      /entero/,
+    );
+    await assert.rejects(
+      store.guardarCuenta(cuenta('cuenta-4', 'personal', 'Rotas', 'CRC', 100, undefined, 2.5)),
+      /entero/,
+    );
+    const porLibro = await store.obtenerCuentasPorLibro('personal');
+    assert.equal(porLibro.length, 1);
+    assert.equal(porLibro[0]?.id, 'cuenta-2');
+  });
+
+  test('moneda y scope de libro por cuenta', async () => {
+    const store = obtenerStore();
+    await store.guardarCuenta(cuenta('cuenta-5', 'personal', 'Banco', 'CRC', 500));
+    await store.guardarCuenta(cuenta('cuenta-6', 'conjunto', 'Juntos', 'USD', 250));
+    const personal = await store.obtenerCuentasPorLibro('personal');
+    assert.equal(personal.length, 1);
+    assert.equal(personal[0]?.moneda, 'CRC');
+    assert.equal(personal[0]?.libroId, 'personal');
+    const conjunto = await store.obtenerCuentasPorLibro('conjunto');
+    assert.equal(conjunto[0]?.moneda, 'USD');
+  });
+
+  test('cuenta con last-write-wins por actualizadoEn y una sola sentencia por guardar', async () => {
+    const store = obtenerStore();
+    const vieja = cuenta('cuenta-7', 'personal', 'Banco', 'CRC', 100, 3, undefined, 1_000);
+    await store.guardarCuenta(vieja);
+    await store.guardarCuenta(cuenta('cuenta-7', 'personal', 'Banco', 'CRC', 200, 5, undefined, 2_000));
+    const porLibro = await store.obtenerCuentasPorLibro('personal');
+    assert.equal(porLibro.length, 1);
+    assert.equal(porLibro[0]?.saldoInicial, 200);
+    assert.equal(porLibro[0]?.actualizadoEn, 2_000);
+    await store.guardarCuenta(cuenta('cuenta-7', 'personal', 'Banco', 'CRC', 50, undefined, undefined, 1_500));
+    const tras = await store.obtenerCuentasPorLibro('personal');
+    assert.equal(tras[0]?.saldoInicial, 200);
   });
 }
 

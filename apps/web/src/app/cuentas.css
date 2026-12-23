@@ -1,0 +1,74 @@
+h2 {
+  font-size: 1.1rem;
+  font-weight: 600;
+  margin: 0 0 var(--sd-espaciado-sm);
+}
+
+.cuenta {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sd-espaciado-xs);
+  margin-bottom: var(--sd-espaciado-md);
+}
+
+.cuenta button {
+  align-self: flex-start;
+}
+
+.selector-moneda {
+  display: flex;
+  gap: var(--sd-espaciado-md);
+}
+
+.formulario {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sd-espaciado-md);
+  max-width: 320px;
+}
+
+.formulario input {
+  border: 1px solid var(--sd-color-borde);
+  border-radius: var(--sd-radio-control);
+  padding: var(--sd-espaciado-sm) var(--sd-espaciado-md);
+  font-size: 1rem;
+  background-color: var(--sd-color-superficie);
+  color: var(--sd-color-texto);
+}
+
+.formulario button {
+  background-color: var(--sd-color-marca);
+  color: var(--sd-color-texto-sobre-marca);
+  border: none;
+  border-radius: var(--sd-radio-control);
+  padding: var(--sd-espaciado-sm) var(--sd-espaciado-md);
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.formulario button:hover {
+  background-color: var(--sd-color-marca-presionado);
+}
+
+.formulario button.secundario {
+  background-color: transparent;
+  border: 1px solid var(--sd-color-marca);
+  color: var(--sd-color-marca);
+}
+
+.formulario button.secundario:hover {
+  border-color: var(--sd-color-marca-presionado);
+}
+
+.notas {
+  font-size: 0.9rem;
+  color: var(--sd-color-texto-muted);
+  line-height: 1.4;
+}
+
+.error {
+  font-size: 0.9rem;
+  color: var(--sd-color-alerta-tecnica);
+  line-height: 1.4;
+}

@@ -1,0 +1,57 @@
+<h2>Tus cuentas</h2>
+@if (cuentas().length === 0) {
+  <p class="notas">Aún no hay cuentas. Crea la primera con tu saldo inicial.</p>
+} @else {
+  <p class="notas">{{ totales().join(' · ') }} en cuentas</p>
+  @for (cuenta of cuentas(); track cuenta.id) {
+    <div class="cuenta">
+      <strong>{{ cuenta.nombre }}</strong>
+      <p class="notas">Saldo inicial: {{ saldoDe(cuenta) }}</p>
+      @if (cuenta.tasaAnualPorCiento !== undefined) {
+        <p class="notas">
+          Con una tasa del {{ cuenta.tasaAnualPorCiento }}% al año podrías generar ~{{ estimacionDe(cuenta) }} al
+          año. Es una estimación de apoyo: las tasas suelen ser bajas y el cálculo rara vez coincide con lo que
+          paga el banco. Nunca se suma a tu saldo.
+        </p>
+      }
+      @if (cuenta.montoMinimo !== undefined) {
+        <p class="notas">Monto mínimo: {{ minimoDe(cuenta) }}</p>
+      }
+      <button type="button" class="secundario" (click)="editar(cuenta)">Editar</button>
+    </div>
+  }
+}
+@if (aviso() !== null) {
+  <p class="error">{{ aviso() }}</p>
+}
+<div class="formulario">
+  <input type="text" name="nombre" placeholder="Nombre de la cuenta" [(ngModel)]="nombre" />
+  <div class="selector-moneda">
+    <button type="button" [class.secundario]="moneda !== 'CRC'" (click)="seleccionarMoneda('CRC')">
+      ₡ colones
+    </button>
+    <button type="button" [class.secundario]="moneda !== 'USD'" (click)="seleccionarMoneda('USD')">
+      $ dólares
+    </button>
+  </div>
+  <input
+    type="text"
+    name="saldo"
+    [placeholder]="moneda === 'CRC' ? 'Saldo inicial en colones' : 'Saldo inicial en dólares'"
+    [(ngModel)]="textoSaldo"
+  />
+  <input type="text" name="tasa" placeholder="Tasa anual en % (opcional, solo informativa)" [(ngModel)]="textoTasa" />
+  <input type="text" name="montoMinimo" placeholder="Monto mínimo (opcional)" [(ngModel)]="textoMontoMinimo" />
+  @if (estimacionFormulario(); as estimacion) {
+    <p class="notas">
+      Con esta tasa podrías generar ~{{ estimacion }} al año. Es una estimación de apoyo: las tasas
+      suelen ser bajas y el cálculo rara vez coincide con lo que paga el banco. Nunca se suma a tu
+      saldo ni se guarda como registro.
+    </p>
+  }
+  <button type="button" (click)="guardar()">{{ editandoId() !== null ? 'Guardar cambios' : 'Crear cuenta' }}</button>
+  @if (editandoId() !== null) {
+    <button type="button" class="secundario" (click)="eliminar(editandoId())">Eliminar cuenta</button>
+    <button type="button" class="secundario" (click)="nueva()">Cancelar edición</button>
+  }
+</div>

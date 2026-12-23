@@ -12,6 +12,10 @@ allowBuilds:
   lmdb: true
   msgpackr-extract: true
 
+minimumReleaseAgeExclude:
+  - expo-linking@58.0.18
+  - expo-router@58.1.2
+
 permissions:
   expo-sqlite:
     skills: true

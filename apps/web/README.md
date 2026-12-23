@@ -11,6 +11,13 @@ hay fallback).
   registro/login con mensajes de apoyo, vista de sesión activa con cierre de
   sesión, y el saludo del dominio siempre visible (una sola persona funciona
   sin cuenta, HU-08).
+- `src/app/cuentas.ts` + `src/app/cuentas.html` + `src/app/cuentas.css` — cuentas
+  con saldo inicial (HU-09): lista con saldo por cuenta, totales por moneda vía
+  `saldosPorMoneda`, formulario crear/editar/eliminar con selector de moneda
+  ₡/$ y la estimación anual como texto de apoyo (tasa ⚠️ solo informativa, nunca
+  se suma al saldo ni se guarda como registro). El estado vive en signals en
+  memoria y es **transicional hasta HU-101** (el adapter `postgres` de
+  `OnlineAdapter` le da persistencia vía `storage.config.json`).
 - `src/app/servicio-auth.ts` — servicio Angular que instancia el servicio de
   auth (`@saldo-disponible/auth`) con las credenciales del environment; sin
   credenciales queda `null` y la app funciona sin cuenta.
@@ -47,6 +54,12 @@ hay fallback).
 - Para probar en desarrollo el proyecto Supabase debe tener "Confirm email"
   desactivado; el código igualmente maneja el estado `pendienteConfirmacion`
   (solo aparece en el resultado de registrar/iniciar sesión).
+- Las cuentas de web (HU-09) son transicionales: el estado vive en memoria y se
+  pierde al recargar la página. La persistencia real llega con HU-101 (adapter
+  `postgres` + conexión vía `storage.config.json`); hasta entonces no hay store
+  local en web (es solo online por diseño). La tasa de interés es ⚠️ solo
+  informativa en las dos apps: la estimación es texto de apoyo, nunca se suma al
+  saldo/presupuesto ni se persiste como registro.
 
 ## Contrato / interfaz pública
 
