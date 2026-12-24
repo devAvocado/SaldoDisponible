@@ -4,7 +4,7 @@
 } @else {
   <p class="notas">{{ totales().join(' · ') }} en cuentas</p>
   @for (cuenta of cuentas(); track cuenta.id) {
-    <div class="cuenta">
+    <div class="cuenta" data-testid="cuenta-tarjeta">
       <strong>{{ cuenta.nombre }}</strong>
       <p class="notas">Saldo inicial: {{ saldoDe(cuenta) }}</p>
       @if (cuenta.tasaAnualPorCiento !== undefined) {
@@ -17,7 +17,7 @@
       @if (cuenta.montoMinimo !== undefined) {
         <p class="notas">Monto mínimo: {{ minimoDe(cuenta) }}</p>
       }
-      <button type="button" class="secundario" (click)="editar(cuenta)">Editar</button>
+      <button type="button" class="secundario" data-testid="cuenta-editar" (click)="editar(cuenta)">Editar</button>
     </div>
   }
 }
@@ -49,9 +49,9 @@
       saldo ni se guarda como registro.
     </p>
   }
-  <button type="button" (click)="guardar()">{{ editandoId() !== null ? 'Guardar cambios' : 'Crear cuenta' }}</button>
+  <button type="button" data-testid="cuenta-guardar" (click)="guardar()">{{ editandoId() !== null ? 'Guardar cambios' : 'Crear cuenta' }}</button>
   @if (editandoId() !== null) {
-    <button type="button" class="secundario" (click)="eliminar(editandoId())">Eliminar cuenta</button>
+    <button type="button" class="secundario" data-testid="cuenta-eliminar" (click)="eliminar(editandoId())">Eliminar cuenta</button>
     <button type="button" class="secundario" (click)="nueva()">Cancelar edición</button>
   }
 </div>

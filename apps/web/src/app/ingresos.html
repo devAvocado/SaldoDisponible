@@ -4,15 +4,15 @@
 } @else {
   <p class="notas">Ingresos registrados: {{ totales().join(' · ') }}</p>
   @for (ingreso of ordenados(); track ingreso.id) {
-    <div class="ingreso">
+    <div class="ingreso" data-testid="ingreso-fila">
       <strong>{{ fechaDe(ingreso) }}</strong>
       <p class="notas">{{ nombreDeCuenta(ingreso.cuentaId) }} · {{ montoDe(ingreso) }}</p>
       @if (ingreso.etiqueta !== null) {
         <p class="notas">{{ ingreso.etiqueta }}</p>
       }
       <div class="acciones">
-        <button type="button" class="secundario" (click)="editar(ingreso)">Editar</button>
-        <button type="button" class="secundario" (click)="eliminar(ingreso)">Eliminar</button>
+        <button type="button" class="secundario" data-testid="ingreso-editar" (click)="editar(ingreso)">Editar</button>
+        <button type="button" class="secundario" data-testid="ingreso-eliminar" (click)="eliminar(ingreso)">Eliminar</button>
       </div>
     </div>
   }
@@ -65,5 +65,5 @@
       </button>
     </div>
   }
-  <button type="button" (click)="guardar()">Guardar ingreso</button>
+  <button type="button" data-testid="ingreso-guardar" (click)="guardar()">Guardar ingreso</button>
 </div>

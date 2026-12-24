@@ -6,15 +6,15 @@
 @if (edicion() !== null) {
   <div class="formulario">
     <p class="notas">{{ etiquetaDeEdicion() }}</p>
-    <input type="text" name="nombre" placeholder="Nombre" [ngModel]="edicion()?.texto" (ngModelChange)="cambiarTexto($event)" />
+    <input type="text" name="nombre" data-testid="categoria-nombre" placeholder="Nombre" [ngModel]="edicion()?.texto" (ngModelChange)="cambiarTexto($event)" />
     <div class="acciones">
-      <button type="button" (click)="guardar()">Guardar</button>
+      <button type="button" data-testid="categoria-guardar" (click)="guardar()">Guardar</button>
       <button type="button" class="secundario" (click)="cancelarEdicion()">Cancelar</button>
     </div>
   </div>
 }
 @for (categoria of categorias(); track categoria.id) {
-  <div class="categoria">
+  <div class="categoria" data-testid="categoria-fila">
     <strong>{{ categoria.nombre }}</strong>
     @if (subcategoriasDe(categoria.id).length === 0) {
       <p class="notas">Sin subcategorías.</p>
@@ -31,7 +31,7 @@
     }
     <div class="acciones">
       <button type="button" class="secundario" (click)="nuevaSubcategoriaDe(categoria)">Nueva subcategoría</button>
-      <button type="button" class="secundario" (click)="editarCategoria(categoria)">Editar</button>
+      <button type="button" class="secundario" data-testid="categoria-editar" (click)="editarCategoria(categoria)">Editar</button>
       <button type="button" class="secundario" (click)="eliminarCategoria(categoria)">Eliminar</button>
     </div>
   </div>

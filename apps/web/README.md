@@ -89,22 +89,26 @@ hay fallback).
   la app (HU-96).
 - `.env.example` — nombres de las variables de Supabase (URL + anon key); el
   `.env` real está gitignoreado y nunca se commitea.
-- `playwright.config.ts` + `e2e/` — smoke E2E con Playwright (HU-88, enabler de
-  É1): dos specs sobre Chromium real. `smoke.spec.ts` verifica el saludo del
-  dominio y una cuenta creada vía la UI de HU-09. `flujo-dorado.spec.ts`
-  (Fase 2 de HU-88) verifica el flujo dorado cuenta + gasto con comercio →
-  historial: crea la cuenta, registra un gasto con comercio y fecha fija, y
-  verifica la fila del historial (fecha, monto, categoría y comercio), el total
-  por moneda y la sección "Por comercio". No verifica saldo en web (eso es la
-  futura HU-102; las cuentas de web son en memoria hasta HU-101). Los
-  selectores se acotan a `app-cuentas`/`app-gastos` y a los `data-testid`
-  mínimos de `gastos.html` (`gasto-monto`, `gasto-comercio`, `gasto-fecha`,
-  `gasto-guardar`, `gasto-fila`, `comercio-fila`, `historial-totales`) porque el
-  `.env` con credenciales de Supabase renderiza un segundo "Crear cuenta" del
-  auth. El estado es en memoria y se reinicia en cada recarga, así que el flujo
-  dorado no depende de persistencia entre recargas. Vive en la raíz de la app,
-  fuera de `src/`: los tsconfigs de Angular solo enganchan `src/**/*.ts` y el
-  scope de Vitest, así que no afecta `ng build` ni `ng test`. El `webServer`
+- `playwright.config.ts` + `e2e/` — E2E con Playwright sobre Chromium real: dos
+  specs de smoke de HU-88 (`smoke.spec.ts`, `flujo-dorado.spec.ts`) más las cinco
+  de cobertura de É1 de HU-104 (`ingresos.spec.ts`, `gastos-correcciones.spec.ts`,
+  `cuentas-categorias.spec.ts`, `validaciones.spec.ts` y `auth.spec.ts`): 23
+  tests en total. El flujo dorado verifica cuenta + gasto con comercio → historial
+  y la sección "Por comercio"; los de É1 verifican el historial de ingresos con
+  fechas y totales, la edición/eliminación de gastos con comercio y su drill-down,
+  las cuentas con su estimación anual de apoyo, el catálogo de categorías y los
+  mensajes de validación de cada formulario. Las specs de É1 son UI-only: las
+  cuentas de web son en memoria hasta HU-101, así que la verificación del saldo
+  queda para la futura HU-102 y los specs se remueñan cuando el adapter `postgres`
+  dé persistencia. `auth.spec.ts` requiere el stack local de Supabase
+  (`global-setup.mjs` lo levanta con `supabase start`, idempotente) y se salta con
+  un motivo explícito si la app carga sin credenciales (HU-08). Los selectores se
+  acotan a `app-cuentas`/`app-gastos` y a los `data-testid` mínimos de los
+  templates porque el `.env` con credenciales de Supabase renderiza un segundo
+  «Crear cuenta» del auth. El estado es en memoria y se reinicia en cada recarga,
+  así que ningún spec depende de persistencia entre recargas. Vive en la raíz de
+  la app, fuera de `src/`: los tsconfigs de Angular solo enganchan `src/**/*.ts`
+  y el scope de Vitest, así que no afecta `ng build` ni `ng test`. El `webServer`
   levanta `pnpm start` en el puerto 4200 y reutiliza uno ya existente.
 - El resto del scaffold Angular estándar (`src/`, `public/`, configs de
   TypeScript y Angular).
@@ -137,6 +141,13 @@ hay fallback).
   el mismo caveat transicional. La tasa de interés es ⚠️ solo informativa en las
   dos apps: la estimación es texto de apoyo, nunca se suma al saldo/presupuesto
   ni se persiste como registro.
+- La estimación anual del formulario de cuentas (`estimacionFormulario()`) es un
+  método, no un `computed`: lee propiedades de formulario plain (textoSaldo,
+  textoTasa, moneda), así que un `computed` sin dependencias de signal se evaluaría
+  una sola vez con los campos vacíos y nunca se invalidaría — el aviso jamás se
+  renderizaría. El template lo reevalúa en cada change detection, el mismo patrón
+  que `montoModificado()` de `gastos.ts`. La fórmula es la del dominio
+  (`estimacionAnual`), sin duplicación.
 
 ## Contrato / interfaz pública
 
@@ -148,7 +159,7 @@ hay fallback).
   (el `prebuild` genera el environment desde el `.env`).
 - Tests: `ng test` (builder de Angular con Vitest sobre jsdom) para las
   condiciones de presentación y el smoke del dominio. El E2E de UI tiene su
-  comando propio: `pnpm test:e2e` (raíz) o `pnpm --filter web test:e2e` —
+  comando propio: `pnpm test:ui` (raíz, alias de `pnpm --filter web test:e2e`) —
   Playwright sobre Chromium; prerequisito único en máquina nueva
   `pnpm exec playwright install chromium`. No corre dentro de `pnpm -r test`:
   las suites de UI viven en el gate del pre-commit (HU-88/HU-89 de É1).

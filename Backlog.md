@@ -682,6 +682,50 @@ editar y eliminar. El hueco era solo la entrada de navegación de mobile.
 
 *Traza: HU-09 AC1 (línea 325); Features.md §1 línea 28 (literal: «crear / editar / eliminar»). Decisiones del autor (dic 2026): tap sobre la tarjeta como entrada de edición (sin botón extra de borrado en la lista), confirmación `Alert.alert` y borrado con historial intacto y label de apoyo «cuenta eliminada». Divergencia documentada: la web borra directo sin confirmación (transicional hasta HU-101).*
 
+### HU-104 · E2E de web para los flujos de É1 sin cobertura (M · E2E · Sprint 2)
+
+**Como** autor del proyecto **quiero** que la suite de E2E de web (`pnpm test:ui`)
+cubra los flujos de ingresos, corrección de gastos, comercio, cuentas, categorías,
+monedas y tasa que hoy no se verifican de punta a punta, y el flujo de auth contra
+el stack local de Supabase, **para** que los caminos críticos de É1 queden
+protegidos por pruebas y no solo por el smoke manual de cierre.
+
+Hallazgo de la revisión de cierre de É1 (dic 2026): `apps/web/e2e/` tiene los dos
+specs de HU-88 (smoke de Fase 1 y flujo dorado de Fase 2: cuenta + gasto con
+comercio → historial). Los flujos de ingresos (puntual y recurrente, con
+editar/eliminar), la edición/borrado de gastos, el drill-down por comercio, la
+edición/borrado de cuentas, el renombrado de categorías, la estimación de tasa, la
+multi-moneda ₡/$ y las validaciones negativas están implementados en la UI pero sin
+E2E; el flujo de auth (registro, sesión y cierre, HU-07) también se verificó solo
+con smoke manual contra el stack local.
+
+Reglas de alcance: los specs solo navegan y leen lo que la UI muestra — cero lógica
+de negocio (misma regla que HU-88). Las cuentas de web son en memoria hasta HU-101
+(transicional): los specs verifican el comportamiento de la UI, no el saldo contra
+un adapter real (eso es HU-102), y deben ser reworkables cuando HU-101 aterrice.
+El E2E de auth entra en alcance (decisión del autor dic 2026): requiere el stack
+local de Supabase (`supabase/`, con `enable_confirmations = false` en `config.toml`)
+y el gate lo levanta de forma idempotente (`supabase start` si no está corriendo).
+El smoke manual de HU-07 queda como verificación adicional del flujo real. Fuera de
+alcance: el banner offline (Modo Pareja es futuro y la web es solo online sin store
+local).
+
+**Criterios de aceptación**
+- [ ] Ingresos: registro puntual y recurrente con frecuencia (semanal/quincenal/mensual), edición con el aviso ⚠️ de corrección de monto, borrado y totales por moneda.
+- [ ] Gastos: edición con el aviso ⚠️ de corrección de monto y borrado con el patrón de confirmación «¿Seguro?».
+- [ ] Comercio: drill-down desde la sección «Por comercio» («Ver compras de X») y vuelta («Ver todos mis gastos»).
+- [ ] ⚠️ Fidelidad histórica de categorías: renombrar una categoría no toca el historial — los gastos ya registrados conservan la etiqueta con la que se registraron.
+- [ ] Cuentas: edición desde la tarjeta (campos precargados) y borrado (la web borra sin confirmación: divergencia transicional documentada en HU-103).
+- [ ] ⚠️ La tasa es solo informativa: con tasa, se muestra la estimación con su disclaimer («nunca se suma a tu saldo ni se guarda como registro»); sin tasa, no se muestra estimación.
+- [ ] Multi-moneda ₡/$: cuentas y gastos en ambas monedas conviven sin mezclarse; los totales se muestran por moneda.
+- [ ] Validaciones negativas: monto vacío/inválido/negativo, colones no enteros, cuenta o categoría faltante, nombre vacío — mensaje de apoyo (`aviso`/`error`), nada se registra y no hay crash.
+- [ ] Auth (stack local de Supabase): registro con correo único → «Tu cuenta está activa en este navegador (correo)»; cierre de sesión → vuelta al formulario; validaciones locales (contraseña < 6 caracteres, campos vacíos) y error de credenciales incorrectas al iniciar sesión.
+- [ ] `data-testid` mínimo en `cuentas.html`, `ingresos.html` y `categorias.html` (mismo patrón que `gastos.html`).
+- [ ] El runner de tests rápidos queda intacto: `pnpm -r test` sigue en 108 condiciones (el E2E corre con `pnpm test:ui` y no entra al runner rápido).
+- [ ] `apps/web/e2e/README.md` actualizado: mapa de cobertura de los specs nuevos y la nota de reworkabilidad tras HU-101.
+
+*Traza: Features.md §1 líneas 28–32 (cuentas crear/editar/eliminar, ⚠️ tasa solo informativa, ingresos puntuales/periódicos y editar/eliminar ingresos), §2 líneas 37–39 (gasto con comercio, editar/eliminar gastos y gestión de categorías); HU-88 (patrón de specs y regla de cero lógica de negocio), HU-101/HU-102 (transicional y verificación de saldo contra el adapter), HU-103 (divergencia documentada del borrado directo de la web). Decisión del autor (dic 2026): se expande `pnpm test:ui` con los flujos de mayor valor por esfuerzo y el E2E de auth entra en alcance (el gate levanta el stack local de Supabase de forma idempotente con `supabase start`); el banner offline queda fuera de alcance (Modo Pareja es futuro).*
+
 ---
 
 ## É2 — Presupuestos y liquidez · Sprint 4
@@ -1825,6 +1869,7 @@ README de auth: HttpOnly requiere intermediario servidor, no existe en la arquit
 | Pedido del autor (dic 2026): el error de credenciales sugiere crear una cuenta nueva (fomenta duplicar cuentas) | HU-97 (fix, inmediato): el mensaje muestra solo el título. El camino de recuperación es HU-98 (⏳ futuro) |
 | No existía HU para "Olvidé contraseña" (Supabase `resetPasswordForEmail` sin cablear) | HU-98 (⏳ futuro). `correoYaRegistrado` hoy promete "recupera tu contraseña desde la app"; la promesa se vuelve cierta con HU-98 |
 | Decisión del autor (dic 2026): la web de cuentas es en memoria (transicional) y el adapter `postgres` de OnlineAdapter queda diferida | HU-101 (enabler de Sprint 3). Hasta entonces la UI de cuentas de la web no persiste y su README lo documenta |
+| Pedido del autor (dic 2026): expandir el E2E de web con los flujos de É1 sin cobertura (ingresos, corrección de gastos, comercio, cuentas, categorías, monedas y tasa) y el flujo de auth contra el stack local | HU-104 (Sprint 2). Verifica comportamiento de la UI en memoria; el saldo contra el adapter real es HU-102 (después de HU-101). El banner offline queda fuera de alcance (Modo Pareja es futuro) |
 
 ### Reglas ⚠️ → criterios de aceptación
 

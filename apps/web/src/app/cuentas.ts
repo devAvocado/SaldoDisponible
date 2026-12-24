@@ -47,7 +47,7 @@ export class Cuentas {
   protected readonly editandoId = signal<string | null>(null);
   protected readonly aviso = signal<string | null>(null);
 
-  protected readonly estimacionFormulario = computed<string | null>(() => {
+  protected estimacionFormulario(): string | null {
     const saldo = parsearMonto(this.textoSaldo, this.moneda);
     const textoTasa = this.textoTasa.trim();
     const tasa = textoTasa === '' ? undefined : Number(textoTasa);
@@ -55,7 +55,7 @@ export class Cuentas {
       return null;
     }
     return formatearDinero(estimacionAnual(crearMoneda(this.moneda, saldo), tasa));
-  });
+  }
 
   protected seleccionarMoneda(moneda: Currency): void {
     this.moneda = moneda;
