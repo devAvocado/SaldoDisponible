@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { SqliteLocalStore } from '../src/sqlite.ts';
-import { driverDe } from './driver-node.ts';
+import { driverDe } from '../src/node-driver.ts';
 
 const ESQUEMA_V1 = `CREATE TABLE registros (
   id TEXT PRIMARY KEY NOT NULL,

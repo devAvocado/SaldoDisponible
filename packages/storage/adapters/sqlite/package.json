@@ -13,6 +13,10 @@
     "./expo": {
       "types": "./dist/expo.d.ts",
       "default": "./dist/expo.js"
+    },
+    "./node-driver": {
+      "types": "./dist/node-driver.d.ts",
+      "default": "./dist/node-driver.js"
     }
   },
   "scripts": {

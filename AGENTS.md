@@ -120,16 +120,42 @@ Repo: `github.com/devAvocado/SaldoDisponible` · Licencia **MIT** · Hash del re
   de `src/ui/`; la UI de cuentas de **web es en memoria (signals)** y es
   **transicional hasta HU-101** (el adapter `postgres` de `OnlineAdapter` le da
   persistencia; registrado en el backlog, no implementar sin pedido explícito).
-- **Pruebas de UI y de integration planificadas (dic 2026, aún sin implementar):** dos
-  enablers de É1 en el backlog (**HU-88**, Sprint 2: Playwright sobre Chrome real para
-  web + integration tests headless del cableado app + dominio + storage sobre el adapter
-  SQLite; **HU-89**, Sprint 3: E2E de Android con Maestro + hook `pre-commit` con
-  lefthook que corre el gate completo en cada commit, incluido el E2E de Android).
-  Decisiones ya tomadas: el runner `pnpm -r test` queda intacto y rápido (sin nada de
-  UI); las suites de UI viven en el gate del pre-commit; el tiempo extra por commit está
-  aceptado con el escape hatch de git (`--no-verify`) para casos urgentes. No implementar
-  sin pedido explícito (son enablers de É1; HU-09 ya implementada, el flujo dorado de
-  HU-88 ya tiene sus cuentas de base).
+- **Integration tests y E2E de web (HU-88 Fase 1 y Fase 2, dic 2026, cerrado):**
+  `packages/integration-tests` (`@saldo-disponible/integration-tests`, paquete
+  privado solo de tests) con **7** condiciones de integration sobre el adapter
+  SQLite real con driver `node:sqlite` en memoria (subpath
+  `@saldo-disponible/storage-adapter-sqlite/node-driver`): el config de la app
+  resuelve el store por el registry, el gasto se escribe/lee/pull-ear exacto,
+  LWW e idempotencia del push, cuentas e ingresos del store se calculan con las
+  funciones del dominio, las cuentas en ₡ y $ conviven sin mezclar monedas y —
+  de la Fase 2— el round-trip exacto de un gasto con los campos v4
+  (comercio/detalle/subcategoría) y los totales de gastos del store por moneda
+  vía `totalDeGastosPorMoneda`. El paquete **no tiene script `test`**: `pnpm -r
+  test` lo salta y el runner rápido queda intacto (los counts no cambian). La
+  suite corre con `pnpm test:integration`. El E2E de web vive en `apps/web/e2e/`
+  + `playwright.config.ts` (raíz de la app, fuera de `src/`: no afecta ng
+  build/test ni Vitest) con **dos specs** sobre Chromium: el smoke de la Fase 1
+  (saludo del dominio y cuenta creada vía la UI de HU-09) y el flujo dorado de
+  la Fase 2 (cuenta + gasto con comercio → historial y sección "Por comercio",
+  fecha fija `2026-01-15`, selectores acotados a `app-cuentas`/`app-gastos` y a
+  los `data-testid` mínimos de `gastos.html`). Corre con `pnpm test:ui`
+  (prerequisito único en máquina nueva: `pnpm exec playwright install chromium`).
+  La verificación por mutación se ejecutó en el Build con evidencia roja/verde y
+  las mutaciones restauradas: quitar `comercio` del upsert del adapter deja roja
+  la condición 6 de integration; romper el `guardar()` de web deja rojo el flujo
+  dorado. El adapter **no cambió de código** en la Fase 2 (ya persistía los
+  campos v4 desde el esquema v4). La verificación del saldo en la UI web se
+  difiere a la futura **HU-102** (decisión del autor dic 2026: las cuentas de
+  web son en memoria hasta HU-101). Las AC de HU-88 en el backlog quedan
+  cerradas (con el caveat del saldo en la nota de estado).
+- **E2E de Android y hook pre-commit (HU-89, dic 2026, aún sin implementar):**
+  E2E de Android con Maestro + hook `pre-commit` con lefthook que corre el gate
+  completo en cada commit, incluido el E2E de Android. Decisiones ya tomadas: el
+  runner `pnpm -r test` queda intacto y rápido (sin nada de UI); las suites de
+  UI viven en el gate del pre-commit; el tiempo extra por commit está aceptado
+  con el escape hatch de git (`--no-verify`) para casos urgentes. No implementar
+  sin pedido explícito (enabler de É1). La verificación de saldo en la UI web al
+  Build es la futura **HU-102** (después de HU-101, registrado en el backlog).
 
 ## Fuente de verdad: `Features.md`
 
@@ -408,21 +434,30 @@ Dos concerns separados, ambos infraestructura (fuera del dominio):
      SQLite → apps). Va primero porque los tests de conformidad del adapter se
      consumen de `dist/` (`@saldo-disponible/storage/conformance-tests`).
   2. `pnpm -r test` (o `pnpm test`) — runner nativo de Node sobre `.ts`, cero deps
-     de test: dominio (10), storage/registry (12), adapter SQLite (7 de conformidad),
-     auth (34) y web (2). Si un test de regla ⚠️ o de moneda se rompe, el comando falla aquí:
-     no hay forma de mergear con una regla ⚠️ rota sin pasar por este paso.
+     de test: dominio (28), design-tokens (8), storage/registry (12), adapter
+     SQLite (26: conformidad + migraciones + CRUDs), auth (34) y web (2).
+     `packages/integration-tests` lo salta (no tiene script `test`). Si un test de
+     regla ⚠️ o de moneda se rompe, el comando falla aquí: no hay forma de mergear
+     con una regla ⚠️ rota sin pasar por este paso.
   3. `pnpm check:secretos` (`node scripts/check-secretos.mjs`) — falla (exit 1) si
      algún `.env` está trackeado por git; codifica la regla de "Secretos y
      configuración sensible" (solo `.env.example` se versiona).
   4. Typecheck de mobile: `npx tsc --noEmit` en `apps/mobile` (obligatorio antes de
      dar cualquier tarea mobile por terminada, según su AGENTS.md local).
-- **Gate de pre-commit (decisión dic 2026, se implementa con HU-88/HU-89 de É1):** desde
-  el Sprint 2 un hook `pre-commit` con **lefthook** corre el gate completo en cada commit
-  del autor — `pnpm -r build` → `pnpm -r test` → `check:secretos` → typecheck de mobile →
-  integration → E2E web (Playwright) → E2E Android (Maestro, requiere emulador). Mientras
-  tanto el orden manual de arriba es el gate vigente. `pnpm -r test` sigue siendo el runner
-  de tests rápidos y **nunca** corre pruebas de UI; las suites de UI tienen su comando
-  propio y viven en el gate.
+  5. `pnpm test:integration` — suite de integration del cableado app + dominio +
+     storage sobre el adapter SQLite headless (`packages/integration-tests`, sin
+     navegador; requiere el paso 1 porque los imports resuelven de `dist/`).
+  6. `pnpm test:ui` — E2E de web con Playwright sobre Chromium (dos specs: smoke de HU-88 Fase 1 y
+     flujo dorado de Fase 2; requiere el paso 1 y, en máquina nueva,
+     `pnpm exec playwright install chromium` como prerequisito único). Las suites de UI no
+     corren dentro de `pnpm -r test`.
+- **Gate de pre-commit (decisión dic 2026, se completa con HU-89 de É1):** el gate completo
+  en cada commit del autor es el orden manual de arriba (build → test → secretos → typecheck
+  de mobile → integration → E2E web) y es el gate vigente; el hook `pre-commit` con
+  **lefthook** llega con HU-89, que además agrega el E2E Android (Maestro, requiere
+  emulador). `pnpm -r test` sigue siendo el runner de tests rápidos y **nunca** corre
+  pruebas de UI; las suites de UI tienen sus comandos propios (`pnpm test:integration` y
+  `pnpm test:ui`) y viven en el gate.
 - **Los commits los crea el autor y solo el autor, siempre:** la IA nunca ejecuta
   `git add`, `git commit` ni `git push`, ni siquiera si se lo piden — al terminar
   una HU se entrega un reporte (título corto con la convención

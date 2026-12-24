@@ -1,0 +1,87 @@
+# Integration tests
+
+Suite de integration del monorepo (HU-88, enabler de É1): el cableado real de
+app + dominio + storage sobre el adapter SQLite con driver `node:sqlite` en
+memoria. Sin navegador y sin UI: verifica que las piezas se componen como las
+apps las usan, no que las reglas del dominio sean correctas (eso lo hacen los
+tests de `packages/domain`).
+
+## Qué contiene
+
+- `test/integration.test.ts` — las 7 condiciones de integration, con
+  `node --test` sobre `.ts` (mismo runner nativo que el resto del monorepo,
+  cero deps de test):
+  1. El config de la app (`validarConfiguracion({ local: { adapter: 'sqlite' } })`
+   más `resolverAdapters` con la fábrica headless inyectada) resuelve el store
+   SQLite y escribe/lee un gasto.
+  2. Un gasto se escribe, se lee exacto y se pulla con
+   `obtenerCambiosDesde` contra el timestamp del cliente.
+  3. LWW e idempotencia del gasto: un push más viejo no sobrescribe y el mismo
+   push no duplica.
+  4. Cuentas e ingresos del store se calculan con las funciones del dominio
+   (`saldosPorMoneda` y `totalDeIngresosPorMoneda`): el cableado storage →
+   dominio que usan las apps.
+  5. Cuentas y registros en ₡ y $ conviven y los totales del dominio no mezclan
+   monedas: cada total es entero de su moneda y nunca hay un total mezclado.
+  6. Un gasto con los campos v4 del contrato (`comercio`, `detalle`,
+   `subcategoria`) se escribe, se lee exacto y se pulla sin perder ninguno:
+   round-trip crear → mapear como las apps → guardar → obtener exacto +
+   `obtenerCambiosDesde` (espeja el mapeo `crearGasto` → `Registro` de las
+   apps, verificado contra el adapter SQLite).
+  7. Los totales de gastos del store se calculan por moneda vía
+   `totalDeGastosPorMoneda` del dominio: gastos en ₡ y $ conviven, cada total
+   es entero de su moneda y nunca hay un total mezclado.
+
+## Decisiones y reglas
+
+- El paquete es **solo de tests**: no tiene `src/` y **no tiene script `test`**,
+  así `pnpm -r test` lo salta y el runner rápido del monorepo queda intacto y
+  sin nada de UI. La suite corre con su comando propio: `pnpm test:integration`.
+- El wiring de la condición 1 espeja `apps/mobile/src/storage.ts`: el registry
+  resuelve por nombre con la fábrica que inyecta la app; aquí la fábrica es
+  headless (`new SqliteLocalStore(abrirSqliteMemoria())` del subpath
+  `@saldo-disponible/storage-adapter-sqlite/node-driver`).
+- Cero lógica de negocio nueva: los tests solo componen funciones del dominio
+  existentes. El dinero sigue entero en minor units por moneda y los totales
+  nunca mezclan monedas (las condiciones 4 y 5 lo verifican sobre datos reales
+  del store).
+- Los fixtures usan el contrato v4 de `Registro` (esquema actual). Las
+  condiciones 6 y 7 (HU-88 Fase 2) integran los campos v4 (`comercio`,
+  `detalle`, `subcategoria`): el round-trip exacto del gasto con comercio y los
+  totales por moneda del store. El adapter ya persistía esos campos desde el
+  esquema v4 — cero cambios de código del adapter en la Fase 2 (solo la mutación
+  temporal de evidencia, ya restaurada).
+- El mapeo storage → dominio de cuentas es
+  `crearCuenta(c.id, c.nombre, crearMoneda(c.moneda, c.saldoInicial))`: el
+  contrato de storage guarda el saldo inicial como entero de su moneda y el
+  dominio lo recibe como `Money` puro.
+
+## Contrato / interfaz pública
+
+- No hay interfaz pública: paquete privado de tests, sin exports.
+- Verificación: `pnpm -r build` primero (los imports resuelven de `dist/`) y
+  luego `pnpm test:integration` (script raíz) o
+  `pnpm --filter @saldo-disponible/integration-tests test:integration`.
+- Protocolo de mutación (manual): para verificar que la suite detecta
+  regresiones, romper una regla ⚠️ del dominio o del adapter (p. ej. quitar el
+  guard LWW del upsert o permitir mezclar monedas en `saldosPorMoneda`), correr
+  la suite y confirmar que falla; revertir la mutación después. La mutación no
+  se automatiza: es un paso del gate manual.
+  - Evidencia de la Fase 2 de HU-88 (mutaciones ejecutadas en el Build):
+    - (a) `guardar()` de `apps/web/src/app/gastos.ts` sin la llamada a
+      `agregarGastos` → `pnpm test:ui` queda rojo: el spec del flujo dorado
+      falla con `gasto-fila` en 0 elementos (el gasto no se agrega al estado).
+      El smoke sigue verde (no toca gastos). Mutación restaurada.
+    - (b) quitar `comercio` del `GUARDAR_SQL` del upsert de
+      `packages/storage/adapters/sqlite/src/sqlite.ts` → `pnpm test:integration`
+      queda rojo con la condición 6 (6 pass / 1 fail, el diff muestra el
+      `comercio: 'Supermercado'` perdido en el round-trip). Mutación restaurada.
+
+## Qué NO va aquí
+
+- Reglas del dominio (viven en `packages/domain` y sus tests dedicados,
+  incluido el verificado por mutación de `reglas-criticas.test.ts`).
+- Pruebas de UI (E2E de web con Playwright y de Android con Maestro): cada una
+  con su comando propio en el gate del pre-commit (HU-88/HU-89 de É1).
+- La suite de conformidad del contrato de storage (`packages/storage`): el
+  contrato no cambia en HU-88.

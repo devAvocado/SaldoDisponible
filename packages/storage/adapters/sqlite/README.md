@@ -31,8 +31,12 @@ tests headless: la persistencia offline del dispositivo, dinero entero en
   (`opciones.nombreBaseDatos`, defecto `saldo.db`).
 - `src/index.ts` — entrada principal: el store y los tipos del driver, sin
   expo-sqlite.
-- `test/driver-node.ts` — driver de test sobre `node:sqlite`
-  (`DatabaseSync(':memory:')`).
+- `src/node-driver.ts` — driver de test sobre `node:sqlite`
+  (`DatabaseSync(':memory:')`): exporta `abrirSqliteMemoria` y `driverDe`. Se
+  consume por el subpath `@saldo-disponible/storage-adapter-sqlite/node-driver`
+  (mismo patrón que `/expo`: la entrada principal queda libre de dependencias
+  nativas). Lo usan los tests del adapter y la suite de integration de
+  `packages/integration-tests`.
 - `test/sqlite.test.ts` — corre la suite de conformidad única del storage
   (`@saldo-disponible/storage/conformance-tests`) contra el adapter con el
   driver en memoria.
@@ -134,6 +138,10 @@ tests headless: la persistencia offline del dispositivo, dinero entero en
   registra en el registry como el adapter local `sqlite` (el defecto del móvil,
   seleccionado por el `storage.config.json` raíz):
   `resolverAdapters(config, { local: { sqlite: crearSqliteLocalStore } })`.
+- `@saldo-disponible/storage-adapter-sqlite/node-driver` exporta
+  `abrirSqliteMemoria` (driver sobre `node:sqlite` en memoria) y `driverDe` para
+  consumers de test y de la suite de integration:
+  `new SqliteLocalStore(abrirSqliteMemoria())`.
 - Verificación: `pnpm -r build` y luego
   `pnpm --filter @saldo-disponible/storage-adapter-sqlite test` (la suite se
   consume desde `dist`, el build va primero).

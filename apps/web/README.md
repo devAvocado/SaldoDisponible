@@ -89,6 +89,23 @@ hay fallback).
   la app (HU-96).
 - `.env.example` — nombres de las variables de Supabase (URL + anon key); el
   `.env` real está gitignoreado y nunca se commitea.
+- `playwright.config.ts` + `e2e/` — smoke E2E con Playwright (HU-88, enabler de
+  É1): dos specs sobre Chromium real. `smoke.spec.ts` verifica el saludo del
+  dominio y una cuenta creada vía la UI de HU-09. `flujo-dorado.spec.ts`
+  (Fase 2 de HU-88) verifica el flujo dorado cuenta + gasto con comercio →
+  historial: crea la cuenta, registra un gasto con comercio y fecha fija, y
+  verifica la fila del historial (fecha, monto, categoría y comercio), el total
+  por moneda y la sección "Por comercio". No verifica saldo en web (eso es la
+  futura HU-102; las cuentas de web son en memoria hasta HU-101). Los
+  selectores se acotan a `app-cuentas`/`app-gastos` y a los `data-testid`
+  mínimos de `gastos.html` (`gasto-monto`, `gasto-comercio`, `gasto-fecha`,
+  `gasto-guardar`, `gasto-fila`, `comercio-fila`, `historial-totales`) porque el
+  `.env` con credenciales de Supabase renderiza un segundo "Crear cuenta" del
+  auth. El estado es en memoria y se reinicia en cada recarga, así que el flujo
+  dorado no depende de persistencia entre recargas. Vive en la raíz de la app,
+  fuera de `src/`: los tsconfigs de Angular solo enganchan `src/**/*.ts` y el
+  scope de Vitest, así que no afecta `ng build` ni `ng test`. El `webServer`
+  levanta `pnpm start` en el puerto 4200 y reutiliza uno ya existente.
 - El resto del scaffold Angular estándar (`src/`, `public/`, configs de
   TypeScript y Angular).
 
@@ -129,7 +146,12 @@ hay fallback).
   paquete: cero hex hardcoded en la UI.
 - Build: `ng build` en esta carpeta, o `pnpm -r build` desde la raíz del repo
   (el `prebuild` genera el environment desde el `.env`).
-- Tests: `ng test` (builder de Angular con Vitest sobre jsdom).
+- Tests: `ng test` (builder de Angular con Vitest sobre jsdom) para las
+  condiciones de presentación y el smoke del dominio. El E2E de UI tiene su
+  comando propio: `pnpm test:e2e` (raíz) o `pnpm --filter web test:e2e` —
+  Playwright sobre Chromium; prerequisito único en máquina nueva
+  `pnpm exec playwright install chromium`. No corre dentro de `pnpm -r test`:
+  las suites de UI viven en el gate del pre-commit (HU-88/HU-89 de É1).
 
 ## Qué NO va aquí
 

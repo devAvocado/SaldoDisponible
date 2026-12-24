@@ -487,18 +487,34 @@ Enabler que corre **primero** en el Sprint 2: los tests de UI del resto de la é
 se apoyan en esta base.
 
 **Criterios de aceptación**
-- [ ] `@playwright/test` en `apps/web` con versión exacta y un flujo dorado de É1 sobre Chrome real (registrar un gasto → verlo reflejado en el saldo y el historial), con la app levantada automáticamente por la config del runner (`webServer`).
-- [ ] Tests de **integration** (nivel intermedio, headless y sin navegador) del cableado **app + dominio + storage** sobre el adapter SQLite real: escribir un gasto y verificar que el dominio lo lee y calcula el saldo correcto.
-- [ ] Comando documentado de pruebas de UI **fuera** de `pnpm -r test`: el runner de tests rápidos no corre nada de UI; la suite de UI vive en el gate del pre-commit (HU-89 y convenciones del repo).
-- [ ] Verificación por mutación como las reglas ⚠️ del dominio: si se rompe el flujo dorado, la suite de Playwright falla; si se rompe el cálculo del saldo en el cableado, el integration test falla.
-- [ ] Sin lógica de negocio nueva: las reglas ⚠️ se prueban a través de las funciones del dominio, nunca re-implementadas en el test.
+- [x] `@playwright/test` en `apps/web` con versión exacta y un flujo dorado de É1 sobre Chrome real (registrar un gasto → verlo reflejado en el saldo y el historial), con la app levantada automáticamente por la config del runner (`webServer`). *(La verificación del saldo en la UI web se difiere a HU-102 por decisión del autor dic 2026: las cuentas de web son en memoria hasta HU-101; el flujo dorado de la Fase 2 verifica el gasto en el historial y la sección por comercio.)*
+- [x] Tests de **integration** (nivel intermedio, headless y sin navegador) del cableado **app + dominio + storage** sobre el adapter SQLite real: escribir un gasto y verificar que el dominio lo lee y calcula el saldo correcto.
+- [x] Comando documentado de pruebas de UI **fuera** de `pnpm -r test`: el runner de tests rápidos no corre nada de UI; la suite de UI vive en el gate del pre-commit (HU-89 y convenciones del repo).
+- [x] Verificación por mutación como las reglas ⚠️ del dominio: si se rompe el flujo dorado, la suite de Playwright falla; si se rompe el cálculo del saldo en el cableado, el integration test falla.
+- [x] Sin lógica de negocio nueva: las reglas ⚠️ se prueban a través de las funciones del dominio, nunca re-implementadas en el test.
 
 **Definición de terminado**
-- [ ] Suite de Playwright y suite de integration en verde por comando documentado.
-- [ ] README de `apps/web` documenta el nivel y cómo correrlo; las convenciones del repo (AGENTS.md) se actualizan con el comando nuevo.
-- [ ] Versión de Playwright exacta en `apps/web/package.json` (sin rangos).
+- [x] Suite de Playwright y suite de integration en verde por comando documentado.
+- [x] README de `apps/web` documenta el nivel y cómo correrlo; las convenciones del repo (AGENTS.md) se actualizan con el comando nuevo.
+- [x] Versión de Playwright exacta en `apps/web/package.json` (sin rangos).
 
 *Traza: HU-06 (orden de verificación del repo), HU-04 (adapter SQLite sobre el que el integration test verifica el cableado real), Features.md §1-§2 (el flujo dorado de É1).*
+
+> Estado (dic 2026): **Fase 1 y Fase 2 entregadas** — `packages/integration-tests`
+> con las 7 condiciones de integration headless sobre el adapter SQLite real
+> (`pnpm test:integration`): las 5 de la Fase 1 más el round-trip exacto de un
+> gasto con los campos v4 (comercio/detalle/subcategoría) y los totales de
+> gastos por moneda del store. El E2E de web con Playwright sobre Chromium
+> (`pnpm test:ui`) tiene dos specs: el smoke de la Fase 1 (saludo del dominio y
+> cuenta creada vía la UI de HU-09) y el flujo dorado de la Fase 2 (cuenta +
+> gasto con comercio → historial + sección "Por comercio", con fecha fija
+> `2026-01-15`). La verificación por mutación se ejecutó en el Build con
+> evidencia roja/verde: romper el upsert del adapter (quitar `comercio`) deja
+> roja la condición 6 de integration, y romper el `guardar()` de web (sin
+> `agregarGastos`) deja rojo el flujo dorado; ambas mutaciones restauradas. La
+> verificación del saldo en la UI web se difiere a **HU-102** (decisión del autor
+> dic 2026: las cuentas de web son en memoria y transicionales hasta HU-101; el
+> saldo contra el adapter real se verifica al cerrar el circuito de persistencia).
 
 ### HU-89 · E2E Android con Maestro y gate pre-commit completo (S · enabler · Sprint 3)
 
@@ -600,6 +616,28 @@ se hace sin persistencia y el adapter queda como la siguiente HU).
 - [ ] La web se conecta vía config `storage.config.json` y las cuentas de la web pasan de estado en memoria a persistencia; la nota transicional del `apps/web/README.md` se resuelve en la misma edición.
 
 *Traza: AGENTS.md "OnlineAdapter: multi-DB + auth" (adapters `postgres`/`mongo`/`mssql`, el driver es dueño de la conexión) y "Dinero" (BIGINT); decisión del autor (dic 2026): la web queda en memoria hasta esta HU.*
+
+### HU-102 · Verificación de saldo en la UI web al Build (S · E2E · Sprint 3, depende de HU-101)
+
+**Como** autor del proyecto **quiero** que el E2E de web verifique el saldo de las
+cuentas en la UI al Build **para** que el flujo dorado de É1 confirme el dinero
+visible contra el adapter real, no contra un estado en memoria que se pierde al
+recargar la página.
+
+HU que depende de HU-101 (adapter `postgres` y persistencia de la web): mientras
+las cuentas de la web son en memoria y son transicionales, el saldo mostrado no
+puede verificarse de forma durable — el E2E de web de HU-88 (Fase 1 y Fase 2)
+verifica la creación vía la UI y el gasto en el historial, pero el saldo mostrado
+no se verifica contra un adapter. Con la persistencia de HU-101, el E2E puede
+cerrar el circuito: registrar/guardar una cuenta, recargar y verificar que el
+saldo y el total por moneda sobreviven vía el adapter.
+
+**Criterios de aceptación**
+- [ ] El smoke E2E de web (`apps/web/e2e/`) verifica el saldo de cuentas creada vía la UI contra el adapter `postgres` real, incluyendo persistencia tras recargar la página.
+- [ ] El dinero que se ve se verifica por moneda (₡ y $) sin mezclar, coherente con la suite de conformidad del adapter.
+- [ ] El spec no introduce lógica de negocio: solo navega y lee lo que la UI muestra.
+
+*Traza: HU-88 Fase 1 (el smoke queda acotado a la UI en memoria), HU-101 (la persistencia que habilita la verificación), `apps/web/e2e/README.md` (la nota transicional que apunta a esta HU).*
 
 ---
 

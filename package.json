@@ -6,6 +6,8 @@
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
+    "test:integration": "pnpm --filter @saldo-disponible/integration-tests test:integration",
+    "test:ui": "pnpm --filter web test:e2e",
     "check:secretos": "node scripts/check-secretos.mjs"
   }
 }

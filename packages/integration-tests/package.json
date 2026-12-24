@@ -1,0 +1,20 @@
+{
+  "name": "@saldo-disponible/integration-tests",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test:integration": "node --test test/*.test.ts"
+  },
+  "dependencies": {
+    "@saldo-disponible/domain": "workspace:*",
+    "@saldo-disponible/storage": "workspace:*",
+    "@saldo-disponible/storage-adapter-sqlite": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "typescript": "5.9.3"
+  }
+}

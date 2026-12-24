@@ -53,9 +53,15 @@ funcional es `Features.md`; todo el código se deriva de él.
 - Test del monorepo: `pnpm -r test` desde la raíz (o `pnpm test`) — runner nativo
   de Node sobre `.ts`, cero deps de test (dominio, design-tokens, storage, auth,
   adapter SQLite y web).
+- Integration tests: `pnpm test:integration` — el cableado app + dominio +
+  storage sobre el adapter SQLite headless (`packages/integration-tests`, sin
+  navegador). No corre dentro de `pnpm -r test`.
+- E2E de UI web: `pnpm test:ui` — smoke con Playwright sobre Chromium sobre la
+  app web. Prerequisito único en máquina nueva: `pnpm exec playwright install
+  chromium`. Tampoco corre dentro de `pnpm -r test`.
 - Gate anti-secretos: `pnpm check:secretos` — falla si un `.env` está trackeado
   por git. El orden de verificación completo (build → test → secretos → typecheck
-  de mobile) está en `AGENTS.md` "Convenciones del repo".
+  de mobile → integration → E2E web) está en `AGENTS.md` "Convenciones del repo".
 
 ## Qué NO va aquí
 

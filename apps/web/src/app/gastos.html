@@ -3,9 +3,9 @@
   @if (gastos().length === 0) {
     <p class="notas">Aún no hay gastos. Registra el primero para empezar a ver a dónde va tu dinero.</p>
   } @else {
-    <p class="notas">Gastos registrados: {{ totales().join(' · ') }}</p>
+    <p class="notas" data-testid="historial-totales">Gastos registrados: {{ totales().join(' · ') }}</p>
     @for (gasto of ordenados(); track gasto.id) {
-      <div class="gasto">
+      <div class="gasto" data-testid="gasto-fila">
         <strong>{{ fechaDe(gasto) }}</strong>
         <p class="notas">{{ nombreDeCuenta(gasto.cuentaId) }} · {{ montoDe(gasto) }}</p>
         <p class="notas">
@@ -27,7 +27,7 @@
       <p class="notas">Aún no hay gastos con comercio registrado.</p>
     } @else {
       @for (nombre of comercios(); track nombre) {
-        <div class="gasto">
+        <div class="gasto" data-testid="comercio-fila">
           <p class="notas">
             {{ nombre }} · {{ comprasDe(nombre).length }} {{ comprasDe(nombre).length === 1 ? 'compra' : 'compras' }} ·
             {{ totalDeComercio(nombre) }}
@@ -112,14 +112,15 @@
       </div>
     }
     <input type="text" name="detalle" placeholder="Detalle (opcional)" [(ngModel)]="textoDetalle" />
-    <input type="text" name="comercio" placeholder="Comercio o establecimiento (opcional)" [(ngModel)]="textoComercio" />
+    <input type="text" name="comercio" data-testid="gasto-comercio" placeholder="Comercio o establecimiento (opcional)" [(ngModel)]="textoComercio" />
     <input
       type="text"
       name="monto"
+      data-testid="gasto-monto"
       [placeholder]="monedaFormulario() === 'CRC' ? 'Monto en colones' : 'Monto en dólares'"
       [(ngModel)]="textoMonto"
     />
-    <input type="date" name="fecha" [(ngModel)]="textoFecha" />
-    <button type="button" (click)="guardar()">Guardar gasto</button>
+    <input type="date" name="fecha" data-testid="gasto-fecha" [(ngModel)]="textoFecha" />
+    <button type="button" data-testid="gasto-guardar" (click)="guardar()">Guardar gasto</button>
   }
 </div>

@@ -1,5 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
-import type { DriverSqlite, Fila } from '../src/driver.ts';
+import type { DriverSqlite, Fila } from './driver.ts';
 
 export function driverDe(baseDatos: DatabaseSync): DriverSqlite {
   return {
