@@ -17,7 +17,7 @@ import { ESPACIADO } from '@saldo-disponible/design-tokens';
 
 function nombreDeCuenta(cuentas: readonly Cuenta[], cuentaId: string): string {
   const cuenta = cuentas.find((existente) => existente.id === cuentaId);
-  return cuenta === undefined ? cuentaId : cuenta.nombre;
+  return cuenta === undefined ? 'cuenta eliminada' : cuenta.nombre;
 }
 
 function esInstanciaDeAlgunaSerie(registroId: string, series: readonly IngresoRecurrente[]): boolean {

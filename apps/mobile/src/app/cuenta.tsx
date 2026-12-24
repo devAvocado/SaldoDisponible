@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
-import { View } from 'react-native';
+import { Alert, View } from 'react-native';
 import { crearCuenta, crearMoneda, estimacionAnual } from '@saldo-disponible/domain';
 import type { Currency } from '@saldo-disponible/domain';
 import { LIBRO_ID, nuevaId, ahoraEnMs, store } from '@/storage';
@@ -119,6 +119,21 @@ export default function Cuenta() {
     }
   }
 
+  function confirmarEliminacion(): void {
+    Alert.alert(
+      'Eliminar cuenta',
+      'Se eliminará de este dispositivo. Los ingresos y gastos ligados a esta cuenta no se tocan: su historial queda intacto.',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Eliminar',
+          style: 'destructive',
+          onPress: () => void eliminar(),
+        },
+      ],
+    );
+  }
+
   return (
     <Pantalla>
       <Titulo>{editando ? 'Editar cuenta' : 'Nueva cuenta'}</Titulo>
@@ -165,7 +180,7 @@ export default function Cuenta() {
         )}
         <Boton onPress={guardar}>Guardar cuenta</Boton>
         {editando && (
-          <Boton onPress={eliminar} variante="secundario">
+          <Boton onPress={confirmarEliminacion} variante="secundario">
             Eliminar cuenta
           </Boton>
         )}

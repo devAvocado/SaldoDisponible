@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { router, useFocusEffect } from 'expo-router';
-import { View } from 'react-native';
+import { Pressable } from 'react-native';
 import {
   crearCuenta,
   crearMoneda,
@@ -72,7 +72,12 @@ export default function Cuentas() {
       {error !== null && <Aviso>{error}</Aviso>}
       {errorIngresos !== null && <Aviso>{errorIngresos}</Aviso>}
       {cuentas.map((cuenta) => (
-        <View key={cuenta.id} style={{ gap: ESPACIADO.xs }}>
+        <Pressable
+          key={cuenta.id}
+          accessibilityRole="button"
+          onPress={() => router.push({ pathname: '/cuenta', params: { id: cuenta.id } })}
+          style={{ gap: ESPACIADO.xs }}
+        >
           <Titulo>{cuenta.nombre}</Titulo>
           <Texto>Saldo inicial: {formatearDinero(crearMoneda(cuenta.moneda, cuenta.saldoInicial))}</Texto>
           {cuenta.tasaAnualPorCiento !== undefined && (
@@ -86,7 +91,7 @@ export default function Cuentas() {
           {cuenta.montoMinimo !== undefined && (
             <Texto muted>Monto mínimo: {formatearDinero(crearMoneda(cuenta.moneda, cuenta.montoMinimo))}</Texto>
           )}
-        </View>
+        </Pressable>
       ))}
       <Boton onPress={() => router.push('/ingresos')}>Ingresos</Boton>
       <Boton onPress={() => router.push('/gastos')}>Gastos</Boton>

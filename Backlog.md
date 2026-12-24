@@ -326,7 +326,7 @@ base real y no sobre una base falsa.
 - [x] 🆕 Al registrar la cuenta se indica el **saldo inicial** con el que arranca (sin él todo se calcula sobre base falsa).
 - [x] El saldo inicial alimenta los cálculos de liquidez y colchón desde el primer día.
 
-*Traza: Features.md §1 (HU-01 histórica). 🆕 base del MVP acordado. Implementada (dic 2026): dominio (`crearCuenta`/`saldosPorMoneda`/`estimacionAnual`), contrato de storage con CRUD de cuenta, adapter SQLite con LWW por cuenta, mobile con expo-router y web en memoria (transicional hasta HU-101).*
+*Traza: Features.md §1 (HU-01 histórica). 🆕 base del MVP acordado. Implementada (dic 2026): dominio (`crearCuenta`/`saldosPorMoneda`/`estimacionAnual`), contrato de storage con CRUD de cuenta, adapter SQLite con LWW por cuenta, mobile con expo-router y web en memoria (transicional hasta HU-101). El AC1 de mobile se completó con **HU-103** (dic 2026): la UI de mobile solo exponía creación — la pantalla de edición/borrado ya existía pero ninguna ruta pasaba un `id`; HU-103 adds el tap sobre la tarjeta y la confirmación `Alert.alert` del borrado.*
 
 ### HU-10 · Ingresos periódicos y puntuales (M · 🟢 · Sprint 2)
 **Como** quien recibe salario o ingresos extra **quiero** añadir ingresos (periódicos o
@@ -660,6 +660,27 @@ saldo y el total por moneda sobreviven vía el adapter.
 - [ ] El spec no introduce lógica de negocio: solo navega y lee lo que la UI muestra.
 
 *Traza: HU-88 Fase 1 (el smoke queda acotado a la UI en memoria), HU-101 (la persistencia que habilita la verificación), `apps/web/e2e/README.md` (la nota transicional que apunta a esta HU).*
+
+### HU-103 · Editar/eliminar cuentas en la UI de mobile (S · fix UI · cierre de Sprint 2)
+
+**Como** dueño de mis cuentas **quiero** editar y eliminar una cuenta desde la UI de
+mobile **para** que el AC1 de HU-09 («crear/editar/eliminar») se cumpla de punta a
+punta en las dos apps y no solo en web y storage.
+
+Hallazgo de la revisión de cierre de É1 (dic 2026): el AC1 de HU-09 estaba marcado
+`[x]` pero la UI de mobile solo exponía creación — `cuenta.tsx` ya soporta edición
+(parámetro `id`) y borrado, pero ninguna pantalla pasaba un `id` y no existía ningún
+botón de borrado accesible. El contrato de storage (`eliminarCuenta`) ya estaba
+completo y cubierto por la suite de conformidad (11 condiciones), y la web ya tenía
+editar y eliminar. El hueco era solo la entrada de navegación de mobile.
+
+**Criterios de aceptación**
+- [x] En mobile, tocar una tarjeta de cuenta del home abre la edición (`/cuenta?id=…`) con los campos precargados; «Nueva cuenta» sigue creando sin `id`.
+- [x] El borrado de una cuenta pide confirmación con `Alert.alert` (Cancelar / Eliminar destructivo), mismo patrón que la eliminación de gastos; compatible con Expo Go, sin deps nuevas.
+- [x] Borrar una cuenta con ingresos o gastos ligados no toca el historial (fidelidad histórica, misma filosofía que categorías): los movimientos conservan su `cuentaId` y su label pasa a «cuenta eliminada» en los tres helpers `nombreDeCuenta` (ingresos, gastos y por comercio).
+- [x] Cero cambios de dominio, storage y web: el fix es UI de mobile; los counts del runner rápido no cambian (108 condiciones).
+
+*Traza: HU-09 AC1 (línea 325); Features.md §1 línea 28 (literal: «crear / editar / eliminar»). Decisiones del autor (dic 2026): tap sobre la tarjeta como entrada de edición (sin botón extra de borrado en la lista), confirmación `Alert.alert` y borrado con historial intacto y label de apoyo «cuenta eliminada». Divergencia documentada: la web borra directo sin confirmación (transicional hasta HU-101).*
 
 ---
 
@@ -1776,7 +1797,7 @@ README de auth: HttpOnly requiere intermediario servidor, no existe en la arquit
 
 | Sección de Features.md | Historias que la cubren |
 |---|---|
-| §1 Cuentas y dinero | HU-09, HU-10, HU-11, HU-100 (tasa informativa y estimación, junto con HU-09) |
+| §1 Cuentas y dinero | HU-09, HU-10, HU-11, HU-100 (tasa informativa y estimación, junto con HU-09), HU-103 (editar/eliminar en la UI de mobile, fix del AC1 de HU-09) |
 | §2 Gastos y tarjetas | HU-12, HU-13, HU-14, HU-15, HU-16, HU-17, HU-18, HU-19, HU-20 |
 | §3 Modo Súper | HU-35, HU-36, HU-37, HU-38 |
 | §4 Tasa 0 | HU-39, HU-40, HU-41, HU-42, HU-43, HU-44 |

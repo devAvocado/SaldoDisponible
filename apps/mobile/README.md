@@ -10,11 +10,15 @@ plano. Sin sección `online` en `storage.config.json`, funciona 100% offline.
   `_layout.tsx` (Stack con las pantallas, restauración de sesión al entrar a
   primer plano y `userInterfaceStyle: "automatic"`), `index.tsx` (lista de
   cuentas con totales por moneda del dominio y estimación anual como texto de
-  apoyo, ⚠️ informativa; al entrar a primer plano corre el generador de
+  apoyo, ⚠️ informativa; cada tarjeta es tappable y abre la edición de su cuenta
+  con `/cuenta?id=…` — HU-103; al entrar a primer plano corre el generador de
   ingresos vencidos y tiene botones a las pantallas de ingresos, gastos y
   categorías), `cuenta.tsx`
   (alta/edición/eliminación con selector de moneda ₡/$ y campos opcionales de
-  tasa y monto mínimo), `ingresos.tsx` (lista de ingresos con totales por
+  tasa y monto mínimo; la eliminación pide confirmación con el mini-diálogo
+  `Alert.alert` de React Native, mismo patrón que los gastos — sin deps nuevas y
+  compatible con Expo Go — y avisa que el historial de movimientos ligados queda
+  intacto), `ingresos.tsx` (lista de ingresos con totales por
   moneda del dominio, sección "Series recurrentes" con editar/eliminar y
   botones de editar/eliminar por ingreso — el de eliminar se oculta en las
   instancias de una serie, que solo se editan; etiquetas "recurrente
@@ -136,6 +140,12 @@ plano. Sin sección `online` en `storage.config.json`, funciona 100% offline.
   mecanismo sirve para restore.
 - Los datos manuales del usuario (simuladores) solo se usan para el cálculo:
   nunca se persisten como transacciones ni entran al historial.
+- Eliminar una cuenta no toca el historial (fidelidad histórica, misma filosofía que
+  categorías — HU-103): los ingresos y gastos ligados conservan su `cuentaId` y su
+  label pasa a «cuenta eliminada» en las listas de ingresos, gastos y por comercio.
+  La confirmación del borrado es el `Alert.alert` de React Native (Cancelar /
+  Eliminar destructivo); la web borra directo sin confirmación y la divergencia es
+  transicional hasta HU-101.
 - El date picker de los ingresos es `@react-native-community/datetimepicker`
   en modo `date` (instalado con `npx expo install`, versión exacte fijada y
   config plugin añadido a `app.json` por el instalador). En **Expo Go** el
