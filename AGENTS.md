@@ -156,6 +156,15 @@ Repo: `github.com/devAvocado/SaldoDisponible` · Licencia **MIT** · Hash del re
   con el escape hatch de git (`--no-verify`) para casos urgentes. No implementar
   sin pedido explícito (enabler de É1). La verificación de saldo en la UI web al
   Build es la futura **HU-102** (después de HU-101, registrado en el backlog).
+- **Lint de mobile en verde (HU-92, dic 2026, cerrado — solo documentación):** la
+  config de ESLint ya landed con HU-10 (`apps/mobile/eslint.config.js`, flat config
+  con `eslint-config-expo/flat`, deps exactas `eslint` y `eslint-config-expo` en
+  `apps/mobile/package.json`, script `"lint": "expo lint"`). Cierre de HU-92: cero
+  cambios de código y cero deps nuevas; el lint entra al orden obligatorio de
+  verificación como paso 4 (`npx expo lint`, sin `--max-warnings 0`), antes del
+  typecheck (que pasa a 5); evidencia del verde del 24 dic 2026 en el backlog. El
+  lint de web queda fuera de alcance (si se quiere, sería su propia historia). El
+  hook con lefthook llega con HU-89 y encadena el lint sin tocar su config.
 
 ## Fuente de verdad: `Features.md`
 
@@ -442,22 +451,27 @@ Dos concerns separados, ambos infraestructura (fuera del dominio):
   3. `pnpm check:secretos` (`node scripts/check-secretos.mjs`) — falla (exit 1) si
      algún `.env` está trackeado por git; codifica la regla de "Secretos y
      configuración sensible" (solo `.env.example` se versiona).
-  4. Typecheck de mobile: `npx tsc --noEmit` en `apps/mobile` (obligatorio antes de
+  4. Lint de mobile: `npx expo lint` en `apps/mobile` (flat config de ESLint con
+     `eslint-config-expo/flat` y deps exactas; HU-92). Sin `--max-warnings 0`: los
+     warnings cuentan pero no fallan el gate; los errores sí. El lint no sustituye al
+     typecheck (ESLint no chequea tipos).
+  5. Typecheck de mobile: `npx tsc --noEmit` en `apps/mobile` (obligatorio antes de
      dar cualquier tarea mobile por terminada, según su AGENTS.md local).
-  5. `pnpm test:integration` — suite de integration del cableado app + dominio +
+  6. `pnpm test:integration` — suite de integration del cableado app + dominio +
      storage sobre el adapter SQLite headless (`packages/integration-tests`, sin
      navegador; requiere el paso 1 porque los imports resuelven de `dist/`).
-  6. `pnpm test:ui` — E2E de web con Playwright sobre Chromium (dos specs: smoke de HU-88 Fase 1 y
+  7. `pnpm test:ui` — E2E de web con Playwright sobre Chromium (dos specs: smoke de HU-88 Fase 1 y
      flujo dorado de Fase 2; requiere el paso 1 y, en máquina nueva,
      `pnpm exec playwright install chromium` como prerequisito único). Las suites de UI no
      corren dentro de `pnpm -r test`.
 - **Gate de pre-commit (decisión dic 2026, se completa con HU-89 de É1):** el gate completo
-  en cada commit del autor es el orden manual de arriba (build → test → secretos → typecheck
-  de mobile → integration → E2E web) y es el gate vigente; el hook `pre-commit` con
-  **lefthook** llega con HU-89, que además agrega el E2E Android (Maestro, requiere
-  emulador). `pnpm -r test` sigue siendo el runner de tests rápidos y **nunca** corre
-  pruebas de UI; las suites de UI tienen sus comandos propios (`pnpm test:integration` y
-  `pnpm test:ui`) y viven en el gate.
+  en cada commit del autor es el orden manual de arriba (build → test → secretos → lint de
+  mobile → typecheck de mobile → integration → E2E web) y es el gate vigente; el hook
+  `pre-commit` con **lefthook** llega con HU-89, que además agrega el E2E Android (Maestro,
+  requiere emulador). `pnpm -r test` sigue siendo el runner de tests rápidos y **nunca**
+  corre pruebas de UI; las suites de UI tienen sus comandos propios (`pnpm test:integration`
+  y `pnpm test:ui`) y viven en el gate. El lint de mobile ya vive en su comando propio
+  (`npx expo lint`) desde HU-92: HU-89 lo encadena al hook sin tocar su config.
 - **Los commits los crea el autor y solo el autor, siempre:** la IA nunca ejecuta
   `git add`, `git commit` ni `git push`, ni siquiera si se lo piden — al terminar
   una HU se entrega un reporte (título corto con la convención

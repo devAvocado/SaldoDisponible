@@ -558,27 +558,49 @@ lleguen con calidad consistente desde el inicio, sin depender de que alguien lea
 línea por línea.
 
 **Criterios de aceptación**
-- [ ] El comando de lint que documenta el `AGENTS.md` local de mobile (`npx expo lint`)
-   corre en verde sobre el código actual de `apps/mobile`.
-- [ ] Las dependencias de lint se agregan con versión exacta en `apps/mobile/package.json`
-   (sin `^`/`~`; convención del monorepo).
-- [ ] El código actual pasa el lint: los hallazgos se arreglan o se documentan como
-   excepciones razonadas, no se silencian en masa con un override global.
-- [ ] El comando de lint queda documentado en las convenciones del repo (AGENTS.md raíz)
-   junto al typecheck vigente y en el README de `apps/mobile`.
-- [ ] El runner de tests rápido (`pnpm -r test`) queda intacto: el lint vive en su comando
+- [x] El comando de lint que documenta el `AGENTS.md` local de mobile (`npx expo lint`)
+   corre en verde sobre el código actual de `apps/mobile`. *Evidencia (24 dic 2026):
+   `npx expo lint` en `apps/mobile`, exit 0, cero hallazgos.*
+- [x] Las dependencias de lint se agregan con versión exacta en `apps/mobile/package.json`
+   (sin `^`/`~`; convención del monorepo). *Ya cumplidas desde HU-10 (commit `19a6f25`):
+   `eslint: 9.39.5` y `eslint-config-expo: 58.0.4` en devDependencies.*
+- [x] El código actual pasa el lint: los hallazgos se arreglan o se documentan como
+   excepciones razonadas, no se silencian en masa con un override global. *Cero hallazgos
+   y cero overrides en `apps/mobile/eslint.config.js` (solo el ignore de `dist/`).*
+- [x] El comando de lint queda documentado en las convenciones del repo (AGENTS.md raíz)
+   junto al typecheck vigente y en el README de `apps/mobile`. *README ya lo documentaba;
+   el AGENTS.md raíz lo agrega como paso 4 del orden obligatorio (24 dic 2026).*
+- [x] El runner de tests rápido (`pnpm -r test`) queda intacto: el lint vive en su comando
    propio y en el gate del pre-commit (mismo patrón que las suites de UI de HU-88/HU-89).
+   *Mobile no tiene script `test`; el lint vive en su script `lint`. Conteos sin cambios
+   (24 dic 2026: 108 condiciones en verde).*
 
 **Definición de terminado**
-- [ ] `npx expo lint` en verde y `npx tsc --noEmit` en verde: el typecheck no se sustituye
-   (ESLint no chequea tipos; ambos comandos conviven en el gate).
-- [ ] README de `apps/mobile` y AGENTS.md raíz documentan el comando y el orden de
-   verificación actualizado.
+- [x] `npx expo lint` en verde y `npx tsc --noEmit` en verde: el typecheck no se sustituye
+   (ESLint no chequea tipos; ambos comandos conviven en el gate). *Ambos en verde el
+   24 dic 2026 (exit 0).*
+- [x] README de `apps/mobile` y AGENTS.md raíz documentan el comando y el orden de
+   verificación actualizado. *Orden actualizado el 24 dic 2026: lint como paso 4,
+   typecheck pasa a 5.*
 
 *Traza: apps/mobile/AGENTS.md ("Run lint and typecheck before declaring any task done");
 AGENTS.md raíz "Convenciones del repo" (typecheck de mobile como gate vigente); HU-89
 (cuando implemente el gate del pre-commit, el comando de lint se añade a la cadena sin
 reescribir el hook).*
+
+**Nota de cierre (24 dic 2026, ✅ cerrada):** la premisa de la nota original está
+desactualizada — desde HU-10 (commit `19a6f25`) el repo ya tiene la config de ESLint
+(`apps/mobile/eslint.config.js`, flat config con `eslint-config-expo/flat`), las deps
+exactas y el comando `npx expo lint` en verde (verificado además con un probe
+`no-unused-vars` en la investigación: el linter chequea de verdad). El cierre es
+**solo documentación**: cero cambios de código y cero deps nuevas (decisión #1 del
+plan). El lint entra al orden obligatorio de verificación del AGENTS.md raíz como
+paso 4, antes del typecheck (que pasa a 5), sin `--max-warnings 0` (decisión #3).
+Evidencia del verde del 24 dic 2026: `pnpm -r build` → `pnpm -r test` (108
+condiciones) → `pnpm check:secretos` → `npx expo lint` (exit 0, cero hallazgos) →
+`npx tsc --noEmit` (exit 0). Sin script `lint` nuevo en la raíz (decisión #5). El
+lint de la web queda fuera de alcance (si se quiere, sería su propia historia) y el
+hook con lefthook llega con HU-89, que encadena el lint sin tocar su config.
 
 ### HU-100 · Tasa de interés de cuentas: informativa y estimación (S · 🆕 · Sprint 2)
 
@@ -1776,7 +1798,7 @@ README de auth: HttpOnly requiere intermediario servidor, no existe en la arquit
 | Decisiones de AGENTS.md sin historia propia (stack, storage, dinero) | É0 completa (HU-01 a HU-08), que incluye HU-02 (dinero multi-moneda), HU-03 (`book_id`/`currency`/`user_id` nullable) y HU-08 (app sin auth) |
 | AGENTS.md "Secretos y configuración sensible" | HU-05 (credenciales de DB del adapter; config sin secretos) y HU-07 (credenciales de Supabase); los adapters futuros y el server de la pareja heredan la regla |
 | Decisión del autor (dic 2026): pruebas de UI y de integration con gate en cada commit | HU-88 (Playwright web + integration tests, Sprint 2) y HU-89 (Maestro Android + hook pre-commit con lefthook, Sprint 3), enablers de É1 |
-| apps/mobile/AGENTS.md: lint antes de dar tarea por terminada, pero el scaffold no tiene config de ESLint (`npx expo lint` falla; el gate vigente es el typecheck) | HU-92 (enabler de lint de mobile, Sprint 2). La web sin lint queda fuera de alcance de esta historia |
+| apps/mobile/AGENTS.md: lint antes de dar tarea por terminada, pero el scaffold no tiene config de ESLint (`npx expo lint` falla; el gate vigente es el typecheck) | HU-92 (✅ cerrada, 24 dic 2026). El gap existió y se resolvió con HU-10 (config landed con `19a6f25`) + HU-92 (cierre solo documentación: lint como paso 4 del orden obligatorio, en verde). La web sin lint queda fuera de alcance (si se quiere, sería su propia historia) |
 | AGENTS.md "OnlineAdapter: multi-DB + auth": validación del camino online contra DB real (caveat difirió de HU-08) | HU-93 (⏳ futuro). HU-08 cierra con el caveat documentado y la verificación del contrato ya cubierta por la suite de conformidad |
 | HU-07 (auth Supabase): edge case de sesión sin sesión activa en el login | HU-94 (⏳ futuro). El fix del adapter y su cobertura de tests ya están aplicados en el repo; la historia queda para el registro formal |
 | Pedido del autor (dic 2026): el error de credenciales sugiere crear una cuenta nueva (fomenta duplicar cuentas) | HU-97 (fix, inmediato): el mensaje muestra solo el título. El camino de recuperación es HU-98 (⏳ futuro) |
