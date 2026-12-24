@@ -1,0 +1,108 @@
+h2 {
+  font-size: 1.1rem;
+  font-weight: 600;
+  margin: 0 0 var(--sd-espaciado-sm);
+}
+
+.categoria {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sd-espaciado-xs);
+  margin-bottom: var(--sd-espaciado-md);
+}
+
+.subcategoria {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sd-espaciado-xs);
+  padding-left: var(--sd-espaciado-md);
+}
+
+.acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sd-espaciado-md);
+}
+
+.acciones button {
+  background-color: var(--sd-color-marca);
+  color: var(--sd-color-texto-sobre-marca);
+  border: none;
+  border-radius: var(--sd-radio-control);
+  padding: var(--sd-espaciado-xs) var(--sd-espaciado-sm);
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.acciones button:hover {
+  background-color: var(--sd-color-marca-presionado);
+}
+
+.acciones button.secundario {
+  background-color: transparent;
+  border: 1px solid var(--sd-color-marca);
+  color: var(--sd-color-marca);
+  font-weight: 400;
+}
+
+.acciones button.secundario:hover {
+  border-color: var(--sd-color-marca-presionado);
+  background-color: transparent;
+}
+
+.formulario {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sd-espaciado-md);
+  max-width: 320px;
+  margin-bottom: var(--sd-espaciado-md);
+}
+
+.formulario input {
+  border: 1px solid var(--sd-color-borde);
+  border-radius: var(--sd-radio-control);
+  padding: var(--sd-espaciado-sm) var(--sd-espaciado-md);
+  font-size: 1rem;
+  background-color: var(--sd-color-superficie);
+  color: var(--sd-color-texto);
+}
+
+.formulario button {
+  background-color: var(--sd-color-marca);
+  color: var(--sd-color-texto-sobre-marca);
+  border: none;
+  border-radius: var(--sd-radio-control);
+  padding: var(--sd-espaciado-sm) var(--sd-espaciado-md);
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.formulario button:hover {
+  background-color: var(--sd-color-marca-presionado);
+}
+
+.formulario button.secundario {
+  background-color: transparent;
+  border: 1px solid var(--sd-color-marca);
+  color: var(--sd-color-marca);
+}
+
+.formulario button.secundario:hover {
+  border-color: var(--sd-color-marca-presionado);
+}
+
+.notas {
+  font-size: 0.9rem;
+  color: var(--sd-color-texto-muted);
+  line-height: 1.4;
+  margin: 0;
+}
+
+.error {
+  font-size: 0.9rem;
+  color: var(--sd-color-alerta-tecnica);
+  line-height: 1.4;
+  margin: 0 0 var(--sd-espaciado-sm);
+}

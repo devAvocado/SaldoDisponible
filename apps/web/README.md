@@ -19,12 +19,18 @@ hay fallback).
   memoria y es **transicional hasta HU-101** (el adapter `postgres` de
   `OnlineAdapter` le da persistencia vía `storage.config.json`).
 - `src/app/estado-memoria.ts` — el estado compartido en memoria de la app
-  (signals de cuentas, ingresos y gastos, generador de ids `nuevaId(prefijo)`,
-  `agregarIngresos` con dedupe por id — que también sirve de upsert para editar
-  un ingreso existente —, `eliminarIngreso(id)`, `agregarGastos` con dedupe por
-  id y `eliminarGasto(id)`): es lo que hoy hace de "persistencia" transicional
-  de web; cuando llegue HU-101 se sustituye por el adapter `postgres` del
-  `OnlineAdapter`.
+  (signals de cuentas, ingresos, gastos y del catálogo de categorías/
+  subcategorías, generador de ids `nuevaId(prefijo)`, `agregarIngresos` con
+  dedupe por id — que también sirve de upsert para editar un ingreso
+  existente —, `eliminarIngreso(id)`, `agregarGastos` con dedupe por id y
+  `eliminarGasto(id)`, y los helpers del catálogo `guardarCategoria`,
+  `eliminarCategoria`, `guardarSubcategoria` y `eliminarSubcategoria` — el
+  guardar es upsert por id y el eliminar no toca el historial de gastos, que
+  conserva sus etiquetas de texto libre; al cargar el módulo corre
+  `sembrarCatalogoDefault()` con los nombres de `CATEGORIAS_DEFAULT` del
+  dominio): es lo que hoy hace de "persistencia" transicional de web; cuando
+  llegue HU-101 se sustituye por el adapter `postgres` del `OnlineAdapter`. El
+  sembrado y todo el estado se reinician en cada recarga de la página.
 - `src/app/ingresos.ts` + `src/app/ingresos.html` + `src/app/ingresos.css` —
   ingresos puntuales y recurrentes (HU-10, con edición y eliminación de HU-11):
   lista con fecha, cuenta destino y totales por moneda vía
@@ -42,17 +48,35 @@ hay fallback).
   de instancias de serie, que solo aplica en mobile) es la divergencia
   transicional documentada de HU-11.
 - `src/app/gastos.ts` + `src/app/gastos.html` + `src/app/gastos.css` — gastos con
-  comercio (HU-12, cableado como `<app-gastos />` en `app.html`): lista con fecha,
-  cuenta, categoría y comercio, totales por moneda vía `totalDeGastosPorMoneda`,
-  formulario de alta (cuenta que paga el gasto, monto, categoría obligatoria
-  seleccionada de `CATEGORIAS_DEFAULT`, subcategoría/detalle/comercio opcionales y
-  fecha nativa `<input type="date">`) y el drill-down por comercio como signals del
-  componente (`comercioSel` y `verTodoComercio`, sin router): compras del mes
-  actual en UTC con un toggle "Ver todas las compras". Los helpers de presentación
+  comercio (HU-12, con edición y eliminación de HU-13, cableado como
+  `<app-gastos />` en `app.html`): lista con fecha, cuenta, categoría y
+  comercio, totales por moneda vía `totalDeGastosPorMoneda`, botones
+  Editar/Eliminar por gasto (la eliminación es en dos pasos: primer tap marca
+  "¿Seguro?", segundo tap elimina; si el gasto eliminado está en edición se
+  limpia el formulario), formulario de alta y edición (cuenta que paga el
+  gasto, monto, categoría obligatoria con picker del catálogo de
+  `estado-memoria` —sembrado de `CATEGORIAS_DEFAULT`— y subcategoría opcional
+  con picker de las subcategorías de la categoría seleccionada; una
+  subcategoría guardada fuera del catálogo se conserva y se puede limpiar con
+  un botón; detalle/comercio opcionales y fecha nativa `<input type="date">`) y
+  el drill-down por comercio como signals del componente (`comercioSel` y
+  `verTodoComercio`, sin router): compras del mes actual en UTC con un toggle
+  "Ver todas las compras". En modo edición el guardado es un upsert con el
+  mismo id conservando los datos; si el monto modificado difiere del original
+  se muestra un banner pasivo de corrección de datos reales antes de guardar
+  (editar categoría o comercio no lo dispara). Los helpers de presentación
   (`formatearDinero`, `parsearMonto`, `formatearFecha`, `fechaDelInput`) se
   espejan localmente como en `ingresos.ts`. El estado es **transicional hasta
-  HU-101** (signals en memoria, se pierden al recargar la página); la persistencia
-  real llega con el adapter `postgres`.
+  HU-101** (signals en memoria, se pierden al recargar la página); la
+  persistencia real llega con el adapter `postgres`.
+- `src/app/categorias.ts` + `src/app/categorias.html` + `src/app/categorias.css`
+  — gestión del catálogo de categorías y subcategorías (HU-13): lista de
+  categorías con sus subcategorías, alta/edición/eliminación de ambas (el
+  guardar es upsert por id con `actualizadoEn` nuevo; renombrar es el mismo id
+  con nombre nuevo), la eliminación de una categoría arrastra sus
+  subcategorías en la UI y nunca toca el historial de gastos (los gastos
+  conservan sus etiquetas de texto libre, sin FK), y los mensajes de error son
+  de apoyo al tono de mobile. El estado es **transicional hasta HU-101**.
 - `src/app/servicio-auth.ts` — servicio Angular que instancia el servicio de
   auth (`@saldo-disponible/auth`) con las credenciales del environment; sin
   credenciales queda `null` y la app funciona sin cuenta.

@@ -6,9 +6,10 @@ import { ServicioAuth } from './servicio-auth';
 import { Cuentas } from './cuentas';
 import { Ingresos } from './ingresos';
 import { Gastos } from './gastos';
+import { Categorias } from './categorias';
 
 @Component({
-  imports: [FormsModule, Cuentas, Ingresos, Gastos],
+  imports: [FormsModule, Cuentas, Ingresos, Gastos, Categorias],
   selector: 'app-root',
   styleUrl: './app.css',
   templateUrl: './app.html',

@@ -1,0 +1,41 @@
+<h2>Categorías</h2>
+<p class="notas">Renombrar o eliminar una categoría no toca tu historial: cada gasto conserva la etiqueta con la que se registró.</p>
+@if (error() !== null) {
+  <p class="error">{{ error() }}</p>
+}
+@if (edicion() !== null) {
+  <div class="formulario">
+    <p class="notas">{{ etiquetaDeEdicion() }}</p>
+    <input type="text" name="nombre" placeholder="Nombre" [ngModel]="edicion()?.texto" (ngModelChange)="cambiarTexto($event)" />
+    <div class="acciones">
+      <button type="button" (click)="guardar()">Guardar</button>
+      <button type="button" class="secundario" (click)="cancelarEdicion()">Cancelar</button>
+    </div>
+  </div>
+}
+@for (categoria of categorias(); track categoria.id) {
+  <div class="categoria">
+    <strong>{{ categoria.nombre }}</strong>
+    @if (subcategoriasDe(categoria.id).length === 0) {
+      <p class="notas">Sin subcategorías.</p>
+    } @else {
+      @for (sub of subcategoriasDe(categoria.id); track sub.id) {
+        <div class="subcategoria">
+          <p class="notas">· {{ sub.nombre }}</p>
+          <div class="acciones">
+            <button type="button" class="secundario" (click)="editarSubcategoria(sub)">Editar</button>
+            <button type="button" class="secundario" (click)="eliminarSubcategoria(sub)">Eliminar</button>
+          </div>
+        </div>
+      }
+    }
+    <div class="acciones">
+      <button type="button" class="secundario" (click)="nuevaSubcategoriaDe(categoria)">Nueva subcategoría</button>
+      <button type="button" class="secundario" (click)="editarCategoria(categoria)">Editar</button>
+      <button type="button" class="secundario" (click)="eliminarCategoria(categoria)">Eliminar</button>
+    </div>
+  </div>
+}
+<div class="acciones">
+  <button type="button" (click)="nuevaCategoria()">Nueva categoría</button>
+</div>

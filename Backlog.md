@@ -370,11 +370,25 @@ mis categorías personalizadas **para** mantener mi historial correcto sin conta
 insights.
 
 **Criterios de aceptación**
-- [ ] Editar y eliminar gastos registrados.
-- [ ] Crear/editar/eliminar categorías y subcategorías personalizadas.
-- [ ] ⚠️ Al editar un **monto** de gasto, la app advierte que la edición está pensada para corregir errores con datos reales y que editar números para "mejorar" el historial contaminaría los insights de gasto y las comparativas.
+- [x] Editar y eliminar gastos registrados.
+- [x] Crear/editar/eliminar categorías y subcategorías personalizadas.
+- [x] ⚠️ Al editar un **monto** de gasto, la app advierte que la edición está pensada para corregir errores con datos reales y que editar números para "mejorar" el historial contaminaría los insights de gasto y las comparativas.
 
-*Traza: Features.md §2 ⚠️.*
+*Traza: Features.md §2 ⚠️. Implementada (dic 2026): contrato de storage con el CRUD de
+`Categoria`/`Subcategoria` (trío `guardar`/`obtenerPorLibro`/`eliminar` por entidad,
+`categoriaId` n:1 en subcategoría y `actualizadoEn` con LWW por guardar), suite de
+conformidad al día (26 condiciones), adapter SQLite con esquema v4 (tablas
+`categorias`/`subcategorias` con CHECKs de entero y migración v3→v4), mobile con
+`categorias.tsx` (gestión del catálogo; el sembrado de `CATEGORIAS_DEFAULT` corre al
+abrir la pantalla, idempotente por libro), edición de gastos en `gasto.tsx` (upsert con
+el mismo id; el banner ⚠️ pasivo se muestra solo al cambiar el monto — editar categoría
+o comercio no lo dispara — y los pickers del catálogo guardan el `nombre` seleccionado;
+la subcategoría fuera del catálogo se conserva y se puede limpiar) y borrado con
+confirmación en `gastos.tsx` (`Alert.alert`, sin deps nuevas); web en memoria
+(transicional hasta HU-101) con la misma gestión, edición y borrado en dos pasos. El
+dominio no cambia: los gastos conservan sus etiquetas de texto libre y eliminar una
+categoría no toca el historial. La ruta `/gastos` de mobile tenía un hueco de navegación
+desde HU-12: `index.tsx` ahora tiene los botones a Gastos y Categorías.*
 
 ### HU-14 · Tarjetas de crédito y débito (M · 🟢+🆕 · Sprint 3)
 **Como** usuario con tarjetas **quiero** guardar mis tarjetas con fecha de corte

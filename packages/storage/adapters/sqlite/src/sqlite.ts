@@ -1,8 +1,8 @@
 import type { Currency, Frecuencia, TipoDeMovimiento } from '@saldo-disponible/domain';
-import type { Cuenta, IngresoRecurrente, LocalStore, Registro } from '@saldo-disponible/storage';
+import type { Categoria, Cuenta, IngresoRecurrente, LocalStore, Registro, Subcategoria } from '@saldo-disponible/storage';
 import type { DriverSqlite, Fila } from './driver.ts';
 
-const VERSION_ESQUEMA = 3;
+const VERSION_ESQUEMA = 4;
 
 const ESQUEMA = `CREATE TABLE IF NOT EXISTS registros (
   id TEXT PRIMARY KEY NOT NULL,
@@ -40,7 +40,22 @@ CREATE TABLE IF NOT EXISTS ingresos_recurrentes (
   fechaInicio INTEGER NOT NULL CHECK (typeof(fechaInicio) = 'integer'),
   actualizadoEn INTEGER NOT NULL
 );
-CREATE INDEX IF NOT EXISTS idx_ingresos_recurrentes_libro ON ingresos_recurrentes (libroId);`;
+CREATE INDEX IF NOT EXISTS idx_ingresos_recurrentes_libro ON ingresos_recurrentes (libroId);
+CREATE TABLE IF NOT EXISTS categorias (
+  id TEXT PRIMARY KEY NOT NULL,
+  libroId TEXT NOT NULL,
+  nombre TEXT NOT NULL,
+  actualizadoEn INTEGER NOT NULL CHECK (typeof(actualizadoEn) = 'integer')
+);
+CREATE INDEX IF NOT EXISTS idx_categorias_libro ON categorias (libroId);
+CREATE TABLE IF NOT EXISTS subcategorias (
+  id TEXT PRIMARY KEY NOT NULL,
+  libroId TEXT NOT NULL,
+  categoriaId TEXT NOT NULL,
+  nombre TEXT NOT NULL,
+  actualizadoEn INTEGER NOT NULL CHECK (typeof(actualizadoEn) = 'integer')
+);
+CREATE INDEX IF NOT EXISTS idx_subcategorias_libro ON subcategorias (libroId);`;
 
 const MIGRACION_V1_A_V2 = `ALTER TABLE registros ADD COLUMN tipoDeMovimiento TEXT NOT NULL DEFAULT 'gasto' CHECK (tipoDeMovimiento IN ('ingreso', 'gasto'));
 ALTER TABLE registros ADD COLUMN fecha INTEGER NOT NULL DEFAULT 0 CHECK (typeof(fecha) = 'integer');
@@ -111,6 +126,33 @@ FROM cuentas WHERE libroId = ? ORDER BY nombre, id`;
 
 const ELIMINAR_CUENTA_SQL = `DELETE FROM cuentas WHERE id = ?`;
 
+const GUARDAR_CATEGORIA_SQL = `INSERT INTO categorias (id, libroId, nombre, actualizadoEn)
+VALUES (?, ?, ?, ?)
+ON CONFLICT(id) DO UPDATE SET
+  libroId = excluded.libroId,
+  nombre = excluded.nombre,
+  actualizadoEn = excluded.actualizadoEn
+WHERE excluded.actualizadoEn >= categorias.actualizadoEn`;
+
+const CATEGORIAS_POR_LIBRO_SQL = `SELECT id, libroId, nombre, actualizadoEn
+FROM categorias WHERE libroId = ? ORDER BY nombre, id`;
+
+const ELIMINAR_CATEGORIA_SQL = `DELETE FROM categorias WHERE id = ?`;
+
+const GUARDAR_SUBCATEGORIA_SQL = `INSERT INTO subcategorias (id, libroId, categoriaId, nombre, actualizadoEn)
+VALUES (?, ?, ?, ?, ?)
+ON CONFLICT(id) DO UPDATE SET
+  libroId = excluded.libroId,
+  categoriaId = excluded.categoriaId,
+  nombre = excluded.nombre,
+  actualizadoEn = excluded.actualizadoEn
+WHERE excluded.actualizadoEn >= subcategorias.actualizadoEn`;
+
+const SUBCATEGORIAS_POR_LIBRO_SQL = `SELECT id, libroId, categoriaId, nombre, actualizadoEn
+FROM subcategorias WHERE libroId = ? ORDER BY nombre, id`;
+
+const ELIMINAR_SUBCATEGORIA_SQL = `DELETE FROM subcategorias WHERE id = ?`;
+
 function validarEnteroSeguro(campo: string, valor: number): void {
   if (!Number.isSafeInteger(valor)) {
     throw new Error(
@@ -164,6 +206,25 @@ function filaACuenta(fila: Fila): Cuenta {
     saldoInicial: fila['saldoInicial'] as number,
     ...(tasa !== null ? { tasaAnualPorCiento: tasa } : {}),
     ...(minimo !== null ? { montoMinimo: minimo } : {}),
+    actualizadoEn: fila['actualizadoEn'] as number,
+  });
+}
+
+function filaACategoria(fila: Fila): Categoria {
+  return Object.freeze({
+    id: fila['id'] as string,
+    libroId: fila['libroId'] as string,
+    nombre: fila['nombre'] as string,
+    actualizadoEn: fila['actualizadoEn'] as number,
+  });
+}
+
+function filaASubcategoria(fila: Fila): Subcategoria {
+  return Object.freeze({
+    id: fila['id'] as string,
+    libroId: fila['libroId'] as string,
+    categoriaId: fila['categoriaId'] as string,
+    nombre: fila['nombre'] as string,
     actualizadoEn: fila['actualizadoEn'] as number,
   });
 }
@@ -280,5 +341,42 @@ export class SqliteLocalStore implements LocalStore {
 
   async eliminarIngresoRecurrente(serieId: string): Promise<void> {
     this.driver.escribe(ELIMINAR_SERIE_SQL, [serieId]);
+  }
+
+  async guardarCategoria(categoria: Categoria): Promise<void> {
+    validarEnteroSeguro('actualizadoEn', categoria.actualizadoEn);
+    this.driver.escribe(GUARDAR_CATEGORIA_SQL, [
+      categoria.id,
+      categoria.libroId,
+      categoria.nombre,
+      categoria.actualizadoEn,
+    ]);
+  }
+
+  async obtenerCategoriasPorLibro(libroId: string): Promise<Categoria[]> {
+    return this.driver.lee(CATEGORIAS_POR_LIBRO_SQL, [libroId]).map(filaACategoria);
+  }
+
+  async eliminarCategoria(categoriaId: string): Promise<void> {
+    this.driver.escribe(ELIMINAR_CATEGORIA_SQL, [categoriaId]);
+  }
+
+  async guardarSubcategoria(subcategoria: Subcategoria): Promise<void> {
+    validarEnteroSeguro('actualizadoEn', subcategoria.actualizadoEn);
+    this.driver.escribe(GUARDAR_SUBCATEGORIA_SQL, [
+      subcategoria.id,
+      subcategoria.libroId,
+      subcategoria.categoriaId,
+      subcategoria.nombre,
+      subcategoria.actualizadoEn,
+    ]);
+  }
+
+  async obtenerSubcategoriasPorLibro(libroId: string): Promise<Subcategoria[]> {
+    return this.driver.lee(SUBCATEGORIAS_POR_LIBRO_SQL, [libroId]).map(filaASubcategoria);
+  }
+
+  async eliminarSubcategoria(subcategoriaId: string): Promise<void> {
+    this.driver.escribe(ELIMINAR_SUBCATEGORIA_SQL, [subcategoriaId]);
   }
 }

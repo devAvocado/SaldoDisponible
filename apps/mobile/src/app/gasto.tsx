@@ -1,13 +1,25 @@
 import { useEffect, useState } from 'react';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { View } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
-import { CATEGORIAS_DEFAULT, crearGasto, crearMoneda } from '@saldo-disponible/domain';
-import type { Cuenta } from '@saldo-disponible/storage';
+import type { Currency } from '@saldo-disponible/domain';
+import { crearGasto, crearMoneda } from '@saldo-disponible/domain';
+import type { Categoria, Cuenta, Registro, Subcategoria } from '@saldo-disponible/storage';
 import { LIBRO_ID, nuevaId, ahoraEnMs, store } from '@/storage';
 import { parsearMonto } from '@/dinero';
+import { sembrarCatalogoDefault } from '@/semillas';
 import { Aviso, Boton, CampoTexto, Formulario, Pantalla, Titulo, Texto } from '@/ui/primitivas';
 import { ESPACIADO } from '@saldo-disponible/design-tokens';
+
+const AVISO_CORRECCION_MONTO =
+  'Estás corrigiendo el monto de un gasto ya registrado. La edición está pensada para corregir errores con datos reales: si cambias números para "mejorar" el historial, los insights de gasto y las comparativas se contaminarían. Si es una corrección real de tus datos, guarda con confianza.';
+
+function textoDeMontoOriginal(amount: number, moneda: Currency): string {
+  if (moneda === 'USD') {
+    return (amount / 100).toFixed(2);
+  }
+  return String(amount);
+}
 
 function textoOpcional(entrada: string): string | undefined {
   const limpio = entrada.trim();
@@ -15,32 +27,86 @@ function textoOpcional(entrada: string): string | undefined {
 }
 
 export default function Gasto() {
+  const parametros = useLocalSearchParams();
+  const id = typeof parametros['id'] === 'string' ? parametros['id'] : undefined;
+  const editando = id !== undefined;
+
   const [cuentas, setCuentas] = useState<readonly Cuenta[]>([]);
+  const [categorias, setCategorias] = useState<readonly Categoria[]>([]);
+  const [subcategorias, setSubcategorias] = useState<readonly Subcategoria[]>([]);
   const [cuentaId, setCuentaId] = useState<string | null>(null);
   const [categoria, setCategoria] = useState<string | null>(null);
   const [textoMonto, setTextoMonto] = useState('');
+  const [montoOriginal, setMontoOriginal] = useState<number | null>(null);
   const [textoSubcategoria, setTextoSubcategoria] = useState('');
   const [textoDetalle, setTextoDetalle] = useState('');
   const [textoComercio, setTextoComercio] = useState('');
   const [fecha, setFecha] = useState(() => new Date());
   const [error, setError] = useState<string | null>(null);
-  const [cargando, setCargando] = useState(true);
+  const [cargando, setCargando] = useState(editando);
 
   useEffect(() => {
-    store
-      .obtenerCuentasPorLibro(LIBRO_ID)
-      .then((lista) => {
-        setCuentas(lista);
-        setCuentaId(lista[0]?.id ?? null);
+    void (async () => {
+      try {
+        const [listaCuentas, listaCategorias, listaSubcategorias] = await Promise.all([
+          store.obtenerCuentasPorLibro(LIBRO_ID),
+          store.obtenerCategoriasPorLibro(LIBRO_ID),
+          store.obtenerSubcategoriasPorLibro(LIBRO_ID),
+        ]);
+        if (listaCategorias.length === 0) {
+          await sembrarCatalogoDefault(store, LIBRO_ID);
+          setCategorias(await store.obtenerCategoriasPorLibro(LIBRO_ID));
+        } else {
+          setCategorias(listaCategorias);
+        }
+        setSubcategorias(listaSubcategorias);
+        setCuentas(listaCuentas);
+        setCuentaId(listaCuentas[0]?.id ?? null);
+        if (editando && id !== undefined) {
+          const todos = await store.obtenerPorLibro(LIBRO_ID);
+          const registro: Registro | undefined = todos.find(
+            (existente) => existente.id === id && existente.tipoDeMovimiento === 'gasto',
+          );
+          if (registro === undefined) {
+            setError('El gasto que intentas corregir ya no está en este dispositivo.');
+          } else {
+            setCuentaId(registro.cuentaId);
+            setTextoMonto(textoDeMontoOriginal(registro.monto, registro.moneda));
+            setFecha(new Date(registro.fecha));
+            setCategoria(registro.categoria ?? null);
+            setTextoSubcategoria(registro.subcategoria ?? '');
+            setTextoDetalle(registro.detalle ?? '');
+            setTextoComercio(registro.comercio ?? '');
+            setMontoOriginal(registro.monto);
+          }
+        }
         setCargando(false);
-      })
-      .catch(() => {
-        setError('No pudimos leer tus cuentas de este dispositivo. Inténtalo de nuevo al abrir la app.');
+      } catch {
+        setError(
+          editando
+            ? 'No pudimos leer el gasto que intentas corregir. Inténtalo de nuevo.'
+            : 'No pudimos leer tus cuentas de este dispositivo. Inténtalo de nuevo al abrir la app.',
+        );
         setCargando(false);
-      });
-  }, []);
+      }
+    })();
+  }, [editando, id]);
 
   const cuenta = cuentas.find((existente) => existente.id === cuentaId);
+  const montoActual = cuenta === undefined ? null : parsearMonto(textoMonto, cuenta.moneda);
+  const montoModificado = editando && montoActual !== null && montoActual !== montoOriginal;
+
+  const categoriaCatalogo = categorias.find((existente) => existente.nombre === categoria);
+  const subcategoriasDeCategoria = subcategorias.filter(
+    (existente) => existente.categoriaId === categoriaCatalogo?.id,
+  );
+  const subcategoriaFueraDeCatalogo =
+    textoSubcategoria.trim() !== '' &&
+    !subcategoriasDeCategoria.some((existente) => existente.nombre === textoSubcategoria);
+
+  function alternarSubcategoria(nombre: string): void {
+    setTextoSubcategoria(textoSubcategoria === nombre ? '' : nombre);
+  }
 
   async function guardar() {
     if (cuenta === undefined) {
@@ -61,8 +127,9 @@ export default function Gasto() {
       return;
     }
     try {
+      const gastoId = editando && id !== undefined ? id : nuevaId();
       const gasto = crearGasto(
-        nuevaId(),
+        gastoId,
         crearMoneda(cuenta.moneda, monto),
         cuenta.id,
         fecha,
@@ -94,9 +161,10 @@ export default function Gasto() {
 
   return (
     <Pantalla>
-      <Titulo>Nuevo gasto</Titulo>
-      {cargando && <Texto muted>Cargando tus cuentas…</Texto>}
+      <Titulo>{editando ? 'Editar gasto' : 'Nuevo gasto'}</Titulo>
+      {cargando && <Texto muted>Cargando tus datos…</Texto>}
       {error !== null && <Aviso>{error}</Aviso>}
+      {montoModificado && <Aviso>{AVISO_CORRECCION_MONTO}</Aviso>}
       <Formulario>
         <Texto muted>Cuenta que paga el gasto</Texto>
         <View style={{ gap: ESPACIADO.xs }}>
@@ -118,22 +186,37 @@ export default function Gasto() {
         />
         <Texto muted>Categoría del gasto</Texto>
         <View style={{ gap: ESPACIADO.xs }}>
-          {CATEGORIAS_DEFAULT.map((nombreCategoria) => (
+          {categorias.map((categoriaDisponible) => (
             <Boton
-              key={nombreCategoria}
-              onPress={() => setCategoria(nombreCategoria)}
-              variante={nombreCategoria === categoria ? 'primario' : 'secundario'}
+              key={categoriaDisponible.id}
+              onPress={() => setCategoria(categoriaDisponible.nombre)}
+              variante={categoriaDisponible.nombre === categoria ? 'primario' : 'secundario'}
             >
-              {nombreCategoria}
+              {categoriaDisponible.nombre}
             </Boton>
           ))}
         </View>
-        <CampoTexto
-          placeholder="Subcategoría (opcional)"
-          value={textoSubcategoria}
-          onChangeText={setTextoSubcategoria}
-          keyboardType="default"
-        />
+        {categoria !== null && (
+          <>
+            <Texto muted>Subcategoría (opcional)</Texto>
+            <View style={{ gap: ESPACIADO.xs }}>
+              {subcategoriasDeCategoria.map((subcategoriaDisponible) => (
+                <Boton
+                  key={subcategoriaDisponible.id}
+                  onPress={() => alternarSubcategoria(subcategoriaDisponible.nombre)}
+                  variante={subcategoriaDisponible.nombre === textoSubcategoria ? 'primario' : 'secundario'}
+                >
+                  {subcategoriaDisponible.nombre}
+                </Boton>
+              ))}
+              {subcategoriaFueraDeCatalogo && (
+                <Boton onPress={() => setTextoSubcategoria('')} variante="primario">
+                  {textoSubcategoria}
+                </Boton>
+              )}
+            </View>
+          </>
+        )}
         <CampoTexto
           placeholder="Detalle (opcional)"
           value={textoDetalle}

@@ -1,4 +1,5 @@
 import { signal } from '@angular/core';
+import { CATEGORIAS_DEFAULT } from '@saldo-disponible/domain';
 import type { Cuenta, Money } from '@saldo-disponible/domain';
 
 export interface IngresoMemoria {
@@ -18,6 +19,20 @@ export interface GastoMemoria {
   readonly subcategoria?: string;
   readonly detalle?: string;
   readonly comercio?: string;
+  readonly actualizadoEn: number;
+}
+
+export interface CategoriaMemoria {
+  readonly id: string;
+  readonly nombre: string;
+  readonly actualizadoEn: number;
+}
+
+export interface SubcategoriaMemoria {
+  readonly id: string;
+  readonly categoriaId: string;
+  readonly nombre: string;
+  readonly actualizadoEn: number;
 }
 
 export const cuentas = signal<readonly Cuenta[]>([]);
@@ -25,6 +40,10 @@ export const cuentas = signal<readonly Cuenta[]>([]);
 export const ingresos = signal<readonly IngresoMemoria[]>([]);
 
 export const gastos = signal<readonly GastoMemoria[]>([]);
+
+export const categorias = signal<readonly CategoriaMemoria[]>([]);
+
+export const subcategorias = signal<readonly SubcategoriaMemoria[]>([]);
 
 let contador = 0;
 
@@ -62,3 +81,39 @@ export function agregarGastos(nuevos: readonly GastoMemoria[]): void {
 export function eliminarGasto(id: string): void {
   gastos.set(gastos().filter((gasto) => gasto.id !== id));
 }
+
+export function guardarCategoria(categoria: CategoriaMemoria): void {
+  const porId = new Map<string, CategoriaMemoria>();
+  for (const existente of categorias()) {
+    porId.set(existente.id, existente);
+  }
+  porId.set(categoria.id, categoria);
+  categorias.set([...porId.values()]);
+}
+
+export function eliminarCategoria(id: string): void {
+  categorias.set(categorias().filter((categoria) => categoria.id !== id));
+}
+
+export function guardarSubcategoria(subcategoria: SubcategoriaMemoria): void {
+  const porId = new Map<string, SubcategoriaMemoria>();
+  for (const existente of subcategorias()) {
+    porId.set(existente.id, existente);
+  }
+  porId.set(subcategoria.id, subcategoria);
+  subcategorias.set([...porId.values()]);
+}
+
+export function eliminarSubcategoria(id: string): void {
+  subcategorias.set(subcategorias().filter((subcategoria) => subcategoria.id !== id));
+}
+
+export function sembrarCatalogoDefault(): void {
+  if (categorias().length === 0) {
+    for (const nombre of CATEGORIAS_DEFAULT) {
+      guardarCategoria({ id: nuevaId('categoria'), nombre, actualizadoEn: Date.now() });
+    }
+  }
+}
+
+sembrarCatalogoDefault();

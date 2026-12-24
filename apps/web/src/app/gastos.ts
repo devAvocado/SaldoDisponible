@@ -1,14 +1,21 @@
 import { Component, computed, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import {
-  CATEGORIAS_DEFAULT,
   crearGasto,
   crearMoneda,
   totalDeGastosPorMoneda,
 } from '@saldo-disponible/domain';
 import type { Currency, Money } from '@saldo-disponible/domain';
-import { agregarGastos, cuentas as cuentasEstado, gastos as gastosEstado, nuevaId } from './estado-memoria';
-import type { GastoMemoria } from './estado-memoria';
+import {
+  categorias as categoriasEstado,
+  subcategorias as subcategoriasEstado,
+  agregarGastos,
+  cuentas as cuentasEstado,
+  eliminarGasto,
+  gastos as gastosEstado,
+  nuevaId,
+} from './estado-memoria';
+import type { GastoMemoria, SubcategoriaMemoria } from './estado-memoria';
 
 function formatearDinero(monto: Money): string {
   if (monto.currency === 'USD') {
@@ -59,6 +66,21 @@ function fechaDelInput(texto: string): number | null {
   return ms;
 }
 
+function fechaComoTexto(ms: number): string {
+  const momento = new Date(ms);
+  const anio = momento.getUTCFullYear();
+  const mes = String(momento.getUTCMonth() + 1).padStart(2, '0');
+  const dia = String(momento.getUTCDate()).padStart(2, '0');
+  return `${anio}-${mes}-${dia}`;
+}
+
+function textoDeMontoOriginal(monto: Money): string {
+  if (monto.currency === 'USD') {
+    return (monto.amount / 100).toFixed(2);
+  }
+  return String(monto.amount);
+}
+
 function hoyComoTexto(): string {
   const hoy = new Date();
   const anio = hoy.getFullYear();
@@ -85,9 +107,13 @@ function textoOpcional(valor: string): string | undefined {
   templateUrl: './gastos.html',
 })
 export class Gastos {
-  protected readonly categorias = CATEGORIAS_DEFAULT;
+  protected readonly categorias = categoriasEstado;
+  protected readonly subcategorias = subcategoriasEstado;
   protected readonly cuentas = cuentasEstado;
   protected readonly gastos = gastosEstado;
+  protected readonly editandoId = signal<string | null>(null);
+  protected readonly montoOriginal = signal<number | null>(null);
+  protected readonly confirmacionPendiente = signal<string | null>(null);
   protected readonly totales = computed(() =>
     totalDeGastosPorMoneda(this.gastos().map((gasto) => gasto.monto)).map(formatearDinero),
   );
@@ -183,6 +209,79 @@ export class Gastos {
     this.verTodoComercio.set(false);
   }
 
+  protected subcategoriasDeCategoriaSel(): SubcategoriaMemoria[] {
+    const categoriaSel = this.categoriaSel();
+    if (categoriaSel === null) {
+      return [];
+    }
+    const categoriaCatalogo = this.categorias().find((existente) => existente.nombre === categoriaSel);
+    if (categoriaCatalogo === undefined) {
+      return [];
+    }
+    return this.subcategorias().filter((existente) => existente.categoriaId === categoriaCatalogo.id);
+  }
+
+  protected subcategoriaFueraDeCatalogo(): boolean {
+    const texto = this.textoSubcategoria.trim();
+    if (texto === '') {
+      return false;
+    }
+    return !this.subcategoriasDeCategoriaSel().some((existente) => existente.nombre === texto);
+  }
+
+  protected alternarSubcategoria(nombre: string): void {
+    this.textoSubcategoria = this.textoSubcategoria === nombre ? '' : nombre;
+    this.aviso.set(null);
+  }
+
+  protected montoModificado(): boolean {
+    if (this.editandoId() === null || this.montoOriginal() === null) {
+      return false;
+    }
+    const cuenta = this.cuentas().find((existente) => existente.id === this.cuentaId());
+    if (cuenta === undefined) {
+      return false;
+    }
+    const monto = parsearMonto(this.textoMonto, cuenta.saldoInicial.currency);
+    return monto !== null && monto !== this.montoOriginal();
+  }
+
+  protected editar(gasto: GastoMemoria): void {
+    this.editandoId.set(gasto.id);
+    const cuenta = this.cuentas().find((existente) => existente.id === gasto.cuentaId);
+    if (cuenta !== undefined) {
+      this.cuentaId.set(gasto.cuentaId);
+    }
+    this.textoMonto = textoDeMontoOriginal(gasto.monto);
+    this.textoFecha = fechaComoTexto(gasto.fecha);
+    this.categoriaSel.set(gasto.categoria);
+    this.textoSubcategoria = gasto.subcategoria ?? '';
+    this.textoDetalle = gasto.detalle ?? '';
+    this.textoComercio = gasto.comercio ?? '';
+    this.montoOriginal.set(gasto.monto.amount);
+    this.confirmacionPendiente.set(null);
+    this.aviso.set(null);
+  }
+
+  protected eliminar(gasto: GastoMemoria): void {
+    if (this.confirmacionPendiente() !== gasto.id) {
+      this.confirmacionPendiente.set(gasto.id);
+      return;
+    }
+    eliminarGasto(gasto.id);
+    this.confirmacionPendiente.set(null);
+    if (this.editandoId() === gasto.id) {
+      this.editandoId.set(null);
+      this.montoOriginal.set(null);
+      this.textoMonto = '';
+      this.textoFecha = hoyComoTexto();
+      this.textoSubcategoria = '';
+      this.textoDetalle = '';
+      this.textoComercio = '';
+      this.aviso.set(null);
+    }
+  }
+
   protected guardar(): void {
     const cuenta = this.cuentas().find((existente) => existente.id === this.cuentaId());
     if (cuenta === undefined) {
@@ -210,7 +309,7 @@ export class Gastos {
     }
     try {
       const gasto = crearGasto(
-        nuevaId('gasto'),
+        this.editandoId() ?? nuevaId('gasto'),
         crearMoneda(cuenta.saldoInicial.currency, monto),
         cuenta.id,
         fecha,
@@ -230,12 +329,16 @@ export class Gastos {
           ...(gasto.subcategoria !== undefined ? { subcategoria: gasto.subcategoria } : {}),
           ...(gasto.detalle !== undefined ? { detalle: gasto.detalle } : {}),
           ...(gasto.comercio !== undefined ? { comercio: gasto.comercio } : {}),
+          actualizadoEn: gasto.actualizadoEn,
         }),
       ]);
       this.textoMonto = '';
       this.textoSubcategoria = '';
       this.textoDetalle = '';
       this.textoComercio = '';
+      this.editandoId.set(null);
+      this.montoOriginal.set(null);
+      this.confirmacionPendiente.set(null);
       this.aviso.set(null);
     } catch {
       this.aviso.set('El gasto no se pudo registrar: revisa los campos.');

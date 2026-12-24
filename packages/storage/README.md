@@ -18,12 +18,21 @@ Contratos de almacenamiento (puertos hexagonales) y adapters de datos.
   (HU-10), espejo del `Cuenta`: `id`, `libroId`, `cuentaId`, `monto` entero,
   `moneda`, `frecuencia`, `fechaInicio` y `actualizadoEn` para LWW. La
   generación de instancias la hace el dominio; el contrato solo persiste la serie.
+- `src/catalogo.ts` — los tipos `Categoria` y `Subcategoria` del contrato
+  (HU-13): catálogo de categorías y subcategorías personalizadas por libro.
+  `Categoria`: `id`, `libroId`, `nombre` y `actualizadoEn` para LWW.
+  `Subcategoria`: espejo con `categoriaId` (n:1 con su categoría). El gasto
+  sigue guardando `categoria`/`subcategoria` como texto libre sin FK: borrar una
+  entrada del catálogo no toca el historial.
 - `src/contratos.ts` — los dos puertos: `OnlineAdapter` y `LocalStore`, más el
   tipo `ResultadoPush` del push por registro. El `LocalStore` incluye el CRUD de
-  cuenta (`guardarCuenta`/`obtenerCuentasPorLibro`/`eliminarCuenta`) y el de
+  cuenta (`guardarCuenta`/`obtenerCuentasPorLibro`/`eliminarCuenta`), el de
   serie de ingresos recurrentes
   (`guardarIngresoRecurrente`/`obtenerIngresosRecurrentesPorLibro`/
-  `eliminarIngresoRecurrente`).
+  `eliminarIngresoRecurrente`) y el del catálogo de categorías y subcategorías
+  de HU-13 (`guardarCategoria`/`obtenerCategoriasPorLibro`/`eliminarCategoria`
+  y `guardarSubcategoria`/`obtenerSubcategoriasPorLibro`/
+  `eliminarSubcategoria`).
 - `src/index.ts` — re-exporta todo (la interfaz pública del paquete).
 - `src/registry.ts` — la selección de adapter: valida `storage.config.json` y
   resuelve las instancias por nombre desde fábricas que inyecta la app (el
@@ -37,9 +46,12 @@ Contratos de almacenamiento (puertos hexagonales) y adapters de datos.
   idempotente por registro y persistencia pura; más las 4 condiciones de cuenta
   de HU-09, las 3 de ingresos de HU-10: roundtrip de los campos nuevos de
   `Registro`, CRUD de serie por libro y CHECKs de entero + LWW de una sola
-  sentencia por guardar de serie, y las 2 de campos de gasto de HU-12: el
+  sentencia por guardar de serie, las 2 de campos de gasto de HU-12: el
   roundtrip de los cuatro campos nuevos de `Registro` y que un registro sin
-  ellos — un ingreso — siga funcionando). Se consume por el
+  ellos — un ingreso — siga funcionando, y las 5 del catálogo de HU-13: CRUD de
+  categoría y de subcategoría por libro con LWW y una sola sentencia por
+  guardar de cada una, y que eliminar una categoría/subcategoría no toque el
+  historial de gastos que conservan su etiqueta de texto). Se consume por el
   subpath `@saldo-disponible/storage/conformance-tests` y **nunca se
   re-exporta desde `src/index.ts`** (trae `node:test`, que rompería los bundles
   de Metro del móvil). Se mantiene al día en la misma edición que cambie el
@@ -104,6 +116,19 @@ con id determinista `${serieId}#${indice}`. El `OnlineAdapter` **no cambia**: el
 sync solo mueve `Registro`; la sincronización de la serie en modo pareja es una
 HU futura, fuera de alcance.
 
+## El catálogo de categorías (`Categoria`/`Subcategoria`)
+
+El catálogo de categorías y subcategorías personalizadas (HU-13) son tipos
+propio del contrato con el mismo patrón de scope que `Registro`, `Cuenta` y
+`IngresoRecurrente`. `Categoria`: `id`, `libroId`, `nombre` y `actualizadoEn`
+para LWW (renombrar es el mismo `id` con un `nombre` nuevo y un
+`actualizadoEn` nuevo). `Subcategoria`: espejo con `categoriaId` (n:1 con su
+categoría). El contrato solo persiste el catálogo: la semilla desde
+`CATEGORIAS_DEFAULT` del dominio la hace la UI al abrir la pantalla de gestión
+(sin regla nueva en el contrato). El gasto sigue guardando `categoria` y
+`subcategoria` como texto libre (sin FK al catálogo): eliminar una entrada del
+catálogo no toca el historial de gastos.
+
 ## Los puertos
 
 ### `LocalStore` (store offline)
@@ -122,6 +147,17 @@ HU futura, fuera de alcance.
   HU-10).
 - `obtenerIngresosRecurrentesPorLibro(libroId)` — todas las series de un scope.
 - `eliminarIngresoRecurrente(serieId)` — borra una serie por `id`.
+- `guardarCategoria(categoria)` — upsert por `id` con LWW de `actualizadoEn`,
+  una sola sentencia por llamada (mismo patrón que `guardar`; HU-13).
+- `obtenerCategoriasPorLibro(libroId)` — todas las categorías de un scope.
+- `eliminarCategoria(categoriaId)` — borra una categoría por `id` (las
+  subcategorías que la referencian quedan huérfanas en el store; la cascada la
+  hace la UI al eliminar una categoría del catálogo).
+- `guardarSubcategoria(subcategoria)` — upsert por `id` con LWW de
+  `actualizadoEn`, una sola sentencia por llamada (mismo patrón que `guardar`;
+  HU-13).
+- `obtenerSubcategoriasPorLibro(libroId)` — todas las subcategorías de un scope.
+- `eliminarSubcategoria(subcategoriaId)` — borra una subcategoría por `id`.
 
 ### `OnlineAdapter` (DBs en la nube)
 

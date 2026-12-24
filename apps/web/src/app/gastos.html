@@ -14,6 +14,12 @@
             · {{ gasto.comercio }}
           }
         </p>
+        <div class="acciones">
+          <button type="button" class="secundario" (click)="editar(gasto)">Editar</button>
+          <button type="button" class="secundario" (click)="eliminar(gasto)">
+            {{ confirmacionPendiente() === gasto.id ? '¿Seguro?' : 'Eliminar' }}
+          </button>
+        </div>
       </div>
     }
     <h3>Por comercio</h3>
@@ -74,15 +80,37 @@
         {{ cuenta.nombre }}
       </button>
     }
+    @if (montoModificado()) {
+      <p class="error">
+        Estás corrigiendo el monto de un gasto ya registrado. La edición está pensada para
+        corregir errores con datos reales: si cambias números para "mejorar" el historial, los
+        insights de gasto y las comparativas se contaminarían. Si es una corrección real de tus
+        datos, guarda con confianza.
+      </p>
+    }
     <p class="notas">Categoría del gasto</p>
     <div class="selector">
-      @for (nombre of categorias; track nombre) {
-        <button type="button" [class.secundario]="categoriaSel() !== nombre" (click)="seleccionarCategoria(nombre)">
-          {{ nombre }}
+      @for (categoria of categorias(); track categoria.id) {
+        <button type="button" [class.secundario]="categoriaSel() !== categoria.nombre" (click)="seleccionarCategoria(categoria.nombre)">
+          {{ categoria.nombre }}
         </button>
       }
     </div>
-    <input type="text" name="subcategoria" placeholder="Subcategoría (opcional)" [(ngModel)]="textoSubcategoria" />
+    @if (categoriaSel() !== null) {
+      <p class="notas">Subcategoría (opcional)</p>
+      <div class="selector">
+        @for (subcategoria of subcategoriasDeCategoriaSel(); track subcategoria.id) {
+          <button type="button" [class.secundario]="textoSubcategoria !== subcategoria.nombre" (click)="alternarSubcategoria(subcategoria.nombre)">
+            {{ subcategoria.nombre }}
+          </button>
+        }
+        @if (subcategoriaFueraDeCatalogo()) {
+          <button type="button" (click)="alternarSubcategoria(textoSubcategoria)">
+            {{ textoSubcategoria }}
+          </button>
+        }
+      </div>
+    }
     <input type="text" name="detalle" placeholder="Detalle (opcional)" [(ngModel)]="textoDetalle" />
     <input type="text" name="comercio" placeholder="Comercio o establecimiento (opcional)" [(ngModel)]="textoComercio" />
     <input

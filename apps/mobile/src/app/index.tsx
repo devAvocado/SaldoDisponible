@@ -89,6 +89,10 @@ export default function Cuentas() {
         </View>
       ))}
       <Boton onPress={() => router.push('/ingresos')}>Ingresos</Boton>
+      <Boton onPress={() => router.push('/gastos')}>Gastos</Boton>
+      <Boton onPress={() => router.push('/categorias')} variante="secundario">
+        Categorías
+      </Boton>
       <Boton onPress={() => router.push('/cuenta')} variante="secundario">
         Nueva cuenta
       </Boton>

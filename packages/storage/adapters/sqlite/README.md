@@ -11,12 +11,16 @@ tests headless: la persistencia offline del dispositivo, dinero entero en
   con el driver, nunca con el motor directo.
 - `src/sqlite.ts` — `SqliteLocalStore`: implementa el puerto `LocalStore` del
   contrato (`guardar`, `obtenerPorLibro`, `obtenerCambiosDesde`, `eliminar`, el
-  CRUD de cuenta de HU-09 y el de serie de ingresos de HU-10:
+  CRUD de cuenta de HU-09, el de serie de ingresos de HU-10:
   `guardarIngresoRecurrente`, `obtenerIngresosRecurrentesPorLibro`,
-  `eliminarIngresoRecurrente`) y crea el esquema de las tablas `registros`,
-  `cuentas` e `ingresos_recurrentes` al instanciarse. La tabla `registros`
-  lleva desde HU-12 las cuatro columnas de gasto (`categoria`, `subcategoria`,
-  `detalle` y `comercio`, todas nullable TEXT).
+  `eliminarIngresoRecurrente` y el del catálogo de categorías y subcategorías
+  de HU-13: `guardarCategoria`, `obtenerCategoriasPorLibro`,
+  `eliminarCategoria`, `guardarSubcategoria`, `obtenerSubcategoriasPorLibro`,
+  `eliminarSubcategoria`) y crea el esquema de las tablas `registros`,
+  `cuentas`, `ingresos_recurrentes`, `categorias` y `subcategorias` al
+  instanciarse. La tabla `registros` lleva desde HU-12 las cuatro columnas de
+  gasto (`categoria`, `subcategoria`, `detalle` y `comercio`, todas nullable
+  TEXT).
 - `src/expo.ts` — `abrirSqliteExpo(nombreBaseDatos)`: el driver de producción
   sobre expo-sqlite (`openDatabaseSync` y la API sync del SDK 58: `execSync`,
   `runSync`, `getAllSync`, `closeSync`, verificada contra docs.expo.dev). Se
@@ -35,9 +39,11 @@ tests headless: la persistencia offline del dispositivo, dinero entero en
 - `test/migracion.test.ts` — las condiciones de las migraciones de esquema: una
   DB creada con el esquema v1 se abre, se migran las columnas nuevas de
   `registros` con sus defaults y `PRAGMA user_version` queda en la versión
-  final; una DB v2 (pre-HU-12) se migra a v3 con las cuatro columnas de gasto
-  nullable (sin defaults falsos); una DB fresh ya nace en la versión actual y
-  reabrir una DB ya migrada no re-ejecuta nada.
+  final (v4 desde HU-13); una DB v2 (pre-HU-12) se migra a v4 con las cuatro
+  columnas de gasto nullable (sin defaults falsos); una DB v3 (pre-HU-13) se
+  migra a v4 con las tablas `categorias` y `subcategorias` y el historial de
+  gastos intacto; una DB fresh ya nace en la versión actual y reabrir una DB ya
+  migrada no re-ejecuta nada.
 
 ## Decisiones y reglas
 
@@ -74,18 +80,31 @@ tests headless: la persistencia offline del dispositivo, dinero entero en
   `fecha` de `registros`), `cuentaId TEXT NOT NULL`, `moneda` y `libroId` por
   serie y `actualizadoEn` para LWW. `guardarIngresoRecurrente` es un upsert de
   una sola sentencia con el mismo guard LWW; índice `(libroId)`.
-- La migración de esquema usa `PRAGMA user_version` (v3 desde HU-12): una DB
-  fresh ya nace en v3. Una DB v1 (pre-HU-10) se abre con las columnas nuevas de
+- Las tablas `categorias` y `subcategorias` (HU-13) espejan el patrón de cuenta:
+  `id TEXT PRIMARY KEY`, `libroId TEXT NOT NULL`, `nombre TEXT NOT NULL`,
+  `actualizadoEn INTEGER` con CHECK de entero y índice `(libroId)` para la
+  lectura por scope. La subcategoría lleva además `categoriaId TEXT NOT NULL`
+  (n:1 con su categoría). `guardarCategoria` y `guardarSubcategoria` son upserts
+  de una sola sentencia con el mismo guard LWW
+  (`excluded.actualizadoEn >= <tabla>.actualizadoEn`). Sin FK entre tablas ni
+  con `registros`: el gasto conserva su etiqueta de texto al borrar del catálogo
+  (borrado lógico) y la cascada de subcategorías al borrar una categoría la hace
+  la UI, no el store.
+- La migración de esquema usa `PRAGMA user_version` (v4 desde HU-13): una DB
+  fresh ya nace en v4. Una DB v1 (pre-HU-10) se abre con las columnas nuevas de
   `registros` vía `ALTER TABLE ... ADD COLUMN ... DEFAULT ...` (las tres columnas
   en una sola sentencia: `tipoDeMovimiento` default `'gasto'` porque los
   registros existentes son gastos, `fecha` default 0 y `cuentaId` default `''`),
-  y una DB v2 (pre-HU-12) se migra a v3 con las cuatro columnas de gasto
-  nullable en una sola sentencia (`ALTER TABLE ... ADD COLUMN categoria/subcategoria/
+  una DB v2 (pre-HU-12) se migra a v3 con las cuatro columnas de gasto nullable
+  en una sola sentencia (`ALTER TABLE ... ADD COLUMN categoria/subcategoria/
   detalle/comercio TEXT`, sin defaults falsos: los registros existentes son
-  ingresos o gastos sin comercio y no se inventa un valor). `user_version` queda
-  en la versión final y reabrir una DB ya migrada no ejecuta nada. La mecánica
-  se verificó con probes de `node:sqlite` y queda cubierta por
-  `test/migracion.test.ts`.
+  ingresos o gastos sin comercio y no se inventa un valor) y una DB v3
+  (pre-HU-13) se abre con las tablas del catálogo nuevas — `ESQUEMA` se ejecuta
+  incondicionalmente en toda apertura, así que `CREATE TABLE IF NOT EXISTS`
+  crea `categorias` y `subcategorias` en todo camino y `user_version` sube a 4.
+  `user_version` queda en la versión final y reabrir una DB ya migrada no
+  ejecuta nada. La mecánica se verificó con probes de `node:sqlite` y queda
+  cubierta por `test/migracion.test.ts`.
 - Validación de enteros en el adapter (`Number.isSafeInteger` para `monto` y
   `actualizadoEn`; el error contiene la palabra "entero" y la suite la
   verifica): el dinero va en minor units enteras por moneda y los timestamps en

@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { router, useFocusEffect } from 'expo-router';
-import { View } from 'react-native';
+import { Alert, View } from 'react-native';
 import { crearMoneda, totalDeGastosPorMoneda } from '@saldo-disponible/domain';
 import type { Money } from '@saldo-disponible/domain';
 import type { Cuenta, Registro } from '@saldo-disponible/storage';
@@ -58,6 +58,30 @@ export default function Gastos() {
   const ordenados = [...gastos].sort((a, b) => b.fecha - a.fecha || a.id.localeCompare(b.id));
   const comercios = nombresDeComercio(gastos);
 
+  async function eliminarGasto(registro: Registro): Promise<void> {
+    try {
+      await store.eliminar(registro.id);
+      await recargar();
+    } catch {
+      setError('No pudimos eliminar el gasto en este dispositivo. Inténtalo de nuevo.');
+    }
+  }
+
+  function confirmarEliminacion(registro: Registro): void {
+    Alert.alert(
+      'Eliminar gasto',
+      'Se eliminará de tu historial en este dispositivo. Si lo necesitas, puedes volver a registrarlo.',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Eliminar',
+          style: 'destructive',
+          onPress: () => void eliminarGasto(registro),
+        },
+      ],
+    );
+  }
+
   return (
     <Pantalla>
       <Titulo>Gastos</Titulo>
@@ -78,6 +102,20 @@ export default function Gastos() {
             {registro.categoria === undefined ? 'Sin categoría' : registro.categoria}
             {registro.comercio !== undefined ? ` · ${registro.comercio}` : ''}
           </Texto>
+          <View style={{ flexDirection: 'row', gap: ESPACIADO.md }}>
+            <Boton
+              onPress={() => router.push(`/gasto?id=${registro.id}`)}
+              variante="secundario"
+            >
+              Editar
+            </Boton>
+            <Boton
+              onPress={() => confirmarEliminacion(registro)}
+              variante="secundario"
+            >
+              Eliminar
+            </Boton>
+          </View>
         </View>
       ))}
       <Titulo>Por comercio</Titulo>

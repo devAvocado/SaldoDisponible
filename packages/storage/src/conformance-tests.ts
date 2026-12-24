@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Currency, Frecuencia, TipoDeMovimiento } from '@saldo-disponible/domain';
+import type { Categoria, Subcategoria } from './catalogo.ts';
 import type { Cuenta } from './cuentas.ts';
 import type { LocalStore, OnlineAdapter } from './contratos.ts';
 import type { IngresoRecurrente } from './ingresos-recurrentes.ts';
@@ -52,6 +53,20 @@ function cuenta(
     ...(montoMinimo !== undefined ? { montoMinimo } : {}),
     actualizadoEn,
   });
+}
+
+function categoria(id: string, libroId: string, nombre: string, actualizadoEn = 1_000): Categoria {
+  return Object.freeze({ id, libroId, nombre, actualizadoEn });
+}
+
+function subcategoria(
+  id: string,
+  libroId: string,
+  categoriaId: string,
+  nombre: string,
+  actualizadoEn = 1_000,
+): Subcategoria {
+  return Object.freeze({ id, libroId, categoriaId, nombre, actualizadoEn });
 }
 
 export function conformidadLocalStore(obtenerStore: () => LocalStore): void {
@@ -272,6 +287,78 @@ export function conformidadLocalStore(obtenerStore: () => LocalStore): void {
     await store.guardarIngresoRecurrente(serie('serie-4', 'personal', 'cuenta-1', 50, 'CRC', 'semanal', 10_000, 1_500));
     const tras = await store.obtenerIngresosRecurrentesPorLibro('personal');
     assert.equal(tras[0]?.monto, 200);
+  });
+
+  test('CRUD de categoría: crear, leer por libro y eliminar', async () => {
+    const store = obtenerStore();
+    const cat = categoria('cat-1', 'personal', 'Comestible');
+    await store.guardarCategoria(cat);
+    const porLibro = await store.obtenerCategoriasPorLibro('personal');
+    assert.equal(porLibro.length, 1);
+    assert.deepEqual(porLibro[0], cat);
+    await store.guardarCategoria(categoria('cat-2', 'conjunto', 'Transporte'));
+    assert.equal((await store.obtenerCategoriasPorLibro('personal')).length, 1);
+    await store.eliminarCategoria('cat-1');
+    assert.equal((await store.obtenerCategoriasPorLibro('personal')).length, 0);
+    assert.equal((await store.obtenerCategoriasPorLibro('conjunto')).length, 1);
+  });
+
+  test('categoría con last-write-wins por actualizadoEn y una sola sentencia por guardar', async () => {
+    const store = obtenerStore();
+    await store.guardarCategoria(categoria('cat-3', 'personal', 'Comestible', 1_000));
+    await store.guardarCategoria(categoria('cat-3', 'personal', 'Alimentos', 2_000));
+    const porLibro = await store.obtenerCategoriasPorLibro('personal');
+    assert.equal(porLibro.length, 1);
+    assert.equal(porLibro[0]?.nombre, 'Alimentos');
+    assert.equal(porLibro[0]?.actualizadoEn, 2_000);
+    await store.guardarCategoria(categoria('cat-3', 'personal', 'Comestible', 1_500));
+    const tras = await store.obtenerCategoriasPorLibro('personal');
+    assert.equal(tras[0]?.nombre, 'Alimentos');
+  });
+
+  test('CRUD de subcategoría: crear, leer por libro y eliminar', async () => {
+    const store = obtenerStore();
+    await store.guardarCategoria(categoria('cat-1', 'personal', 'Comestible'));
+    const sub = subcategoria('sub-1', 'personal', 'cat-1', 'Café');
+    await store.guardarSubcategoria(sub);
+    const porLibro = await store.obtenerSubcategoriasPorLibro('personal');
+    assert.equal(porLibro.length, 1);
+    assert.deepEqual(porLibro[0], sub);
+    await store.guardarSubcategoria(subcategoria('sub-2', 'conjunto', 'cat-9', 'Bus'));
+    assert.equal((await store.obtenerSubcategoriasPorLibro('personal')).length, 1);
+    await store.eliminarSubcategoria('sub-1');
+    assert.equal((await store.obtenerSubcategoriasPorLibro('personal')).length, 0);
+    assert.equal((await store.obtenerSubcategoriasPorLibro('conjunto')).length, 1);
+  });
+
+  test('subcategoría con last-write-wins por actualizadoEn', async () => {
+    const store = obtenerStore();
+    await store.guardarSubcategoria(subcategoria('sub-3', 'personal', 'cat-1', 'Café', 1_000));
+    await store.guardarSubcategoria(subcategoria('sub-3', 'personal', 'cat-1', 'Desayuno', 2_000));
+    const porLibro = await store.obtenerSubcategoriasPorLibro('personal');
+    assert.equal(porLibro.length, 1);
+    assert.equal(porLibro[0]?.nombre, 'Desayuno');
+    await store.guardarSubcategoria(subcategoria('sub-3', 'personal', 'cat-1', 'Café', 1_500));
+    const tras = await store.obtenerSubcategoriasPorLibro('personal');
+    assert.equal(tras[0]?.nombre, 'Desayuno');
+  });
+
+  test('eliminar una categoría no toca el historial: el gasto conserva su etiqueta de texto', async () => {
+    const store = obtenerStore();
+    const gasto: Registro = Object.freeze({
+      ...registro('gas-cat', 'personal', 'CRC', 1500, 1_000),
+      categoria: 'Comestible',
+      subcategoria: 'Café',
+    });
+    await store.guardar(gasto);
+    await store.guardarCategoria(categoria('cat-1', 'personal', 'Comestible'));
+    await store.guardarSubcategoria(subcategoria('sub-1', 'personal', 'cat-1', 'Café'));
+    await store.eliminarCategoria('cat-1');
+    await store.eliminarSubcategoria('sub-1');
+    const todos = await store.obtenerPorLibro('personal');
+    assert.deepEqual(todos[0], gasto);
+    assert.equal((await store.obtenerCategoriasPorLibro('personal')).length, 0);
+    assert.equal((await store.obtenerSubcategoriasPorLibro('personal')).length, 0);
   });
 }
 

@@ -1,3 +1,4 @@
+import type { Categoria, Subcategoria } from './catalogo.ts';
 import type { Cuenta } from './cuentas.ts';
 import type { IngresoRecurrente } from './ingresos-recurrentes.ts';
 import type { Registro, UsuarioId } from './registro.ts';
@@ -13,6 +14,12 @@ export interface LocalStore {
   guardarIngresoRecurrente(serie: IngresoRecurrente): Promise<void>;
   obtenerIngresosRecurrentesPorLibro(libroId: string): Promise<IngresoRecurrente[]>;
   eliminarIngresoRecurrente(serieId: string): Promise<void>;
+  guardarCategoria(categoria: Categoria): Promise<void>;
+  obtenerCategoriasPorLibro(libroId: string): Promise<Categoria[]>;
+  eliminarCategoria(categoriaId: string): Promise<void>;
+  guardarSubcategoria(subcategoria: Subcategoria): Promise<void>;
+  obtenerSubcategoriasPorLibro(libroId: string): Promise<Subcategoria[]>;
+  eliminarSubcategoria(subcategoriaId: string): Promise<void>;
 }
 
 export interface ResultadoPush {

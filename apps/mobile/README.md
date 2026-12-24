@@ -11,7 +11,8 @@ plano. Sin sección `online` en `storage.config.json`, funciona 100% offline.
   primer plano y `userInterfaceStyle: "automatic"`), `index.tsx` (lista de
   cuentas con totales por moneda del dominio y estimación anual como texto de
   apoyo, ⚠️ informativa; al entrar a primer plano corre el generador de
-  ingresos vencidos y tiene botón a la pantalla de ingresos), `cuenta.tsx`
+  ingresos vencidos y tiene botones a las pantallas de ingresos, gastos y
+  categorías), `cuenta.tsx`
   (alta/edición/eliminación con selector de moneda ₡/$ y campos opcionales de
   tasa y monto mínimo), `ingresos.tsx` (lista de ingresos con totales por
   moneda del dominio, sección "Series recurrentes" con editar/eliminar y
@@ -27,10 +28,26 @@ plano. Sin sección `online` en `storage.config.json`, funciona 100% offline.
   `gastos.tsx` (lista de gastos con totales por moneda del dominio, cada gasto
   con fecha, cuenta, categoría y comercio, y una sección "Por comercio" que
   agrupa los comercios con compras y lleva un botón a la pantalla de comercio;
-  botón "Nuevo gasto"), `gasto.tsx` (alta de gasto: cuenta que paga el gasto,
-  monto, categoría obligatoria seleccionada de `CATEGORIAS_DEFAULT`, y
-  subcategoría/detalle/comercio opcionales de texto libre; fecha con
-  `@react-native-community/datetimepicker` en modo `date`, hoy por defecto) y
+  botones Editar/Eliminar por gasto — la eliminación confirma con el
+  mini-diálogo `Alert.alert` de React Native, sin deps nuevas y compatible con
+  Expo Go; botón "Nuevo gasto"), `gasto.tsx` (alta y edición de gasto — edición
+  con el parámetro `id`: el guardado es un upsert con el mismo id y un
+  `actualizadoEn` nuevo; cuenta que paga el gasto, monto, categoría obligatoria
+  del catálogo con picker de botones y subcategoría opcional con picker de las
+  subcategorías de la categoría seleccionada — una subcategoría guardada fuera
+  del catálogo se muestra como botón propio y se puede limpiar; detalle/comercio
+  opcionales de texto libre; fecha con
+  `@react-native-community/datetimepicker` en modo `date`, hoy por defecto. Al
+  editar se muestra un banner pasivo de corrección de datos reales solo si el
+  monto difiere del original — editar categoría o comercio no lo dispara),
+  `categorias.tsx` (gestión del catálogo de categorías y subcategorías, HU-13:
+  alta/edición/eliminación de categorías con el picker de subcategorías de cada
+  una y de subcategorías sueltas; eliminar una categoría arrastra sus
+  subcategorías en la UI y nunca toca el historial de gastos — los gastos
+  conservan sus etiquetas de texto libre; el sembrado del catálogo por defecto
+  corre al abrir la pantalla con foco) y `semillas.ts`
+  (`sembrarCatalogoDefault(store, libroId)`: idempotente, solo si el catálogo
+  del libro está vacío, con los nombres de `CATEGORIAS_DEFAULT` del dominio) y
   `comercio.tsx` (drill-down por comercio: compras del mes actual en UTC con un
   toggle "Ver todas las compras" como estado local del componente) y
   `auth.tsx` (la UI mínima de auth de HU-07: registro/login,
