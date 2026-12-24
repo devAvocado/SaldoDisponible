@@ -19,11 +19,12 @@ hay fallback).
   memoria y es **transicional hasta HU-101** (el adapter `postgres` de
   `OnlineAdapter` le da persistencia vía `storage.config.json`).
 - `src/app/estado-memoria.ts` — el estado compartido en memoria de la app
-  (signals de cuentas e ingresos, generador de ids `nuevaId(prefijo)`,
+  (signals de cuentas, ingresos y gastos, generador de ids `nuevaId(prefijo)`,
   `agregarIngresos` con dedupe por id — que también sirve de upsert para editar
-  un ingreso existente — y `eliminarIngreso(id)`): es lo que hoy hace de
-  "persistencia" transicional de web; cuando llegue HU-101 se sustituye por el
-  adapter `postgres` del `OnlineAdapter`.
+  un ingreso existente —, `eliminarIngreso(id)`, `agregarGastos` con dedupe por
+  id y `eliminarGasto(id)`): es lo que hoy hace de "persistencia" transicional
+  de web; cuando llegue HU-101 se sustituye por el adapter `postgres` del
+  `OnlineAdapter`.
 - `src/app/ingresos.ts` + `src/app/ingresos.html` + `src/app/ingresos.css` —
   ingresos puntuales y recurrentes (HU-10, con edición y eliminación de HU-11):
   lista con fecha, cuenta destino y totales por moneda vía
@@ -40,6 +41,18 @@ hay fallback).
   **transicional hasta HU-101**; la edición de cualquier ingreso (sin restricción
   de instancias de serie, que solo aplica en mobile) es la divergencia
   transicional documentada de HU-11.
+- `src/app/gastos.ts` + `src/app/gastos.html` + `src/app/gastos.css` — gastos con
+  comercio (HU-12, cableado como `<app-gastos />` en `app.html`): lista con fecha,
+  cuenta, categoría y comercio, totales por moneda vía `totalDeGastosPorMoneda`,
+  formulario de alta (cuenta que paga el gasto, monto, categoría obligatoria
+  seleccionada de `CATEGORIAS_DEFAULT`, subcategoría/detalle/comercio opcionales y
+  fecha nativa `<input type="date">`) y el drill-down por comercio como signals del
+  componente (`comercioSel` y `verTodoComercio`, sin router): compras del mes
+  actual en UTC con un toggle "Ver todas las compras". Los helpers de presentación
+  (`formatearDinero`, `parsearMonto`, `formatearFecha`, `fechaDelInput`) se
+  espejan localmente como en `ingresos.ts`. El estado es **transicional hasta
+  HU-101** (signals en memoria, se pierden al recargar la página); la persistencia
+  real llega con el adapter `postgres`.
 - `src/app/servicio-auth.ts` — servicio Angular que instancia el servicio de
   auth (`@saldo-disponible/auth`) con las credenciales del environment; sin
   credenciales queda `null` y la app funciona sin cuenta.

@@ -22,6 +22,8 @@ export type {
   IngresoRecurrente,
   InstanciaIngreso,
 } from './ingresos.ts';
+export { crearGasto, CATEGORIAS_DEFAULT, totalDeGastosPorMoneda } from './gastos.ts';
+export type { Gasto } from './gastos.ts';
 
 export function saludoDesdeDominio(): string {
   return 'Hola desde el dominio';

@@ -8,6 +8,9 @@ Contratos de almacenamiento (puertos hexagonales) y adapters de datos.
   el tipo `UsuarioId` nullable. Desde HU-10 cada registro lleva además
   `tipoDeMovimiento` (`'ingreso' | 'gasto'`), `fecha` (milisegundos UTC de
   medianoche del día calendario) y `cuentaId` (la cuenta destino, no nullable).
+  Desde HU-12 los gastos llevan cuatro campos opcionales de texto (`categoria`,
+  `subcategoria`, `detalle` y `comercio`); los ingresos los omiten. Sin cambios
+  de firmas en los puertos: solo se enriquece el tipo `Registro`.
 - `src/cuentas.ts` — el tipo `Cuenta` del contrato (HU-09): `id`, `libroId`,
   `nombre`, `moneda`, `saldoInicial` entero, `tasaAnualPorCiento` y
   `montoMinimo` opcionales y `actualizadoEn` para LWW.
@@ -32,9 +35,11 @@ Contratos de almacenamiento (puertos hexagonales) y adapters de datos.
   cobertura por condición del contrato (dinero entero por moneda, `currency` por
   registro, `book_id`, LWW con `updated_at`, pull desde timestamp, push
   idempotente por registro y persistencia pura; más las 4 condiciones de cuenta
-  de HU-09 y las 3 de ingresos de HU-10: roundtrip de los campos nuevos de
+  de HU-09, las 3 de ingresos de HU-10: roundtrip de los campos nuevos de
   `Registro`, CRUD de serie por libro y CHECKs de entero + LWW de una sola
-  sentencia por guardar de serie). Se consume por el
+  sentencia por guardar de serie, y las 2 de campos de gasto de HU-12: el
+  roundtrip de los cuatro campos nuevos de `Registro` y que un registro sin
+  ellos — un ingreso — siga funcionando). Se consume por el
   subpath `@saldo-disponible/storage/conformance-tests` y **nunca se
   re-exporta desde `src/index.ts`** (trae `node:test`, que rompería los bundles
   de Metro del móvil). Se mantiene al día en la misma edición que cambie el
@@ -61,6 +66,15 @@ reescritura):
 | `tipoDeMovimiento` | `'ingreso' \| 'gasto'` | Discriminador ingreso/gasto (HU-10). El campo `tipo` queda reservado para categorías de gasto (HU-12/HU-13). El tipo vive en el dominio (`ingresos.ts`) y el storage lo importa como tipo. |
 | `fecha` | `number` | Milisegundos UTC de medianoche del día calendario del registro (HU-10): determinista, sin ambigüedad de timezone y CHECKeable en el adapter. |
 | `cuentaId` | `string` | Cuenta destino del registro (HU-10), no nullable. |
+| `categoria` | `string?` | Categoría del gasto (HU-12), obligatoria para gastos; los ingresos la omiten. El gasto guarda el nombre como texto (la lista por defecto `CATEGORIAS_DEFAULT` vive en el dominio y la UI la consume como selección). |
+| `subcategoria` | `string?` | Subcategoría del gasto (HU-12), texto libre opcional. |
+| `detalle` | `string?` | Detalle del gasto (HU-12), texto libre opcional. |
+| `comercio` | `string?` | Comercio del gasto (HU-12), texto libre opcional; las apps agrupan y filtran por comercio como presentación. |
+
+Los cuatro campos de gasto son opcionales en el tipo (los ingresos no los llevan)
+y viajan sin transformación por los dos puertos: la suite de conformidad verifica
+el roundtrip de los campos y que un registro sin ellos (ingreso) siga funcionando.
+Sin cambios de firmas en los puertos: solo se enriquece el tipo `Registro`.
 
 El monto se valida como entero seguro en los adapters (nunca decimales por
 accidente); el contrato es solo el tipo.

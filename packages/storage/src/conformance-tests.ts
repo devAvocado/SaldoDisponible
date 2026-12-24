@@ -207,6 +207,36 @@ export function conformidadLocalStore(obtenerStore: () => LocalStore): void {
     assert.deepEqual(tipos, ['gasto', 'ingreso']);
   });
 
+  test('los campos de gasto (categoría, subcategoría, detalle, comercio) viajan sin transformación', async () => {
+    const store = obtenerStore();
+    const gasto: Registro = Object.freeze({
+      ...registro('gas-campos', 'personal', 'CRC', 1500, 1_000),
+      categoria: 'Comestible',
+      subcategoria: 'Café',
+      detalle: 'Dos cafés y un sándwich',
+      comercio: 'Soda La Chanchita',
+    });
+    await store.guardar(gasto);
+    const todos = await store.obtenerPorLibro('personal');
+    const porId = new Map(todos.map((r) => [r.id, r]));
+    assert.deepEqual(porId.get('gas-campos'), gasto);
+    const cambios = await store.obtenerCambiosDesde('personal', 0);
+    assert.deepEqual(cambios.find((r) => r.id === 'gas-campos'), gasto);
+  });
+
+  test('un registro sin los campos nuevos (ingreso) sigue funcionando', async () => {
+    const store = obtenerStore();
+    const ingreso: Registro = Object.freeze({
+      ...registro('ing-sin-campos', 'personal', 'USD', 250, 2_000, 'ingreso'),
+    });
+    await store.guardar(ingreso);
+    const todos = await store.obtenerPorLibro('personal');
+    const porId = new Map(todos.map((r) => [r.id, r]));
+    assert.deepEqual(porId.get('ing-sin-campos'), ingreso);
+    assert.equal('categoria' in (porId.get('ing-sin-campos') as Registro), false);
+    assert.equal('comercio' in (porId.get('ing-sin-campos') as Registro), false);
+  });
+
   test('CRUD de ingreso recurrente: crear, leer por libro y eliminar', async () => {
     const store = obtenerStore();
     const s = serie('serie-1', 'personal', 'cuenta-1', 5000, 'CRC', 'quincenal', 20_000);
@@ -298,6 +328,22 @@ export function conformidadOnlineAdapter(obtenerAdapter: (usuarioId: UsuarioId) 
     assert.equal(porId.get('ing1')?.fecha, 5_000);
     assert.equal(porId.get('ing1')?.cuentaId, 'cuenta-1');
     assert.equal(porId.get('gas1')?.tipoDeMovimiento, 'gasto');
+    await adapter.desconectar();
+  });
+
+  test('los campos de gasto viajan en push y pull sin transformación', async () => {
+    const adapter = obtenerAdapter(null);
+    await adapter.conectar(null);
+    const gasto: Registro = Object.freeze({
+      ...registro('gas-campos', 'pareja', 'CRC', 1500, 1_000),
+      categoria: 'Comestible',
+      subcategoria: 'Café',
+      detalle: 'Dos cafés y un sándwich',
+      comercio: 'Soda La Chanchita',
+    });
+    await adapter.push([gasto]);
+    const pullados = await adapter.pull('pareja', 0);
+    assert.deepEqual(pullados.find((r) => r.id === 'gas-campos'), gasto);
     await adapter.desconectar();
   });
 }

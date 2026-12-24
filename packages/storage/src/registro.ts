@@ -11,4 +11,8 @@ export interface Registro {
   readonly fecha: number;
   readonly cuentaId: string;
   readonly actualizadoEn: number;
+  readonly categoria?: string;
+  readonly subcategoria?: string;
+  readonly detalle?: string;
+  readonly comercio?: string;
 }

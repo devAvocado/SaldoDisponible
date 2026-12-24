@@ -50,6 +50,19 @@ Reglas puras TS de la app: el único lugar donde vive la lógica de negocio.
   mensual con bisiesto), horizonte fin-del-mes, determinismo de ids y fechas,
   estabilidad de las instancias regeneradas y la convención de ids de
   `esInstanciaDeSerie`.
+- `src/gastos.ts` — gastos con comercio (HU-12): tipo `Gasto` con `crearGasto`
+  (valida id, cuenta, categoría y monto entero positivo; la fecha se normaliza a
+  medianoche UTC del día calendario, mismo patrón que los ingresos). `categoria`
+  es obligatoria y se guarda como texto; `subcategoria`, `detalle` y `comercio`
+  son opcionales (texto libre en HU-12) y solo se incluyen como keys si se
+  proveen. `CATEGORIAS_DEFAULT` es la constante congelada con las 11 categorías
+  por defecto del doc — el gasto guarda el nombre como texto, sin catálogo
+  persistente ni CRUD de categorías (esa gestión es HU-13); la UI de las apps la
+  consume como lista de selección. `totalDeGastosPorMoneda` agrega por moneda
+  sin mezclar, misma técnica que `saldosPorMoneda`.
+- `test/gastos.test.ts` — tests de gastos: validaciones del constructor,
+  normalización de fecha, presencia/ausencia de los opcionales y agregación por
+  moneda.
 
 ## Decisiones y reglas
 
@@ -95,6 +108,10 @@ Reglas puras TS de la app: el único lugar donde vive la lógica de negocio.
   `totalDeIngresosPorMoneda(ingresos)`.
   La moneda del ingreso es la moneda de su cuenta destino: cero conversión
   implícita al asignar.
+- API de gastos (HU-12): `crearGasto(id, monto, cuentaId, fecha, categoria,
+  subcategoria?, detalle?, comercio?, actualizadoEn?)`, la constante
+  `CATEGORIAS_DEFAULT` y `totalDeGastosPorMoneda(gastos)`. El gasto se vincula
+  a una cuenta y toma su moneda de ahí (cero conversión implícita al asignar).
 - Build a `dist/` con `tsc` (ESM, strict, NodeNext). Sin dependencias de runtime.
 - Tests: `pnpm --filter @saldo-disponible/domain test` (runner nativo de Node,
   cero deps) o `pnpm test` desde la raíz (runner del monorepo, HU-06; el orden de

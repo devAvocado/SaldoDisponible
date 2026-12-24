@@ -2,7 +2,7 @@ import type { Currency, Frecuencia, TipoDeMovimiento } from '@saldo-disponible/d
 import type { Cuenta, IngresoRecurrente, LocalStore, Registro } from '@saldo-disponible/storage';
 import type { DriverSqlite, Fila } from './driver.ts';
 
-const VERSION_ESQUEMA = 2;
+const VERSION_ESQUEMA = 3;
 
 const ESQUEMA = `CREATE TABLE IF NOT EXISTS registros (
   id TEXT PRIMARY KEY NOT NULL,
@@ -12,7 +12,11 @@ const ESQUEMA = `CREATE TABLE IF NOT EXISTS registros (
   tipoDeMovimiento TEXT NOT NULL CHECK (tipoDeMovimiento IN ('ingreso', 'gasto')),
   fecha INTEGER NOT NULL CHECK (typeof(fecha) = 'integer'),
   cuentaId TEXT NOT NULL,
-  actualizadoEn INTEGER NOT NULL
+  actualizadoEn INTEGER NOT NULL,
+  categoria TEXT,
+  subcategoria TEXT,
+  detalle TEXT,
+  comercio TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_registros_libro_actualizadoEn ON registros (libroId, actualizadoEn);
 CREATE TABLE IF NOT EXISTS cuentas (
@@ -42,8 +46,13 @@ const MIGRACION_V1_A_V2 = `ALTER TABLE registros ADD COLUMN tipoDeMovimiento TEX
 ALTER TABLE registros ADD COLUMN fecha INTEGER NOT NULL DEFAULT 0 CHECK (typeof(fecha) = 'integer');
 ALTER TABLE registros ADD COLUMN cuentaId TEXT NOT NULL DEFAULT '';`;
 
-const GUARDAR_SQL = `INSERT INTO registros (id, libroId, moneda, monto, tipoDeMovimiento, fecha, cuentaId, actualizadoEn)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+const MIGRACION_V2_A_V3 = `ALTER TABLE registros ADD COLUMN categoria TEXT;
+ALTER TABLE registros ADD COLUMN subcategoria TEXT;
+ALTER TABLE registros ADD COLUMN detalle TEXT;
+ALTER TABLE registros ADD COLUMN comercio TEXT;`;
+
+const GUARDAR_SQL = `INSERT INTO registros (id, libroId, moneda, monto, tipoDeMovimiento, fecha, cuentaId, actualizadoEn, categoria, subcategoria, detalle, comercio)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(id) DO UPDATE SET
   libroId = excluded.libroId,
   moneda = excluded.moneda,
@@ -51,13 +60,19 @@ ON CONFLICT(id) DO UPDATE SET
   tipoDeMovimiento = excluded.tipoDeMovimiento,
   fecha = excluded.fecha,
   cuentaId = excluded.cuentaId,
-  actualizadoEn = excluded.actualizadoEn
+  actualizadoEn = excluded.actualizadoEn,
+  categoria = excluded.categoria,
+  subcategoria = excluded.subcategoria,
+  detalle = excluded.detalle,
+  comercio = excluded.comercio
 WHERE excluded.actualizadoEn >= registros.actualizadoEn`;
 
-const POR_LIBRO_SQL = `SELECT id, libroId, moneda, monto, tipoDeMovimiento, fecha, cuentaId, actualizadoEn
+const COLUMNAS_REGISTRO = `id, libroId, moneda, monto, tipoDeMovimiento, fecha, cuentaId, actualizadoEn, categoria, subcategoria, detalle, comercio`;
+
+const POR_LIBRO_SQL = `SELECT ${COLUMNAS_REGISTRO}
 FROM registros WHERE libroId = ? ORDER BY actualizadoEn, id`;
 
-const CAMBIOS_DESDE_SQL = `SELECT id, libroId, moneda, monto, tipoDeMovimiento, fecha, cuentaId, actualizadoEn
+const CAMBIOS_DESDE_SQL = `SELECT ${COLUMNAS_REGISTRO}
 FROM registros WHERE libroId = ? AND actualizadoEn > ? ORDER BY actualizadoEn, id`;
 
 const ELIMINAR_SQL = `DELETE FROM registros WHERE id = ?`;
@@ -105,6 +120,10 @@ function validarEnteroSeguro(campo: string, valor: number): void {
 }
 
 function filaARegistro(fila: Fila): Registro {
+  const categoria = fila['categoria'] as string | null;
+  const subcategoria = fila['subcategoria'] as string | null;
+  const detalle = fila['detalle'] as string | null;
+  const comercio = fila['comercio'] as string | null;
   return Object.freeze({
     id: fila['id'] as string,
     libroId: fila['libroId'] as string,
@@ -114,6 +133,10 @@ function filaARegistro(fila: Fila): Registro {
     fecha: fila['fecha'] as number,
     cuentaId: fila['cuentaId'] as string,
     actualizadoEn: fila['actualizadoEn'] as number,
+    ...(categoria !== null ? { categoria } : {}),
+    ...(subcategoria !== null ? { subcategoria } : {}),
+    ...(detalle !== null ? { detalle } : {}),
+    ...(comercio !== null ? { comercio } : {}),
   });
 }
 
@@ -165,6 +188,10 @@ export class SqliteLocalStore implements LocalStore {
     const version = (filasVersion[0]?.['user_version'] as number | undefined) ?? 0;
     if (version === 0 && this.tablaExiste('registros')) {
       this.driver.ejecuta(MIGRACION_V1_A_V2);
+      this.driver.ejecuta(MIGRACION_V2_A_V3);
+    }
+    if (version === 2) {
+      this.driver.ejecuta(MIGRACION_V2_A_V3);
     }
     this.driver.ejecuta(ESQUEMA);
     if (version < VERSION_ESQUEMA) {
@@ -185,6 +212,10 @@ export class SqliteLocalStore implements LocalStore {
       registro.fecha,
       registro.cuentaId,
       registro.actualizadoEn,
+      registro.categoria ?? null,
+      registro.subcategoria ?? null,
+      registro.detalle ?? null,
+      registro.comercio ?? null,
     ]);
   }
 

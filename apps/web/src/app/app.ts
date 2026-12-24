@@ -5,9 +5,10 @@ import type { EstadoSesion, MensajeApoyo } from '@saldo-disponible/auth';
 import { ServicioAuth } from './servicio-auth';
 import { Cuentas } from './cuentas';
 import { Ingresos } from './ingresos';
+import { Gastos } from './gastos';
 
 @Component({
-  imports: [FormsModule, Cuentas, Ingresos],
+  imports: [FormsModule, Cuentas, Ingresos, Gastos],
   selector: 'app-root',
   styleUrl: './app.css',
   templateUrl: './app.html',

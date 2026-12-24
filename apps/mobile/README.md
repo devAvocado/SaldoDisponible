@@ -23,7 +23,16 @@ plano. Sin sección `online` en `storage.config.json`, funciona 100% offline.
   con frecuencia semanal/quincenal/mensual, oculto al editar; al editar una
   serie se ajusta solo la frecuencia y el monto, y si el monto parseado
   difiere del original se muestra un banner pasivo de corrección de datos
-  reales antes de guardar; al guardar una serie corre el generador) y
+  reales antes de guardar; al guardar una serie corre el generador),
+  `gastos.tsx` (lista de gastos con totales por moneda del dominio, cada gasto
+  con fecha, cuenta, categoría y comercio, y una sección "Por comercio" que
+  agrupa los comercios con compras y lleva un botón a la pantalla de comercio;
+  botón "Nuevo gasto"), `gasto.tsx` (alta de gasto: cuenta que paga el gasto,
+  monto, categoría obligatoria seleccionada de `CATEGORIAS_DEFAULT`, y
+  subcategoría/detalle/comercio opcionales de texto libre; fecha con
+  `@react-native-community/datetimepicker` en modo `date`, hoy por defecto) y
+  `comercio.tsx` (drill-down por comercio: compras del mes actual en UTC con un
+  toggle "Ver todas las compras" como estado local del componente) y
   `auth.tsx` (la UI mínima de auth de HU-07: registro/login,
   mensajes de apoyo, estado de cuenta pendiente y cierre de sesión; el uso sin
   cuenta sigue funcionando, HU-08). El entry es `expo-router/entry`; `App.tsx`

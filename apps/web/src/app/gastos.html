@@ -1,0 +1,97 @@
+<h2>Tus gastos</h2>
+@if (comercioSel() === null) {
+  @if (gastos().length === 0) {
+    <p class="notas">Aún no hay gastos. Registra el primero para empezar a ver a dónde va tu dinero.</p>
+  } @else {
+    <p class="notas">Gastos registrados: {{ totales().join(' · ') }}</p>
+    @for (gasto of ordenados(); track gasto.id) {
+      <div class="gasto">
+        <strong>{{ fechaDe(gasto) }}</strong>
+        <p class="notas">{{ nombreDeCuenta(gasto.cuentaId) }} · {{ montoDe(gasto) }}</p>
+        <p class="notas">
+          {{ gasto.categoria }}
+          @if (gasto.comercio !== undefined) {
+            · {{ gasto.comercio }}
+          }
+        </p>
+      </div>
+    }
+    <h3>Por comercio</h3>
+    @if (comercios().length === 0) {
+      <p class="notas">Aún no hay gastos con comercio registrado.</p>
+    } @else {
+      @for (nombre of comercios(); track nombre) {
+        <div class="gasto">
+          <p class="notas">
+            {{ nombre }} · {{ comprasDe(nombre).length }} {{ comprasDe(nombre).length === 1 ? 'compra' : 'compras' }} ·
+            {{ totalDeComercio(nombre) }}
+          </p>
+          <div class="acciones">
+            <button type="button" class="secundario" (click)="seleccionarComercio(nombre)">
+              Ver compras de {{ nombre }}
+            </button>
+          </div>
+        </div>
+      }
+    }
+  }
+} @else {
+  <p class="notas">
+    Compras de {{ comercioSel() }} ({{ verTodoComercio() ? 'todas' : 'este mes' }}): {{ totalesComercio() }}
+  </p>
+  @for (gasto of visiblesDelComercio(); track gasto.id) {
+    <div class="gasto">
+      <strong>{{ fechaDe(gasto) }}</strong>
+      <p class="notas">{{ nombreDeCuenta(gasto.cuentaId) }} · {{ montoDe(gasto) }}</p>
+      <p class="notas">
+        {{ gasto.categoria }}
+        @if (gasto.subcategoria !== undefined) {
+          · {{ gasto.subcategoria }}
+        }
+        @if (gasto.detalle !== undefined) {
+          · {{ gasto.detalle }}
+        }
+      </p>
+    </div>
+  }
+  <div class="acciones">
+    <button type="button" class="secundario" (click)="alternarTodo()">
+      {{ verTodoComercio() ? 'Ver solo el mes actual' : 'Ver todas las compras' }}
+    </button>
+    <button type="button" class="secundario" (click)="volver()">Ver todos mis gastos</button>
+  </div>
+}
+@if (aviso() !== null) {
+  <p class="error">{{ aviso() }}</p>
+}
+<div class="formulario">
+  @if (cuentas().length === 0) {
+    <p class="notas">Crea una cuenta primero para asignarle gastos.</p>
+  } @else {
+    <p class="notas">Cuenta que paga el gasto</p>
+    @for (cuenta of cuentas(); track cuenta.id) {
+      <button type="button" [class.secundario]="cuentaId() !== cuenta.id" (click)="seleccionarCuenta(cuenta.id)">
+        {{ cuenta.nombre }}
+      </button>
+    }
+    <p class="notas">Categoría del gasto</p>
+    <div class="selector">
+      @for (nombre of categorias; track nombre) {
+        <button type="button" [class.secundario]="categoriaSel() !== nombre" (click)="seleccionarCategoria(nombre)">
+          {{ nombre }}
+        </button>
+      }
+    </div>
+    <input type="text" name="subcategoria" placeholder="Subcategoría (opcional)" [(ngModel)]="textoSubcategoria" />
+    <input type="text" name="detalle" placeholder="Detalle (opcional)" [(ngModel)]="textoDetalle" />
+    <input type="text" name="comercio" placeholder="Comercio o establecimiento (opcional)" [(ngModel)]="textoComercio" />
+    <input
+      type="text"
+      name="monto"
+      [placeholder]="monedaFormulario() === 'CRC' ? 'Monto en colones' : 'Monto en dólares'"
+      [(ngModel)]="textoMonto"
+    />
+    <input type="date" name="fecha" [(ngModel)]="textoFecha" />
+    <button type="button" (click)="guardar()">Guardar gasto</button>
+  }
+</div>

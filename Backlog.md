@@ -358,11 +358,11 @@ automática, monto, categoría, subcategoría opcional, detalle y el comercio/es
 (opcional) **para** saber qué gasté y en qué tienda, base para los insights de gasto.
 
 **Criterios de aceptación**
-- [ ] Registro rápido de gasto: fecha automática, monto, categoría, subcategoría opcional y detalle.
-- [ ] 🆕 Campo **comercio/establecimiento** opcional en cada gasto.
-- [ ] Los gastos se pueden buscar/filtrar por comercio (habilita HU-56 y HU-58).
+- [x] Registro rápido de gasto: fecha automática, monto, categoría, subcategoría opcional y detalle.
+- [x] 🆕 Campo **comercio/establecimiento** opcional en cada gasto.
+- [x] Los gastos se pueden buscar/filtrar por comercio (habilita HU-56 y HU-58).
 
-*Traza: Features.md §2 (HU-03 histórica). 🆕 base del MVP acordado.*
+*Traza: Features.md §2 (HU-03 histórica). 🆕 base del MVP acordado. Implementada (dic 2026): dominio (`crearGasto`/`CATEGORIAS_DEFAULT`/`totalDeGastosPorMoneda`, categoría obligatoria y subcategoría/detalle/comercio opcionales, 11 categorías default con "Streaming" normalizado), contrato de storage con los 4 campos opcionales de `Registro` y suite de conformidad al día (16 locales + 6 online), adapter SQLite con esquema v3 y migración v2→v3 (4 ALTER nullable sin defaults falsos), mobile con `gastos.tsx`/`gasto.tsx`/`comercio.tsx` (drill-down por comercio con toggle de mes actual) y web en memoria (transicional hasta HU-101).*
 
 ### HU-13 · Corregir gastos y gestionar categorías (M · 🆕 · Sprint 2)
 **Como** usuario con historial imperfecto **quiero** editar o eliminar gastos y gestionar
