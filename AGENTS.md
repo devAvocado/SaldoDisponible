@@ -134,12 +134,13 @@ Repo: `github.com/devAvocado/SaldoDisponible` · Licencia **MIT** · Hash del re
   test` lo salta y el runner rápido queda intacto (los counts no cambian). La
   suite corre con `pnpm test:integration`. El E2E de web vive en `apps/web/e2e/`
   + `playwright.config.ts` (raíz de la app, fuera de `src/`: no afecta ng
-  build/test ni Vitest) con **dos specs** sobre Chromium: el smoke de la Fase 1
-  (saludo del dominio y cuenta creada vía la UI de HU-09) y el flujo dorado de
-  la Fase 2 (cuenta + gasto con comercio → historial y sección "Por comercio",
+  build/test ni Vitest) con **dos specs de HU-88** sobre Chromium: el smoke de la
+  Fase 1 (saludo del dominio y cuenta creada vía la UI de HU-09) y el flujo dorado
+  de la Fase 2 (cuenta + gasto con comercio → historial y sección "Por comercio",
   fecha fija `2026-01-15`, selectores acotados a `app-cuentas`/`app-gastos` y a
-  los `data-testid` mínimos de `gastos.html`). Corre con `pnpm test:ui`
-  (prerequisito único en máquina nueva: `pnpm exec playwright install chromium`).
+  los `data-testid` mínimos de `gastos.html`). Corre con `pnpm test:ui` (la suite
+  creció a 7 specs con HU-104, ver la entrada de HU-104 abajo; prerequisito único
+  en máquina nueva: `pnpm exec playwright install chromium`).
   La verificación por mutación se ejecutó en el Build con evidencia roja/verde y
   las mutaciones restauradas: quitar `comercio` del upsert del adapter deja roja
   la condición 6 de integration; romper el `guardar()` de web deja rojo el flujo
@@ -165,6 +166,30 @@ Repo: `github.com/devAvocado/SaldoDisponible` · Licencia **MIT** · Hash del re
   typecheck (que pasa a 5); evidencia del verde del 24 dic 2026 en el backlog. El
   lint de web queda fuera de alcance (si se quiere, sería su propia historia). El
   hook con lefthook llega con HU-89 y encadena el lint sin tocar su config.
+- **E2E de web para los flujos de É1 (HU-104, dic 2026, cerrado):** la suite de
+  `pnpm test:ui` creció de 2 a **7 specs y 23 condiciones**: los dos de HU-88 más
+  los cinco nuevos de É1 (`ingresos`, `gastos-correcciones`,
+  `cuentas-categorias`, `validaciones` y `auth`). Cubren ingresos (puntual y
+  recurrente semanal/quincenal/mensual, edición con el aviso ⚠️ de corrección de
+  monto, borrado y totales por moneda), gastos (edición con aviso ⚠️ y borrado con
+  «¿Seguro?»), drill-down por comercio («Ver compras de X» y vuelta), ⚠️
+  fidelidad histórica de categorías al renombrar, cuentas (edición con campos
+  precargados y borrado; la web borra sin confirmación: divergencia transicional
+  documentada en HU-103), ⚠️ tasa solo informativa con su disclaimer (nunca se
+  suma al saldo ni se guarda como registro), multi-moneda ₡/$ sin mezclar y
+  validaciones negativas con mensajes de apoyo. El spec de auth corre contra el
+  stack local de Supabase (`enable_confirmations = false` en `config.toml`); el
+  `globalSetup` de Playwright lo levanta de forma idempotente con `supabase start`
+  y solo ese spec lo requiere (Docker + CLI). Cero lógica de negocio en los specs
+  (misma regla que HU-88): solo navegan y leen lo que la UI muestra. Las cuentas
+  de web son en memoria hasta HU-101 (transicional): los specs verifican el
+  comportamiento de la UI, no el saldo contra un adapter real (eso es HU-102); el
+  mapa de cobertura y la nota de reworkabilidad tras HU-101 viven en
+  `apps/web/e2e/README.md`. Con HU-104 el **Sprint 2 de É1 queda cerrado** (las 9
+  historias del sprint; evidencia de cierre en `Backlog.md`); el Sprint 3
+  (tarjetas HU-14 a HU-20 y HU-89) queda abierto. El smoke manual del flujo dorado
+  en teléfono real con Expo Go es el paso pendiente del autor (procedimiento en
+  `apps/mobile/README.md`).
 
 ## Fuente de verdad: `Features.md`
 
@@ -460,10 +485,13 @@ Dos concerns separados, ambos infraestructura (fuera del dominio):
   6. `pnpm test:integration` — suite de integration del cableado app + dominio +
      storage sobre el adapter SQLite headless (`packages/integration-tests`, sin
      navegador; requiere el paso 1 porque los imports resuelven de `dist/`).
-  7. `pnpm test:ui` — E2E de web con Playwright sobre Chromium (dos specs: smoke de HU-88 Fase 1 y
-     flujo dorado de Fase 2; requiere el paso 1 y, en máquina nueva,
-     `pnpm exec playwright install chromium` como prerequisito único). Las suites de UI no
-     corren dentro de `pnpm -r test`.
+  7. `pnpm test:ui` — E2E de web con Playwright sobre Chromium (7 specs: los dos
+     de HU-88 — smoke de Fase 1 y flujo dorado de Fase 2 — y los cinco de HU-104:
+     ingresos, correcciones de gastos, cuentas y categorías, validaciones y auth;
+     el spec de auth requiere el stack local de Supabase, que el `globalSetup`
+     levanta de forma idempotente con `supabase start`; requiere el paso 1 y, en
+     máquina nueva, `pnpm exec playwright install chromium` como prerequisito
+     único). Las suites de UI no corren dentro de `pnpm -r test`.
 - **Gate de pre-commit (decisión dic 2026, se completa con HU-89 de É1):** el gate completo
   en cada commit del autor es el orden manual de arriba (build → test → secretos → lint de
   mobile → typecheck de mobile → integration → E2E web) y es el gate vigente; el hook

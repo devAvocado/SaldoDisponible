@@ -573,7 +573,7 @@ línea por línea.
 - [x] El runner de tests rápido (`pnpm -r test`) queda intacto: el lint vive en su comando
    propio y en el gate del pre-commit (mismo patrón que las suites de UI de HU-88/HU-89).
    *Mobile no tiene script `test`; el lint vive en su script `lint`. Conteos sin cambios
-   (24 dic 2026: 108 condiciones en verde).*
+   (24 dic 2026: 110 condiciones en verde).*
 
 **Definición de terminado**
 - [x] `npx expo lint` en verde y `npx tsc --noEmit` en verde: el typecheck no se sustituye
@@ -596,7 +596,7 @@ exactas y el comando `npx expo lint` en verde (verificado además con un probe
 **solo documentación**: cero cambios de código y cero deps nuevas (decisión #1 del
 plan). El lint entra al orden obligatorio de verificación del AGENTS.md raíz como
 paso 4, antes del typecheck (que pasa a 5), sin `--max-warnings 0` (decisión #3).
-Evidencia del verde del 24 dic 2026: `pnpm -r build` → `pnpm -r test` (108
+Evidencia del verde del 24 dic 2026: `pnpm -r build` → `pnpm -r test` (110
 condiciones) → `pnpm check:secretos` → `npx expo lint` (exit 0, cero hallazgos) →
 `npx tsc --noEmit` (exit 0). Sin script `lint` nuevo en la raíz (decisión #5). El
 lint de la web queda fuera de alcance (si se quiere, sería su propia historia) y el
@@ -678,7 +678,7 @@ editar y eliminar. El hueco era solo la entrada de navegación de mobile.
 - [x] En mobile, tocar una tarjeta de cuenta del home abre la edición (`/cuenta?id=…`) con los campos precargados; «Nueva cuenta» sigue creando sin `id`.
 - [x] El borrado de una cuenta pide confirmación con `Alert.alert` (Cancelar / Eliminar destructivo), mismo patrón que la eliminación de gastos; compatible con Expo Go, sin deps nuevas.
 - [x] Borrar una cuenta con ingresos o gastos ligados no toca el historial (fidelidad histórica, misma filosofía que categorías): los movimientos conservan su `cuentaId` y su label pasa a «cuenta eliminada» en los tres helpers `nombreDeCuenta` (ingresos, gastos y por comercio).
-- [x] Cero cambios de dominio, storage y web: el fix es UI de mobile; los counts del runner rápido no cambian (108 condiciones).
+- [x] Cero cambios de dominio, storage y web: el fix es UI de mobile; los counts del runner rápido no cambian (110 condiciones).
 
 *Traza: HU-09 AC1 (línea 325); Features.md §1 línea 28 (literal: «crear / editar / eliminar»). Decisiones del autor (dic 2026): tap sobre la tarjeta como entrada de edición (sin botón extra de borrado en la lista), confirmación `Alert.alert` y borrado con historial intacto y label de apoyo «cuenta eliminada». Divergencia documentada: la web borra directo sin confirmación (transicional hasta HU-101).*
 
@@ -711,20 +711,62 @@ alcance: el banner offline (Modo Pareja es futuro y la web es solo online sin st
 local).
 
 **Criterios de aceptación**
-- [ ] Ingresos: registro puntual y recurrente con frecuencia (semanal/quincenal/mensual), edición con el aviso ⚠️ de corrección de monto, borrado y totales por moneda.
-- [ ] Gastos: edición con el aviso ⚠️ de corrección de monto y borrado con el patrón de confirmación «¿Seguro?».
-- [ ] Comercio: drill-down desde la sección «Por comercio» («Ver compras de X») y vuelta («Ver todos mis gastos»).
-- [ ] ⚠️ Fidelidad histórica de categorías: renombrar una categoría no toca el historial — los gastos ya registrados conservan la etiqueta con la que se registraron.
-- [ ] Cuentas: edición desde la tarjeta (campos precargados) y borrado (la web borra sin confirmación: divergencia transicional documentada en HU-103).
-- [ ] ⚠️ La tasa es solo informativa: con tasa, se muestra la estimación con su disclaimer («nunca se suma a tu saldo ni se guarda como registro»); sin tasa, no se muestra estimación.
-- [ ] Multi-moneda ₡/$: cuentas y gastos en ambas monedas conviven sin mezclarse; los totales se muestran por moneda.
-- [ ] Validaciones negativas: monto vacío/inválido/negativo, colones no enteros, cuenta o categoría faltante, nombre vacío — mensaje de apoyo (`aviso`/`error`), nada se registra y no hay crash.
-- [ ] Auth (stack local de Supabase): registro con correo único → «Tu cuenta está activa en este navegador (correo)»; cierre de sesión → vuelta al formulario; validaciones locales (contraseña < 6 caracteres, campos vacíos) y error de credenciales incorrectas al iniciar sesión.
-- [ ] `data-testid` mínimo en `cuentas.html`, `ingresos.html` y `categorias.html` (mismo patrón que `gastos.html`).
-- [ ] El runner de tests rápidos queda intacto: `pnpm -r test` sigue en 108 condiciones (el E2E corre con `pnpm test:ui` y no entra al runner rápido).
-- [ ] `apps/web/e2e/README.md` actualizado: mapa de cobertura de los specs nuevos y la nota de reworkabilidad tras HU-101.
+- [x] Ingresos: registro puntual y recurrente con frecuencia (semanal/quincenal/mensual), edición con el aviso ⚠️ de corrección de monto, borrado y totales por moneda.
+- [x] Gastos: edición con el aviso ⚠️ de corrección de monto y borrado con el patrón de confirmación «¿Seguro?».
+- [x] Comercio: drill-down desde la sección «Por comercio» («Ver compras de X») y vuelta («Ver todos mis gastos»).
+- [x] ⚠️ Fidelidad histórica de categorías: renombrar una categoría no toca el historial — los gastos ya registrados conservan la etiqueta con la que se registraron.
+- [x] Cuentas: edición desde la tarjeta (campos precargados) y borrado (la web borra sin confirmación: divergencia transicional documentada en HU-103).
+- [x] ⚠️ La tasa es solo informativa: con tasa, se muestra la estimación con su disclaimer («nunca se suma a tu saldo ni se guarda como registro»); sin tasa, no se muestra estimación.
+- [x] Multi-moneda ₡/$: cuentas y gastos en ambas monedas conviven sin mezclarse; los totales se muestran por moneda.
+- [x] Validaciones negativas: monto vacío/inválido/negativo, colones no enteros, cuenta o categoría faltante, nombre vacío — mensaje de apoyo (`aviso`/`error`), nada se registra y no hay crash.
+- [x] Auth (stack local de Supabase): registro con correo único → «Tu cuenta está activa en este navegador (correo)»; cierre de sesión → vuelta al formulario; validaciones locales (contraseña < 6 caracteres, campos vacíos) y error de credenciales incorrectas al iniciar sesión.
+- [x] `data-testid` mínimo en `cuentas.html`, `ingresos.html` y `categorias.html` (mismo patrón que `gastos.html`).
+- [x] El runner de tests rápidos queda intacto: `pnpm -r test` sigue en sus 110 condiciones reales (el E2E corre con `pnpm test:ui` y no entra al runner rápido). Las notas que decían 108 omitían los 2 tests de web, que existen desde el scaffold del monorepo.
+- [x] `apps/web/e2e/README.md` actualizado: mapa de cobertura de los specs nuevos y la nota de reworkabilidad tras HU-101.
 
 *Traza: Features.md §1 líneas 28–32 (cuentas crear/editar/eliminar, ⚠️ tasa solo informativa, ingresos puntuales/periódicos y editar/eliminar ingresos), §2 líneas 37–39 (gasto con comercio, editar/eliminar gastos y gestión de categorías); HU-88 (patrón de specs y regla de cero lógica de negocio), HU-101/HU-102 (transicional y verificación de saldo contra el adapter), HU-103 (divergencia documentada del borrado directo de la web). Decisión del autor (dic 2026): se expande `pnpm test:ui` con los flujos de mayor valor por esfuerzo y el E2E de auth entra en alcance (el gate levanta el stack local de Supabase de forma idempotente con `supabase start`); el banner offline queda fuera de alcance (Modo Pareja es futuro).*
+
+**Evidencia de cierre del Sprint 2 de É1 (24 dic 2026):** las 9 historias del sprint
+(HU-09 a HU-13, HU-88, HU-92, HU-100 y HU-104) entregadas con sus criterios de
+aceptación implementados y cubiertos por las suites automatizadas (dominio,
+integration y E2E de web) o por decisiones documentadas para los flujos solo de
+mobile (HU-103). El Sprint 3 de É1 (tarjetas HU-14 a HU-20 y HU-89) queda abierto.
+
+- Gates del monorepo en verde en el orden obligatorio de las convenciones del repo
+  (24 dic 2026, re-verificados en la sesión de cierre): `pnpm -r build` ✅ →
+  `pnpm -r test` = 110/110 (design-tokens 8, dominio 28, auth 34, storage/registry
+  12, adapter SQLite 26 y web 2) ✅ → `pnpm check:secretos` ✅ → `npx expo lint`
+  exit 0 ✅ → `npx tsc --noEmit` exit 0 ✅ → `pnpm test:integration` = 7/7 ✅ →
+  `pnpm test:ui` = 23/23 en 7 specs (stack local de Supabase levantado de forma
+  idempotente por el gate) ✅.
+- HU-88 cerrado con verificación por mutación (evidencia roja/verde y mutaciones
+  restauradas: quitar `comercio` del upsert del adapter deja roja la condición 6
+  de integration; romper el `guardar()` de web deja rojo el flujo dorado). El
+  runner rápido queda intacto: las suites de UI tienen sus comandos propios y
+  viven en el gate.
+- HU-104 entregó los cinco specs de E2E nuevos de É1 (`ingresos`,
+  `gastos-correcciones`, `cuentas-categorias`, `validaciones` y `auth`) con su
+  mapa de cobertura y la nota de reworkabilidad tras HU-101 en
+  `apps/web/e2e/README.md`; el E2E de auth pasó contra el stack local de
+  Supabase (`enable_confirmations = false` en `config.toml`). El smoke manual de
+  HU-07 ya tenía su evidencia (dic 20 2026, nota de cierre de É0); el E2E lo
+  automatiza.
+- Corrección de conteo: las notas que decían «108 condiciones» omitían los 2
+  tests de web (que existen desde el scaffold del monorepo); el conteo real del
+  runner rápido es **110** y los cinco lugares de `Backlog.md` y `Todo.md` se
+  corrigieron en este cierre.
+- **Paso pendiente del autor (no se declara en verde):** el smoke manual del flujo
+  dorado de É1 en teléfono real con Expo Go — cuenta con saldo inicial → ingreso
+  puntual + recurrente → gasto con comercio → historial/totales por moneda, más el
+  aviso ⚠️ de corrección de monto al editar (las dos apps). El procedimiento para
+  dispositivos reales está en `apps/mobile/README.md`; la lista con el orden de
+  los pasos se entrega con el reporte de cierre de esta sesión.
+- Caveats diferidos con registro propio: las cuentas de web son en memoria hasta
+  **HU-101** (Sprint 3; la reworkabilidad de los specs tras HU-101 está documentada
+  en `apps/web/e2e/README.md`), la verificación del saldo en la UI web es
+  **HU-102**, el E2E de Android con Maestro y el hook `pre-commit` con lefthook es
+  **HU-89** (Sprint 3) y el lint de la web queda fuera de alcance (si se quiere,
+  sería su propia historia).
 
 ---
 
