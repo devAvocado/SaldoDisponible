@@ -4,12 +4,14 @@ import {
   crearCuenta,
   crearGasto,
   crearMoneda,
+  crearTarjeta,
   saldosPorMoneda,
   totalDeGastosPorMoneda,
   totalDeIngresosPorMoneda,
 } from '@saldo-disponible/domain';
+import type { Tarjeta as TarjetaDelDominio } from '@saldo-disponible/domain';
 import { validarConfiguracion, resolverAdapters } from '@saldo-disponible/storage';
-import type { Cuenta, FabricasDeAdapters, LocalStore, Registro } from '@saldo-disponible/storage';
+import type { Cuenta, FabricasDeAdapters, LocalStore, Registro, Tarjeta } from '@saldo-disponible/storage';
 import { SqliteLocalStore } from '@saldo-disponible/storage-adapter-sqlite';
 import { abrirSqliteMemoria } from '@saldo-disponible/storage-adapter-sqlite/node-driver';
 
@@ -229,4 +231,72 @@ test('los totales de gastos del store se calculan por moneda y no mezclan ₡ co
   for (const total of totales) {
     assert.ok(Number.isSafeInteger(total.amount));
   }
+});
+
+// Mapeo del Tarjeta del dominio a la fila plana del storage, igual que lo hacen las apps.
+function filaDeTarjeta(tarjeta: TarjetaDelDominio): Tarjeta {
+  return Object.freeze({
+    id: tarjeta.id,
+    libroId: LIBRO_ID,
+    nombre: tarjeta.nombre,
+    tipo: tarjeta.tipo,
+    moneda: tarjeta.moneda,
+    diaDeCorte: tarjeta.diaDeCorte,
+    limite: tarjeta.limiteCredito?.amount ?? null,
+    diasDeGracia: tarjeta.diasDeGracia ?? null,
+    cuentaId: tarjeta.cuentaId ?? null,
+    actualizadoEn: tarjeta.actualizadoEn,
+  });
+}
+
+const tarjetaCredito = Object.freeze(
+  crearTarjeta(
+    'tarjeta-credito',
+    'Crédito Banco',
+    'credito',
+    'CRC',
+    15,
+    crearMoneda('CRC', 500_000),
+    10,
+    undefined,
+    T0 + 20,
+  ),
+);
+
+const tarjetaDebito = Object.freeze(
+  crearTarjeta('tarjeta-debito', 'Débito Nómina', 'debito', 'CRC', 1, undefined, undefined, cuentaAhorro.id, T0 + 21),
+);
+
+test('tarjeta de crédito y débito se cablean con las funciones del dominio y quedan con separación estricta de campos', async () => {
+  const store = storeCableado();
+  await store.guardarCuenta(cuentaAhorro);
+  const filaCredito = filaDeTarjeta(tarjetaCredito);
+  const filaDebito = filaDeTarjeta(tarjetaDebito);
+  await store.guardarTarjeta(filaCredito);
+  await store.guardarTarjeta(filaDebito);
+  const porLibro = await store.obtenerTarjetasPorLibro(LIBRO_ID);
+  const porId = new Map(porLibro.map((fila) => [fila.id, fila]));
+  assert.deepStrictEqual(porId.get('tarjeta-credito'), filaCredito);
+  assert.deepStrictEqual(porId.get('tarjeta-debito'), filaDebito);
+  // La fila del crédito nunca liga cuenta y la del débito nunca lleva límite ni gracia.
+  assert.equal(porId.get('tarjeta-credito')?.cuentaId, null);
+  assert.equal(porId.get('tarjeta-credito')?.limite, 500_000);
+  assert.equal(porId.get('tarjeta-credito')?.diasDeGracia, 10);
+  assert.equal(porId.get('tarjeta-debito')?.limite, null);
+  assert.equal(porId.get('tarjeta-debito')?.diasDeGracia, null);
+  assert.equal(porId.get('tarjeta-debito')?.cuentaId, cuentaAhorro.id);
+  // El débito se liga a una cuenta que existe de verdad en el store (la app auto-crea con saldo inicial 0).
+  const cuentas = await cuentasDelAlmacenamiento(store);
+  assert.ok(cuentas.some((cuenta) => cuenta.id === cuentaAhorro.id));
+});
+
+test('LWW e idempotencia de la tarjeta: un push más viejo no sobrescribe y el mismo push no duplica', async () => {
+  const store = storeCableado();
+  const filaCredito = filaDeTarjeta(tarjetaCredito);
+  await store.guardarTarjeta(filaCredito);
+  const pushMasViejo: Tarjeta = Object.freeze({ ...filaCredito, limite: 99_000, actualizadoEn: filaCredito.actualizadoEn - 1_000 });
+  await store.guardarTarjeta(pushMasViejo);
+  assert.deepStrictEqual(await store.obtenerTarjetasPorLibro(LIBRO_ID), [filaCredito]);
+  await store.guardarTarjeta(filaCredito);
+  assert.deepStrictEqual(await store.obtenerTarjetasPorLibro(LIBRO_ID), [filaCredito]);
 });

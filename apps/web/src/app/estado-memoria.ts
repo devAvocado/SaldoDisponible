@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { CATEGORIAS_DEFAULT } from '@saldo-disponible/domain';
-import type { Cuenta, Money } from '@saldo-disponible/domain';
+import type { Cuenta, Currency, Money, TipoDeTarjeta } from '@saldo-disponible/domain';
 
 export interface IngresoMemoria {
   readonly id: string;
@@ -35,6 +35,18 @@ export interface SubcategoriaMemoria {
   readonly actualizadoEn: number;
 }
 
+export interface TarjetaMemoria {
+  readonly id: string;
+  readonly nombre: string;
+  readonly tipo: TipoDeTarjeta;
+  readonly moneda: Currency;
+  readonly diaDeCorte: number;
+  readonly limite: number | null;
+  readonly diasDeGracia: number | null;
+  readonly cuentaId: string | null;
+  readonly actualizadoEn: number;
+}
+
 export const cuentas = signal<readonly Cuenta[]>([]);
 
 export const ingresos = signal<readonly IngresoMemoria[]>([]);
@@ -44,6 +56,8 @@ export const gastos = signal<readonly GastoMemoria[]>([]);
 export const categorias = signal<readonly CategoriaMemoria[]>([]);
 
 export const subcategorias = signal<readonly SubcategoriaMemoria[]>([]);
+
+export const tarjetas = signal<readonly TarjetaMemoria[]>([]);
 
 let contador = 0;
 
@@ -106,6 +120,19 @@ export function guardarSubcategoria(subcategoria: SubcategoriaMemoria): void {
 
 export function eliminarSubcategoria(id: string): void {
   subcategorias.set(subcategorias().filter((subcategoria) => subcategoria.id !== id));
+}
+
+export function guardarTarjeta(tarjeta: TarjetaMemoria): void {
+  const porId = new Map<string, TarjetaMemoria>();
+  for (const existente of tarjetas()) {
+    porId.set(existente.id, existente);
+  }
+  porId.set(tarjeta.id, tarjeta);
+  tarjetas.set([...porId.values()]);
+}
+
+export function eliminarTarjeta(id: string): void {
+  tarjetas.set(tarjetas().filter((tarjeta) => tarjeta.id !== id));
 }
 
 export function sembrarCatalogoDefault(): void {

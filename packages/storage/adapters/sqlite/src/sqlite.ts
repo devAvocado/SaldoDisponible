@@ -1,8 +1,8 @@
-import type { Currency, Frecuencia, TipoDeMovimiento } from '@saldo-disponible/domain';
-import type { Categoria, Cuenta, IngresoRecurrente, LocalStore, Registro, Subcategoria } from '@saldo-disponible/storage';
+import type { Currency, Frecuencia, TipoDeMovimiento, TipoDeTarjeta } from '@saldo-disponible/domain';
+import type { Categoria, Cuenta, IngresoRecurrente, LocalStore, Registro, Subcategoria, Tarjeta } from '@saldo-disponible/storage';
 import type { DriverSqlite, Fila } from './driver.ts';
 
-const VERSION_ESQUEMA = 4;
+const VERSION_ESQUEMA = 5;
 
 const ESQUEMA = `CREATE TABLE IF NOT EXISTS registros (
   id TEXT PRIMARY KEY NOT NULL,
@@ -55,7 +55,20 @@ CREATE TABLE IF NOT EXISTS subcategorias (
   nombre TEXT NOT NULL,
   actualizadoEn INTEGER NOT NULL CHECK (typeof(actualizadoEn) = 'integer')
 );
-CREATE INDEX IF NOT EXISTS idx_subcategorias_libro ON subcategorias (libroId);`;
+CREATE INDEX IF NOT EXISTS idx_subcategorias_libro ON subcategorias (libroId);
+CREATE TABLE IF NOT EXISTS tarjetas (
+  id TEXT PRIMARY KEY NOT NULL,
+  libroId TEXT NOT NULL,
+  nombre TEXT NOT NULL,
+  tipo TEXT NOT NULL CHECK (tipo IN ('credito', 'debito')),
+  moneda TEXT NOT NULL,
+  diaDeCorte INTEGER NOT NULL CHECK (typeof(diaDeCorte) = 'integer' AND diaDeCorte BETWEEN 1 AND 28),
+  limite INTEGER CHECK (limite IS NULL OR (typeof(limite) = 'integer' AND limite >= 0)),
+  diasDeGracia INTEGER CHECK (diasDeGracia IS NULL OR (typeof(diasDeGracia) = 'integer' AND diasDeGracia >= 0)),
+  cuentaId TEXT,
+  actualizadoEn INTEGER NOT NULL CHECK (typeof(actualizadoEn) = 'integer')
+);
+CREATE INDEX IF NOT EXISTS idx_tarjetas_libro ON tarjetas (libroId);`;
 
 const MIGRACION_V1_A_V2 = `ALTER TABLE registros ADD COLUMN tipoDeMovimiento TEXT NOT NULL DEFAULT 'gasto' CHECK (tipoDeMovimiento IN ('ingreso', 'gasto'));
 ALTER TABLE registros ADD COLUMN fecha INTEGER NOT NULL DEFAULT 0 CHECK (typeof(fecha) = 'integer');
@@ -125,6 +138,25 @@ const CUENTAS_POR_LIBRO_SQL = `SELECT id, libroId, nombre, moneda, saldoInicial,
 FROM cuentas WHERE libroId = ? ORDER BY nombre, id`;
 
 const ELIMINAR_CUENTA_SQL = `DELETE FROM cuentas WHERE id = ?`;
+
+const GUARDAR_TARJETA_SQL = `INSERT INTO tarjetas (id, libroId, nombre, tipo, moneda, diaDeCorte, limite, diasDeGracia, cuentaId, actualizadoEn)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(id) DO UPDATE SET
+  libroId = excluded.libroId,
+  nombre = excluded.nombre,
+  tipo = excluded.tipo,
+  moneda = excluded.moneda,
+  diaDeCorte = excluded.diaDeCorte,
+  limite = excluded.limite,
+  diasDeGracia = excluded.diasDeGracia,
+  cuentaId = excluded.cuentaId,
+  actualizadoEn = excluded.actualizadoEn
+WHERE excluded.actualizadoEn >= tarjetas.actualizadoEn`;
+
+const TARJETAS_POR_LIBRO_SQL = `SELECT id, libroId, nombre, tipo, moneda, diaDeCorte, limite, diasDeGracia, cuentaId, actualizadoEn
+FROM tarjetas WHERE libroId = ? ORDER BY nombre, id`;
+
+const ELIMINAR_TARJETA_SQL = `DELETE FROM tarjetas WHERE id = ?`;
 
 const GUARDAR_CATEGORIA_SQL = `INSERT INTO categorias (id, libroId, nombre, actualizadoEn)
 VALUES (?, ?, ?, ?)
@@ -206,6 +238,21 @@ function filaACuenta(fila: Fila): Cuenta {
     saldoInicial: fila['saldoInicial'] as number,
     ...(tasa !== null ? { tasaAnualPorCiento: tasa } : {}),
     ...(minimo !== null ? { montoMinimo: minimo } : {}),
+    actualizadoEn: fila['actualizadoEn'] as number,
+  });
+}
+
+function filaATarjeta(fila: Fila): Tarjeta {
+  return Object.freeze({
+    id: fila['id'] as string,
+    libroId: fila['libroId'] as string,
+    nombre: fila['nombre'] as string,
+    tipo: fila['tipo'] as TipoDeTarjeta,
+    moneda: fila['moneda'] as Currency,
+    diaDeCorte: fila['diaDeCorte'] as number,
+    limite: fila['limite'] as number | null,
+    diasDeGracia: fila['diasDeGracia'] as number | null,
+    cuentaId: fila['cuentaId'] as string | null,
     actualizadoEn: fila['actualizadoEn'] as number,
   });
 }
@@ -317,6 +364,36 @@ export class SqliteLocalStore implements LocalStore {
 
   async eliminarCuenta(cuentaId: string): Promise<void> {
     this.driver.escribe(ELIMINAR_CUENTA_SQL, [cuentaId]);
+  }
+
+  async guardarTarjeta(tarjeta: Tarjeta): Promise<void> {
+    validarEnteroSeguro('actualizadoEn', tarjeta.actualizadoEn);
+    if (tarjeta.limite !== null) {
+      validarEnteroSeguro('limite', tarjeta.limite);
+    }
+    if (tarjeta.diasDeGracia !== null) {
+      validarEnteroSeguro('diasDeGracia', tarjeta.diasDeGracia);
+    }
+    this.driver.escribe(GUARDAR_TARJETA_SQL, [
+      tarjeta.id,
+      tarjeta.libroId,
+      tarjeta.nombre,
+      tarjeta.tipo,
+      tarjeta.moneda,
+      tarjeta.diaDeCorte,
+      tarjeta.limite,
+      tarjeta.diasDeGracia,
+      tarjeta.cuentaId,
+      tarjeta.actualizadoEn,
+    ]);
+  }
+
+  async obtenerTarjetasPorLibro(libroId: string): Promise<Tarjeta[]> {
+    return this.driver.lee(TARJETAS_POR_LIBRO_SQL, [libroId]).map(filaATarjeta);
+  }
+
+  async eliminarTarjeta(tarjetaId: string): Promise<void> {
+    this.driver.escribe(ELIMINAR_TARJETA_SQL, [tarjetaId]);
   }
 
   async guardarIngresoRecurrente(serie: IngresoRecurrente): Promise<void> {

@@ -8,7 +8,7 @@ tests de `packages/domain`).
 
 ## Qué contiene
 
-- `test/integration.test.ts` — las 7 condiciones de integration, con
+- `test/integration.test.ts` — las 9 condiciones de integration, con
   `node --test` sobre `.ts` (mismo runner nativo que el resto del monorepo,
   cero deps de test):
   1. El config de la app (`validarConfiguracion({ local: { adapter: 'sqlite' } })`
@@ -31,6 +31,13 @@ tests de `packages/domain`).
   7. Los totales de gastos del store se calculan por moneda vía
    `totalDeGastosPorMoneda` del dominio: gastos en ₡ y $ conviven, cada total
    es entero de su moneda y nunca hay un total mezclado.
+   8. (HU-14) Una tarjeta de crédito y una de débito del store se cablean con
+    las funciones del dominio (`crearTarjeta` → fila del contrato con el
+    mapeo `filaDeTarjeta` de las apps): el crédito conserva límite y gracia con
+    separación estricta de campos (sin cuenta ligada) y el débito se liga a una
+    cuenta que existe de verdad en el store.
+   9. (HU-14) LWW e idempotencia de la tarjeta: un push más viejo no sobrescribe
+    y el mismo push no duplica.
 
 ## Decisiones y reglas
 
@@ -45,7 +52,7 @@ tests de `packages/domain`).
   existentes. El dinero sigue entero en minor units por moneda y los totales
   nunca mezclan monedas (las condiciones 4 y 5 lo verifican sobre datos reales
   del store).
-- Los fixtures usan el contrato v4 de `Registro` (esquema actual). Las
+- Los fixtures usan el contrato v5 de `Registro` (esquema actual desde HU-14). Las
   condiciones 6 y 7 (HU-88 Fase 2) integran los campos v4 (`comercio`,
   `detalle`, `subcategoria`): el round-trip exacto del gasto con comercio y los
   totales por moneda del store. El adapter ya persistía esos campos desde el

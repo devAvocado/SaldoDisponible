@@ -1,0 +1,113 @@
+<h2>Tus tarjetas</h2>
+<p class="notas">
+  Aquí solo se guardan datos de referencia de tus tarjetas: nombre, tipo, día de corte, límite
+  de crédito y días de gracia. Nunca se guardan números de tarjeta ni CVV.
+</p>
+@if (tarjetas().length === 0) {
+  <p class="notas">Aún no hay tarjetas. Guarda la primera con sus datos de referencia.</p>
+} @else {
+  @for (tarjeta of tarjetas(); track tarjeta.id) {
+    <div class="tarjeta" data-testid="tarjeta-fila">
+      <strong>{{ tarjeta.nombre }}</strong>
+      <p class="notas">{{ etiquetaDe(tarjeta) }}</p>
+      @if (tarjeta.tipo === 'debito' && tarjeta.cuentaId !== null) {
+        <p class="notas">Ligada a: {{ nombreDeCuenta(tarjeta.cuentaId) }}</p>
+      }
+      <div class="acciones">
+        <button type="button" class="secundario" data-testid="tarjeta-editar" (click)="editar(tarjeta)">Editar</button>
+        <button type="button" class="secundario" data-testid="tarjeta-eliminar" (click)="eliminar(tarjeta)">Eliminar</button>
+      </div>
+    </div>
+  }
+}
+@if (aviso() !== null) {
+  <p class="error">{{ aviso() }}</p>
+}
+<div class="formulario">
+  <input
+    type="text"
+    name="nombre"
+    placeholder="Nombre de la tarjeta"
+    [(ngModel)]="nombre"
+    data-testid="tarjeta-nombre"
+  />
+  <p class="notas">Tipo de tarjeta</p>
+  <div class="selector">
+    <button
+      type="button"
+      [class.secundario]="tipo() !== 'credito'"
+      (click)="elegirTipo('credito')"
+      data-testid="tarjeta-tipo-credito"
+    >
+      Crédito
+    </button>
+    <button
+      type="button"
+      [class.secundario]="tipo() !== 'debito'"
+      (click)="elegirTipo('debito')"
+      data-testid="tarjeta-tipo-debito"
+    >
+      Débito
+    </button>
+  </div>
+  <p class="notas">Moneda de la tarjeta</p>
+  <div class="selector">
+    <button
+      type="button"
+      [class.secundario]="moneda() !== 'CRC'"
+      (click)="elegirMoneda('CRC')"
+      data-testid="tarjeta-moneda-crc"
+    >
+      ₡ colones
+    </button>
+    <button
+      type="button"
+      [class.secundario]="moneda() !== 'USD'"
+      (click)="elegirMoneda('USD')"
+      data-testid="tarjeta-moneda-usd"
+    >
+      $ dólares
+    </button>
+  </div>
+  @if (tipo() === 'credito') {
+    <input
+      type="text"
+      name="limite"
+      [placeholder]="moneda() === 'CRC' ? 'Límite de crédito en colones' : 'Límite de crédito en dólares'"
+      [(ngModel)]="textoLimite"
+      data-testid="tarjeta-limite"
+    />
+    <input type="text" name="gracia" placeholder="Días de gracia" [(ngModel)]="textoGracia" data-testid="tarjeta-gracia" />
+  }
+  @if (tipo() === 'debito') {
+    @if (cuentas().length > 0) {
+      <p class="notas">Cuenta que liga la tarjeta</p>
+      @for (cuenta of cuentas(); track cuenta.id) {
+        <button
+          type="button"
+          [class.secundario]="cuentaId() !== cuenta.id"
+          (click)="seleccionarCuenta(cuenta.id)"
+          data-testid="tarjeta-cuenta"
+        >
+          {{ cuenta.nombre }}
+        </button>
+      }
+    } @else {
+      <input
+        type="text"
+        name="nombreCuentaNueva"
+        placeholder="Nombre de la cuenta nueva (saldo inicial 0)"
+        [(ngModel)]="textoNombreCuentaNueva"
+        data-testid="tarjeta-cuenta-nueva"
+      />
+    }
+  }
+  <p class="notas">Día de corte</p>
+  <select name="diaDeCorte" [(ngModel)]="textoDia" data-testid="tarjeta-dia-corte">
+    @for (dia of dias; track dia) {
+      <option [value]="dia">{{ dia }}</option>
+    }
+  </select>
+  <p class="notas">{{ textoApoyoCorte }}</p>
+  <button type="button" data-testid="tarjeta-guardar" (click)="guardar()">Guardar tarjeta</button>
+</div>

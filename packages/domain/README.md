@@ -63,6 +63,15 @@ Reglas puras TS de la app: el único lugar donde vive la lógica de negocio.
 - `test/gastos.test.ts` — tests de gastos: validaciones del constructor,
   normalización de fecha, presencia/ausencia de los opcionales y agregación por
   moneda.
+- `src/tarjetas.ts` — tarjetas de crédito y débito (HU-14): tipo
+  `TipoDeTarjeta` (`'credito' | 'debito'`), tipo `Tarjeta` y `crearTarjeta`
+  validado. El día de corte es un entero 1–28 con defecto 15 y aplica a ambos
+  tipos (válido en cualquier mes). Crédito exige `limiteCredito` (Money, entero
+  ≥ 0 de la misma moneda de la tarjeta) y `diasDeGracia` (entero ≥ 0) y no
+  lleva cuenta obligatoria; débito exige `cuentaId` no vacío y rechaza límite y
+  gracia. El dominio solo guarda datos de referencia de la tarjeta: nunca ve
+  números de tarjeta ni CVV (esa regla vive en las apps y en el esquema del
+  adapter, con su test de allow-list de columnas).
 
 ## Decisiones y reglas
 
@@ -112,6 +121,12 @@ Reglas puras TS de la app: el único lugar donde vive la lógica de negocio.
   subcategoria?, detalle?, comercio?, actualizadoEn?)`, la constante
   `CATEGORIAS_DEFAULT` y `totalDeGastosPorMoneda(gastos)`. El gasto se vincula
   a una cuenta y toma su moneda de ahí (cero conversión implícita al asignar).
+- API de tarjetas (HU-14): `crearTarjeta(id, nombre, tipo, moneda,
+  diaDeCorte?, limiteCredito?, diasDeGracia?, cuentaId?, actualizadoEn?)`. El
+  límite de crédito se guarda en la moneda de la tarjeta sin conversión
+  implícita; el día de corte aplica defecto 15 si se omite y se valida como
+  entero 1–28. La tarjeta es un dato de referencia del contrato de storage, no
+  un registro del historial.
 - Build a `dist/` con `tsc` (ESM, strict, NodeNext). Sin dependencias de runtime.
 - Tests: `pnpm --filter @saldo-disponible/domain test` (runner nativo de Node,
   cero deps) o `pnpm test` desde la raíz (runner del monorepo, HU-06; el orden de

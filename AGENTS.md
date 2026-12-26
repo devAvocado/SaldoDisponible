@@ -139,8 +139,8 @@ Repo: `github.com/devAvocado/SaldoDisponible` · Licencia **MIT** · Hash del re
   de la Fase 2 (cuenta + gasto con comercio → historial y sección "Por comercio",
   fecha fija `2026-01-15`, selectores acotados a `app-cuentas`/`app-gastos` y a
   los `data-testid` mínimos de `gastos.html`). Corre con `pnpm test:ui` (la suite
-  creció a 7 specs con HU-104, ver la entrada de HU-104 abajo; prerequisito único
-  en máquina nueva: `pnpm exec playwright install chromium`).
+  creció a 8 specs con HU-104 y HU-14, ver las entradas de HU-104 y HU-14 abajo;
+  prerequisito único en máquina nueva: `pnpm exec playwright install chromium`).
   La verificación por mutación se ejecutó en el Build con evidencia roja/verde y
   las mutaciones restauradas: quitar `comercio` del upsert del adapter deja roja
   la condición 6 de integration; romper el `guardar()` de web deja rojo el flujo
@@ -190,6 +190,31 @@ Repo: `github.com/devAvocado/SaldoDisponible` · Licencia **MIT** · Hash del re
   (tarjetas HU-14 a HU-20 y HU-89) queda abierto. El smoke manual del flujo dorado
   en teléfono real con Expo Go es el paso pendiente del autor (procedimiento en
   `apps/mobile/README.md`).
+- **Tarjetas de crédito y débito (HU-14, dic 2026, cerrado):** `packages/domain`
+  tiene `tarjetas.ts` con `crearTarjeta`: tipo `credito` | `debito`; día de corte
+  entero 1–28 con defecto 15; crédito exige `limiteCredito` y `diasDeGracia`
+  (enteros ≥ 0, misma moneda) y débito los rechaza y siempre liga una cuenta; 8
+  tests del dominio. El contrato `LocalStore` creció con el CRUD de tarjeta (fila
+  plana al estilo de cuenta con `libroId`, enteros, `moneda` separada y LWW de una
+  sola sentencia por guardar) y la suite de conformidad LocalStore a **28
+  condiciones**; el adapter SQLite pasa al esquema **v5** (aditivo, vía `PRAGMA
+  user_version`) con la tabla `tarjetas` y sus CHECKs de entero y rango. ⚠️ La
+  regla de Features.md §2 (nunca se guardan números de tarjeta ni CVV) está
+  codificada como test de esquema con allow-list de columnas
+  (`PRAGMA table_info(tarjetas)`): cualquier columna extra lo rompe — verificado
+  por mutación (columna inventada → rojo) y restaurada. Débito sin cuenta
+  existente se auto-crea con saldo inicial 0 y se pregunta el nombre. La UI vive
+  en mobile (`src/app/tarjetas.tsx` lista + `src/app/tarjeta.tsx` formulario, vía
+  expo-router) y en web en memoria con signals (**transicional hasta HU-101**, la
+  misma nota de las cuentas). La integration creció de 7 a **9 condiciones** y el
+  E2E de web de 7 a **8 specs y 30 condiciones** con el nuevo `tarjetas.spec.ts`
+  (7 condiciones; cero lógica de negocio en los specs). Gate completo en verde:
+  `pnpm -r build`, `pnpm -r test` (125 tests rápidos), `pnpm check:secretos`,
+  `npx expo lint`, `npx tsc --noEmit` en mobile, `pnpm test:integration` (9/9) y
+  `pnpm test:ui` (30/30). El día de corte se cerró como un día entero configurable
+  1–28 con defecto 15 por decisión del autor dic 2026, sustituyendo el modelo
+  quincenal de dos días (1 y 15): `Features.md` §2 actualizado en la misma
+  edición. El smoke manual en teléfono real con Expo Go queda pendiente del autor.
 
 ## Fuente de verdad: `Features.md`
 
@@ -468,8 +493,8 @@ Dos concerns separados, ambos infraestructura (fuera del dominio):
      SQLite → apps). Va primero porque los tests de conformidad del adapter se
      consumen de `dist/` (`@saldo-disponible/storage/conformance-tests`).
   2. `pnpm -r test` (o `pnpm test`) — runner nativo de Node sobre `.ts`, cero deps
-     de test: dominio (28), design-tokens (8), storage/registry (12), adapter
-     SQLite (26: conformidad + migraciones + CRUDs), auth (34) y web (2).
+     de test: dominio (36), design-tokens (8), storage/registry (12), adapter
+     SQLite (35: conformidad + migraciones + CRUDs), auth (34) y web (2).
      `packages/integration-tests` lo salta (no tiene script `test`). Si un test de
      regla ⚠️ o de moneda se rompe, el comando falla aquí: no hay forma de mergear
      con una regla ⚠️ rota sin pasar por este paso.
@@ -485,13 +510,16 @@ Dos concerns separados, ambos infraestructura (fuera del dominio):
   6. `pnpm test:integration` — suite de integration del cableado app + dominio +
      storage sobre el adapter SQLite headless (`packages/integration-tests`, sin
      navegador; requiere el paso 1 porque los imports resuelven de `dist/`).
-  7. `pnpm test:ui` — E2E de web con Playwright sobre Chromium (7 specs: los dos
-     de HU-88 — smoke de Fase 1 y flujo dorado de Fase 2 — y los cinco de HU-104:
-     ingresos, correcciones de gastos, cuentas y categorías, validaciones y auth;
-     el spec de auth requiere el stack local de Supabase, que el `globalSetup`
-     levanta de forma idempotente con `supabase start`; requiere el paso 1 y, en
-     máquina nueva, `pnpm exec playwright install chromium` como prerequisito
-     único). Las suites de UI no corren dentro de `pnpm -r test`.
+  7. `pnpm test:ui` — E2E de web con Playwright sobre Chromium (8 specs: los dos
+     de HU-88 — smoke de Fase 1 y flujo dorado de Fase 2 —, los cinco de HU-104:
+     ingresos, correcciones de gastos, cuentas y categorías, validaciones y auth,
+     y el de HU-14: tarjetas — alta de crédito y débito, corte 1–28, auto-creación
+     de cuenta ligada en débito sin cuentas, edición, borrado, validaciones con
+     mensajes de apoyo y multi-moneda ₡/$; el spec de auth requiere el stack local
+     de Supabase, que el `globalSetup` levanta de forma idempotente con
+     `supabase start`; requiere el paso 1 y, en máquina nueva,
+     `pnpm exec playwright install chromium` como prerequisito único). Las suites
+     de UI no corren dentro de `pnpm -r test`.
 - **Gate de pre-commit (decisión dic 2026, se completa con HU-89 de É1):** el gate completo
   en cada commit del autor es el orden manual de arriba (build → test → secretos → lint de
   mobile → typecheck de mobile → integration → E2E web) y es el gate vigente; el hook

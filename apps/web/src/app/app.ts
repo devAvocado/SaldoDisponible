@@ -7,9 +7,10 @@ import { Cuentas } from './cuentas';
 import { Ingresos } from './ingresos';
 import { Gastos } from './gastos';
 import { Categorias } from './categorias';
+import { Tarjetas } from './tarjetas';
 
 @Component({
-  imports: [FormsModule, Cuentas, Ingresos, Gastos, Categorias],
+  imports: [FormsModule, Cuentas, Ingresos, Gastos, Categorias, Tarjetas],
   selector: 'app-root',
   styleUrl: './app.css',
   templateUrl: './app.html',

@@ -8,6 +8,8 @@ export {
 export type { Currency, Money } from './money.ts';
 export { crearCuenta, saldosPorMoneda, estimacionAnual } from './cuentas.ts';
 export type { Cuenta } from './cuentas.ts';
+export { crearTarjeta } from './tarjetas.ts';
+export type { TipoDeTarjeta, Tarjeta } from './tarjetas.ts';
 export {
   crearIngresoPuntual,
   crearIngresoRecurrente,

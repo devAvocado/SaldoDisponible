@@ -5,7 +5,7 @@ expansión a los flujos de É1 con HU-104). Vive fuera de `src/` a propósito: l
 tsconfigs de Angular y el scope de Vitest solo enganchan `src/`, así que el E2E
 no afecta `ng build` ni `ng test`.
 
-## Mapa de cobertura (7 specs)
+## Mapa de cobertura (8 specs)
 
 ### HU-88 (Fases 1 y 2)
 
@@ -55,6 +55,20 @@ no afecta `ng build` ni `ng test`.
   credenciales de Supabase (notice de "falta configurar Supabase"), el spec se
   salta con una razón explícita: la app funciona sin cuenta (HU-08).
 
+### É1 · Sprint 3 (HU-14)
+
+- `tarjetas.spec.ts` — tarjetas de crédito y débito vía la UI de `app-tarjetas`:
+  una tarjeta de crédito con su límite, días de gracia y día de corte
+  (select 1–28 con su texto de apoyo), la liga de una tarjeta de débito a una
+  cuenta existente y la cuenta creada con saldo inicial 0 cuando no hay ninguna
+  (verificada en `app-cuentas`), la edición con precarga del formulario y el
+  borrado, las validaciones negativas (límite y días de gracia negativos con su
+  mensaje de apoyo literal) y la convivencia multi-moneda ₡/$ con sus montos por
+  moneda sin mezclar. El texto de apoyo de la sección verifica que nunca se
+  guardan números de tarjeta ni CVV. Las tarjetas de web son en memoria hasta
+  HU-101 (mismo caveat que las cuentas): los specs verifican comportamiento de
+  la UI y son reworkables tras HU-101. No requiere Supabase.
+
 ## Decisiones y reglas
 
 - El `webServer` (config en la raíz de la app) levanta `pnpm start` en el puerto
@@ -78,9 +92,9 @@ no afecta `ng build` ni `ng test`.
 - Cero lógica de negocio en el spec: solo navega y lee lo que la UI muestra. El
   dinero que se ve lo calcula el dominio en la app.
 - Los testids de los templates son mínimos y de acceso (cuentas, ingresos,
-  categorías, gastos): cero lógica en los templates, solo identificadores para
-  los selectores del E2E. Los botones de fila de gastos (Editar/Eliminar) no
-  llevan testid y se selectean por rol dentro de la fila.
+  categorías, gastos, tarjetas): cero lógica en los templates, solo
+  identificadores para los selectores del E2E. Los botones de fila de gastos
+  (Editar/Eliminar) no llevan testid y se selectean por rol dentro de la fila.
 
 ## Contrato / interfaz pública
 

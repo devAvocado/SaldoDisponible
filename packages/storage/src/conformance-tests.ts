@@ -1,11 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import type { Currency, Frecuencia, TipoDeMovimiento } from '@saldo-disponible/domain';
+import type { Currency, Frecuencia, TipoDeMovimiento, TipoDeTarjeta } from '@saldo-disponible/domain';
 import type { Categoria, Subcategoria } from './catalogo.ts';
 import type { Cuenta } from './cuentas.ts';
 import type { LocalStore, OnlineAdapter } from './contratos.ts';
 import type { IngresoRecurrente } from './ingresos-recurrentes.ts';
 import type { Registro, UsuarioId } from './registro.ts';
+import type { Tarjeta } from './tarjetas.ts';
 
 function registro(
   id: string,
@@ -53,6 +54,21 @@ function cuenta(
     ...(montoMinimo !== undefined ? { montoMinimo } : {}),
     actualizadoEn,
   });
+}
+
+function tarjeta(
+  id: string,
+  libroId: string,
+  nombre: string,
+  tipo: TipoDeTarjeta,
+  moneda: Currency,
+  diaDeCorte: number,
+  limite: number | null,
+  diasDeGracia: number | null,
+  cuentaId: string | null,
+  actualizadoEn = 1_000,
+): Tarjeta {
+  return Object.freeze({ id, libroId, nombre, tipo, moneda, diaDeCorte, limite, diasDeGracia, cuentaId, actualizadoEn });
 }
 
 function categoria(id: string, libroId: string, nombre: string, actualizadoEn = 1_000): Categoria {
@@ -202,6 +218,109 @@ export function conformidadLocalStore(obtenerStore: () => LocalStore): void {
     await store.guardarCuenta(cuenta('cuenta-7', 'personal', 'Banco', 'CRC', 50, undefined, undefined, 1_500));
     const tras = await store.obtenerCuentasPorLibro('personal');
     assert.equal(tras[0]?.saldoInicial, 200);
+  });
+
+  test('CRUD de tarjeta: crear, leer por libro y eliminar', async () => {
+    const store = obtenerStore();
+    const t = tarjeta('tarjeta-1', 'personal', 'Banco Nacional', 'credito', 'CRC', 15, 500_000, 10, null);
+    await store.guardarTarjeta(t);
+    const porLibro = await store.obtenerTarjetasPorLibro('personal');
+    assert.equal(porLibro.length, 1);
+    assert.deepEqual(porLibro[0], t);
+    await store.eliminarTarjeta('tarjeta-1');
+    assert.equal((await store.obtenerTarjetasPorLibro('personal')).length, 0);
+  });
+
+  test('tarjeta rechaza no-enteros en límite y gracia (validación del adapter) y negativos (CHECK por columna)', async () => {
+    const store = obtenerStore();
+    await store.guardarTarjeta(tarjeta('tarjeta-2', 'personal', 'Débito Nómina', 'debito', 'CRC', 1, null, null, 'cuenta-1'));
+    await assert.rejects(
+      store.guardarTarjeta(tarjeta('tarjeta-3', 'personal', 'Rotas', 'credito', 'CRC', 15, 1.5, 10, null)),
+      /entero/,
+    );
+    await assert.rejects(
+      store.guardarTarjeta(tarjeta('tarjeta-4', 'personal', 'Rotas', 'credito', 'CRC', 15, 500_000, 2.5, null)),
+      /entero/,
+    );
+    await assert.rejects(
+      store.guardarTarjeta(tarjeta('tarjeta-5', 'personal', 'Rotas', 'credito', 'CRC', 15, -1, 10, null)),
+      /CHECK/,
+    );
+    await assert.rejects(
+      store.guardarTarjeta(tarjeta('tarjeta-6', 'personal', 'Rotas', 'credito', 'CRC', 15, 500_000, -5, null)),
+      /CHECK/,
+    );
+    const porLibro = await store.obtenerTarjetasPorLibro('personal');
+    assert.equal(porLibro.length, 1);
+    assert.equal(porLibro[0]?.id, 'tarjeta-2');
+  });
+
+  test('el día de corte queda entre 1 y 28 (CHECK en la columna)', async () => {
+    const store = obtenerStore();
+    await assert.rejects(
+      store.guardarTarjeta(tarjeta('tarjeta-5', 'personal', 'Rotas', 'credito', 'CRC', 0, 500_000, 10, null)),
+      /CHECK/,
+    );
+    await assert.rejects(
+      store.guardarTarjeta(tarjeta('tarjeta-6', 'personal', 'Rotas', 'credito', 'CRC', 29, 500_000, 10, null)),
+      /CHECK/,
+    );
+    await assert.rejects(
+      store.guardarTarjeta(tarjeta('tarjeta-7', 'personal', 'Rotas', 'credito', 'CRC', 1.5, 500_000, 10, null)),
+      /CHECK/,
+    );
+    assert.equal((await store.obtenerTarjetasPorLibro('personal')).length, 0);
+  });
+
+  test('tarjeta con last-write-wins por actualizadoEn y una sola sentencia por guardar', async () => {
+    const store = obtenerStore();
+    const vieja = tarjeta('tarjeta-8', 'personal', 'Banco', 'credito', 'CRC', 10, 100_000, 5, null, 1_000);
+    await store.guardarTarjeta(vieja);
+    await store.guardarTarjeta(tarjeta('tarjeta-8', 'personal', 'Banco', 'credito', 'CRC', 20, 200_000, 10, null, 2_000));
+    const porLibro = await store.obtenerTarjetasPorLibro('personal');
+    assert.equal(porLibro.length, 1);
+    assert.equal(porLibro[0]?.diaDeCorte, 20);
+    assert.equal(porLibro[0]?.limite, 200_000);
+    assert.equal(porLibro[0]?.actualizadoEn, 2_000);
+    await store.guardarTarjeta(tarjeta('tarjeta-8', 'personal', 'Banco', 'credito', 'CRC', 5, 50_000, 0, null, 1_500));
+    const tras = await store.obtenerTarjetasPorLibro('personal');
+    assert.equal(tras[0]?.diaDeCorte, 20);
+  });
+
+  test('guardar la misma tarjeta dos veces es idempotente', async () => {
+    const store = obtenerStore();
+    const t = tarjeta('tarjeta-9', 'personal', 'Débito', 'debito', 'USD', 1, null, null, 'cuenta-1');
+    await store.guardarTarjeta(t);
+    await store.guardarTarjeta(t);
+    const porLibro = await store.obtenerTarjetasPorLibro('personal');
+    assert.equal(porLibro.length, 1);
+    assert.deepEqual(porLibro[0], t);
+  });
+
+  test('moneda y scope de libro por tarjeta: ₡ y $ conviven sin mezclar', async () => {
+    const store = obtenerStore();
+    await store.guardarTarjeta(tarjeta('tarjeta-10', 'personal', 'Banco', 'credito', 'CRC', 15, 500_000, 10, null));
+    await store.guardarTarjeta(tarjeta('tarjeta-11', 'conjunto', 'Chase', 'credito', 'USD', 1, 10_000, 5, null));
+    const personal = await store.obtenerTarjetasPorLibro('personal');
+    assert.equal(personal.length, 1);
+    assert.equal(personal[0]?.moneda, 'CRC');
+    assert.equal(personal[0]?.libroId, 'personal');
+    const conjunto = await store.obtenerTarjetasPorLibro('conjunto');
+    assert.equal(conjunto[0]?.moneda, 'USD');
+  });
+
+  test('los campos por tipo viajan con separación estricta: crédito no lleva cuenta y débito no lleva límite', async () => {
+    const store = obtenerStore();
+    const credito = tarjeta('tarjeta-12', 'personal', 'Crédito', 'credito', 'CRC', 15, 500_000, 10, null);
+    const debito = tarjeta('tarjeta-13', 'personal', 'Débito', 'debito', 'CRC', 1, null, null, 'cuenta-1');
+    await store.guardarTarjeta(credito);
+    await store.guardarTarjeta(debito);
+    const porId = new Map((await store.obtenerTarjetasPorLibro('personal')).map((t) => [t.id, t]));
+    assert.deepEqual(porId.get('tarjeta-12'), credito);
+    assert.equal(porId.get('tarjeta-12')?.cuentaId, null);
+    assert.deepEqual(porId.get('tarjeta-13'), debito);
+    assert.equal(porId.get('tarjeta-13')?.limite, null);
+    assert.equal(porId.get('tarjeta-13')?.diasDeGracia, null);
   });
 
   test('tipoDeMovimiento, fecha y cuentaId viajan en cada registro', async () => {

@@ -16,11 +16,12 @@ tests headless: la persistencia offline del dispositivo, dinero entero en
   `eliminarIngresoRecurrente` y el del catálogo de categorías y subcategorías
   de HU-13: `guardarCategoria`, `obtenerCategoriasPorLibro`,
   `eliminarCategoria`, `guardarSubcategoria`, `obtenerSubcategoriasPorLibro`,
-  `eliminarSubcategoria`) y crea el esquema de las tablas `registros`,
-  `cuentas`, `ingresos_recurrentes`, `categorias` y `subcategorias` al
-  instanciarse. La tabla `registros` lleva desde HU-12 las cuatro columnas de
-  gasto (`categoria`, `subcategoria`, `detalle` y `comercio`, todas nullable
-  TEXT).
+  `eliminarSubcategoria` y el de tarjetas de HU-14: `guardarTarjeta`,
+  `obtenerTarjetasPorLibro` y `eliminarTarjeta`) y crea el esquema de las tablas
+  `registros`, `cuentas`, `ingresos_recurrentes`, `categorias`, `subcategorias`
+  y `tarjetas` al instanciarse. La tabla `registros` lleva desde HU-12 las cuatro
+  columnas de gasto (`categoria`, `subcategoria`, `detalle` y `comercio`, todas
+  nullable TEXT).
 - `src/expo.ts` — `abrirSqliteExpo(nombreBaseDatos)`: el driver de producción
   sobre expo-sqlite (`openDatabaseSync` y la API sync del SDK 58: `execSync`,
   `runSync`, `getAllSync`, `closeSync`, verificada contra docs.expo.dev). Se
@@ -43,11 +44,18 @@ tests headless: la persistencia offline del dispositivo, dinero entero en
 - `test/migracion.test.ts` — las condiciones de las migraciones de esquema: una
   DB creada con el esquema v1 se abre, se migran las columnas nuevas de
   `registros` con sus defaults y `PRAGMA user_version` queda en la versión
-  final (v4 desde HU-13); una DB v2 (pre-HU-12) se migra a v4 con las cuatro
+  final (v5 desde HU-14); una DB v2 (pre-HU-12) se migra a v5 con las cuatro
   columnas de gasto nullable (sin defaults falsos); una DB v3 (pre-HU-13) se
-  migra a v4 con las tablas `categorias` y `subcategorias` y el historial de
-  gastos intacto; una DB fresh ya nace en la versión actual y reabrir una DB ya
-  migrada no re-ejecuta nada.
+  migra a v5 con las tablas `categorias` y `subcategorias` y el historial de
+  gastos intacto; una DB v4 (pre-HU-14) se migra a v5 con la tabla `tarjetas` y
+  los datos de `registros` y `cuentas` preservados; una DB fresh ya nace en la
+  versión actual y reabrir una DB ya migrada no re-ejecuta nada. Estas
+  condiciones incluyen el ⚠️ de HU-14 codificado como test de allow-list:
+  `PRAGMA table_info(tarjetas)` devuelve **exactamente** las columnas del
+  contrato (`id`, `libroId`, `nombre`, `tipo`, `moneda`, `diaDeCorte`, `limite`,
+  `diasDeGracia`, `cuentaId`, `actualizadoEn`). La condición falla por
+  mutación si alguien agrega una columna `numero`/`cvv`/similar al esquema
+  (verificado con evidencia roja/verde en el Build de la HU y restaurada).
 
 ## Decisiones y reglas
 
@@ -94,8 +102,18 @@ tests headless: la persistencia offline del dispositivo, dinero entero en
   con `registros`: el gasto conserva su etiqueta de texto al borrar del catálogo
   (borrado lógico) y la cascada de subcategorías al borrar una categoría la hace
   la UI, no el store.
-- La migración de esquema usa `PRAGMA user_version` (v4 desde HU-13): una DB
-  fresh ya nace en v4. Una DB v1 (pre-HU-10) se abre con las columnas nuevas de
+- La tabla `tarjetas` (HU-14) espeja el patrón con los CHECKs de tipo de datos:
+  `tipo TEXT` con CHECK de `'credito' | 'debito'`, `diaDeCorte INTEGER` con
+  CHECK de entero entre 1 y 28 (válido en cualquier mes), `limite` y
+  `diasDeGracia INTEGER` con CHECK de entero ≥ 0 que admiten NULL (solo crédito
+  los usa), `cuentaId TEXT` nullable (solo débito lo usa), `moneda` y `libroId`
+  por tarjeta y `actualizadoEn` con CHECK de entero para LWW. **No hay columna
+  para número de tarjeta ni CVV**: el allow-list de columnas está codificado en
+  el test de migración (regla ⚠️ de la HU). `guardarTarjeta` es un upsert de una
+  sola sentencia con el mismo guard LWW; índice `(libroId)` para la lectura por
+  scope.
+- La migración de esquema usa `PRAGMA user_version` (v5 desde HU-14): una DB
+  fresh ya nace en v5. Una DB v1 (pre-HU-10) se abre con las columnas nuevas de
   `registros` vía `ALTER TABLE ... ADD COLUMN ... DEFAULT ...` (las tres columnas
   en una sola sentencia: `tipoDeMovimiento` default `'gasto'` porque los
   registros existentes son gastos, `fecha` default 0 y `cuentaId` default `''`),
@@ -105,7 +123,9 @@ tests headless: la persistencia offline del dispositivo, dinero entero en
   ingresos o gastos sin comercio y no se inventa un valor) y una DB v3
   (pre-HU-13) se abre con las tablas del catálogo nuevas — `ESQUEMA` se ejecuta
   incondicionalmente en toda apertura, así que `CREATE TABLE IF NOT EXISTS`
-  crea `categorias` y `subcategorias` en todo camino y `user_version` sube a 4.
+  crea `categorias` y `subcategorias` en todo camino y `user_version` sube a 4, y una DB v4 (pre-HU-14) se abre con la tabla
+  `tarjetas` nueva por el mismo camino aditivo (`CREATE TABLE IF NOT EXISTS`) y
+  `user_version` sube a 5.
   `user_version` queda en la versión final y reabrir una DB ya migrada no
   ejecuta nada. La mecánica se verificó con probes de `node:sqlite` y queda
   cubierta por `test/migracion.test.ts`.

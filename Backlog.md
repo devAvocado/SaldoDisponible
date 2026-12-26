@@ -396,11 +396,40 @@ desde HU-12: `index.tsx` ahora tiene los botones a Gastos y Categorías.*
 **para** que la app conozca mi riesgo de endeudamiento sin que yo tenga que hacerlo.
 
 **Criterios de aceptación**
-- [ ] Guardar tarjetas con fecha de corte, días de gracia y límite de crédito.
-- [ ] La fecha de corte puede ser **quincenal configurable** (días 1 y 15 por defecto).
-- [ ] ⚠️ **Nunca se guardan números de tarjeta ni CVV** (solo encriptación en tránsito); verificar que el contrato de storage y el adapter local no tienen campos para esos datos.
+- [x] Guardar tarjetas con fecha de corte, días de gracia y límite de crédito.
+- [x] La fecha de corte puede ser **quincenal configurable** (días 1 y 15 por defecto). *(Refinada por decisión del autor dic 2026: un solo día entero configurable 1–28 con defecto 15 — sustituye el modelo de dos días; `Features.md` §2 actualizado en la misma edición.)*
+- [x] ⚠️ **Nunca se guardan números de tarjeta ni CVV** (solo encriptación en tránsito); verificar que el contrato de storage y el adapter local no tienen campos para esos datos. *(Codificada como test de esquema con allow-list de columnas vía `PRAGMA table_info(tarjetas)` en el adapter; verificado por mutación.)*
 
 *Traza: Features.md §2 (HU-04 histórica).*
+
+> Estado (dic 2026): **entregada** — `packages/domain/src/tarjetas.ts` con
+> `crearTarjeta`: tipo `credito` | `debito`; día de corte entero 1–28 con defecto
+> 15; crédito exige `limiteCredito` y `diasDeGracia` (enteros ≥ 0, misma moneda) y
+> débito los rechaza y siempre liga una cuenta; 8 tests del dominio. El contrato
+> `LocalStore` creció con el CRUD de tarjeta (fila plana al estilo de cuenta con
+> `libroId`, enteros, `moneda` separada y LWW de una sola sentencia por guardar) y
+> la suite de conformidad LocalStore a **28 condiciones**; el adapter SQLite pasa
+> al esquema **v5** (aditivo, vía `PRAGMA user_version`) con la tabla `tarjetas` y
+> sus CHECKs de entero y rango. ⚠️ La AC3 está codificada como test de esquema:
+> `PRAGMA table_info(tarjetas)` debe devolver exactamente las columnas del
+> allow-list — cualquier columna extra (número de tarjeta, CVV, etc.) lo rompe;
+> verificado por mutación (columna inventada → rojo, restaurada → verde). Débito
+> sin cuenta existente: se auto-crea una cuenta con saldo inicial 0 y se pregunta
+> el nombre (mobile y web, con la misma validación y los mismos mensajes de apoyo).
+> La UI vive en mobile (`src/app/tarjetas.tsx` lista + `src/app/tarjeta.tsx`
+> formulario, vía expo-router) y en web en memoria con signals (**transicional
+> hasta HU-101**, la misma nota de las cuentas). La integration creció de 7 a
+> **9 condiciones** y el E2E de web de 7 a **8 specs y 30 condiciones** con el
+> nuevo `tarjetas.spec.ts` (7 condiciones; cero lógica de negocio en los specs:
+> solo navega y lee lo que la UI muestra). Gate completo en verde: `pnpm -r build`,
+> `pnpm -r test` (125 tests rápidos), `pnpm check:secretos`, `npx expo lint`,
+> `npx tsc --noEmit` en mobile, `pnpm test:integration` (9/9) y `pnpm test:ui`
+> (30/30, con el spec de auth contra el stack local de Supabase). El día de corte
+> se cerró como **un día entero configurable 1–28 con defecto 15** por decisión del
+> autor dic 2026 — sustituye el modelo quincenal de dos días (1 y 15) de la
+> historia — y `Features.md` §2 se actualiza en la misma edición. Pendiente del
+> autor: el smoke manual del flujo de tarjetas en teléfono real con Expo Go
+> (procedimiento en `apps/mobile/README.md`).
 
 ### HU-15 · Pool de crédito compartido (S · 🟢 · Sprint 3)
 **Como** usuario con varias tarjetas que comparten límite **quiero** compartir límites

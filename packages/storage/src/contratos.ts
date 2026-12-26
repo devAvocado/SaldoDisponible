@@ -1,5 +1,6 @@
 import type { Categoria, Subcategoria } from './catalogo.ts';
 import type { Cuenta } from './cuentas.ts';
+import type { Tarjeta } from './tarjetas.ts';
 import type { IngresoRecurrente } from './ingresos-recurrentes.ts';
 import type { Registro, UsuarioId } from './registro.ts';
 
@@ -11,6 +12,9 @@ export interface LocalStore {
   guardarCuenta(cuenta: Cuenta): Promise<void>;
   obtenerCuentasPorLibro(libroId: string): Promise<Cuenta[]>;
   eliminarCuenta(cuentaId: string): Promise<void>;
+  guardarTarjeta(tarjeta: Tarjeta): Promise<void>;
+  obtenerTarjetasPorLibro(libroId: string): Promise<Tarjeta[]>;
+  eliminarTarjeta(tarjetaId: string): Promise<void>;
   guardarIngresoRecurrente(serie: IngresoRecurrente): Promise<void>;
   obtenerIngresosRecurrentesPorLibro(libroId: string): Promise<IngresoRecurrente[]>;
   eliminarIngresoRecurrente(serieId: string): Promise<void>;

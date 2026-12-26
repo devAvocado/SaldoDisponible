@@ -24,6 +24,13 @@ Contratos de almacenamiento (puertos hexagonales) y adapters de datos.
   `Subcategoria`: espejo con `categoriaId` (n:1 con su categoría). El gasto
   sigue guardando `categoria`/`subcategoria` como texto libre sin FK: borrar una
   entrada del catálogo no toca el historial.
+- `src/tarjetas.ts` — el tipo `Tarjeta` del contrato (HU-14): datos de
+  referencia de tarjetas de crédito/débito por libro. `id`, `libroId`, `nombre`,
+  `tipo` (`'credito' | 'debito'`), `moneda`, `diaDeCorte` entero (1–28),
+  `limite` y `diasDeGracia` enteros nullable (solo crédito) y `cuentaId`
+  nullable (solo débito) y `actualizadoEn` para LWW. El tipo no tiene campos
+  para números de tarjeta ni CVV: nunca se guardan (regla ⚠️ de HU-14,
+  verificada por el test de allow-list de columnas del adapter SQLite).
 - `src/contratos.ts` — los dos puertos: `OnlineAdapter` y `LocalStore`, más el
   tipo `ResultadoPush` del push por registro. El `LocalStore` incluye el CRUD de
   cuenta (`guardarCuenta`/`obtenerCuentasPorLibro`/`eliminarCuenta`), el de
@@ -32,7 +39,8 @@ Contratos de almacenamiento (puertos hexagonales) y adapters de datos.
   `eliminarIngresoRecurrente`) y el del catálogo de categorías y subcategorías
   de HU-13 (`guardarCategoria`/`obtenerCategoriasPorLibro`/`eliminarCategoria`
   y `guardarSubcategoria`/`obtenerSubcategoriasPorLibro`/
-  `eliminarSubcategoria`).
+  `eliminarSubcategoria`) y el de tarjetas de HU-14
+  (`guardarTarjeta`/`obtenerTarjetasPorLibro`/`eliminarTarjeta`).
 - `src/index.ts` — re-exporta todo (la interfaz pública del paquete).
 - `src/registry.ts` — la selección de adapter: valida `storage.config.json` y
   resuelve las instancias por nombre desde fábricas que inyecta la app (el
@@ -51,7 +59,10 @@ Contratos de almacenamiento (puertos hexagonales) y adapters de datos.
   ellos — un ingreso — siga funcionando, y las 5 del catálogo de HU-13: CRUD de
   categoría y de subcategoría por libro con LWW y una sola sentencia por
   guardar de cada una, y que eliminar una categoría/subcategoría no toque el
-  historial de gastos que conservan su etiqueta de texto). Se consume por el
+  historial de gastos que conservan su etiqueta de texto, y las 7 de tarjetas de
+  HU-14: roundtrip de los campos de crédito y débito con sus monedas, LWW con la
+  escritura vieja que no sobrescribe, idempotencia del upsert y los CHECKs de
+  corte 1–28 y enteros ≥ 0 de límite y gracia). Se consume por el
   subpath `@saldo-disponible/storage/conformance-tests` y **nunca se
   re-exporta desde `src/index.ts`** (trae `node:test`, que rompería los bundles
   de Metro del móvil). Se mantiene al día en la misma edición que cambie el
@@ -116,6 +127,20 @@ con id determinista `${serieId}#${indice}`. El `OnlineAdapter` **no cambia**: el
 sync solo mueve `Registro`; la sincronización de la serie en modo pareja es una
 HU futura, fuera de alcance.
 
+## El tipo `Tarjeta`
+
+Las tarjetas de crédito y débito (HU-14) son un tipo propio del contrato con el
+mismo patrón de scope que `Registro`, `Cuenta` y `IngresoRecurrente`: `id`,
+`libroId`, `nombre`, `tipo` (`'credito' | 'debito'`), `moneda`, `diaDeCorte`
+entero 1–28, `actualizadoEn` para LWW y los campos por tipo: crédito lleva
+`limite` y `diasDeGracia` enteros nullable (el límite en la moneda de la
+tarjeta, sin conversión implícita) y débito lleva `cuentaId` nullable (la
+cuenta ligada). El contrato solo guarda datos de referencia: **nunca** hay
+campos para números de tarjeta ni CVV (regla ⚠️ verificada por el test de
+allow-list de columnas del adapter). El tipo se construye y valida en el
+dominio (`crearTarjeta`); la validación de las UI (límite y gracia negativos,
+liga de débito sin cuenta) se mira contra este tipo plano.
+
 ## El catálogo de categorías (`Categoria`/`Subcategoria`)
 
 El catálogo de categorías y subcategorías personalizadas (HU-13) son tipos
@@ -158,6 +183,10 @@ catálogo no toca el historial de gastos.
   HU-13).
 - `obtenerSubcategoriasPorLibro(libroId)` — todas las subcategorías de un scope.
 - `eliminarSubcategoria(subcategoriaId)` — borra una subcategoría por `id`.
+- `guardarTarjeta(tarjeta)` — upsert por `id` con LWW de `actualizadoEn`, una
+  sola sentencia por llamada (mismo patrón que `guardar`; HU-14).
+- `obtenerTarjetasPorLibro(libroId)` — todas las tarjetas de un scope.
+- `eliminarTarjeta(tarjetaId)` — borra una tarjeta por `id`.
 
 ### `OnlineAdapter` (DBs en la nube)
 
