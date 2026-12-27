@@ -552,4 +552,240 @@ export function conformidadOnlineAdapter(obtenerAdapter: (usuarioId: UsuarioId) 
     assert.deepEqual(pullados.find((r) => r.id === 'gas-campos'), gasto);
     await adapter.desconectar();
   });
+
+  test('guardar directo es idempotente por registro y rechaza no-enteros', async () => {
+    const adapter = obtenerAdapter(null);
+    await adapter.conectar(null);
+    const r = registro('on-directo', 'libro-directo', 'CRC', 1500, 1_000);
+    await adapter.guardar(r);
+    await adapter.guardar(r);
+    const porLibro = await adapter.obtenerPorLibro('libro-directo');
+    assert.equal(porLibro.length, 1);
+    assert.deepEqual(porLibro[0], r);
+    await assert.rejects(adapter.guardar(registro('on-directo', 'libro-directo', 'CRC', 1.5, 1_000)), /entero/);
+    await adapter.desconectar();
+  });
+
+  test('eliminar borra el registro y ya no se ve en obtenerPorLibro ni en pull', async () => {
+    const adapter = obtenerAdapter(null);
+    await adapter.conectar(null);
+    await adapter.guardar(registro('on-borrado', 'libro-borrado', 'CRC', 700, 1_000));
+    await adapter.eliminar('on-borrado');
+    assert.equal((await adapter.obtenerPorLibro('libro-borrado')).length, 0);
+    assert.equal((await adapter.pull('libro-borrado', 0)).length, 0);
+    await adapter.desconectar();
+  });
+
+  test('push de un registro más viejo no sobrescribe al más nuevo', async () => {
+    const adapter = obtenerAdapter(null);
+    await adapter.conectar(null);
+    await adapter.push([registro('on-lww', 'libro-lww', 'CRC', 200, 2_000)]);
+    const resultado = await adapter.push([
+      Object.freeze({ ...registro('on-lww', 'libro-lww', 'CRC', 99_000, 1_000) }),
+    ]);
+    assert.equal(resultado[0]?.aplicado, false);
+    const pullados = await adapter.pull('libro-lww', 0);
+    assert.equal(pullados.length, 1);
+    assert.equal(pullados[0]?.monto, 200);
+    assert.equal(pullados[0]?.actualizadoEn, 2_000);
+    await adapter.desconectar();
+  });
+
+  test('CRUD de cuenta: crear, leer por libro y eliminar', async () => {
+    const adapter = obtenerAdapter(null);
+    await adapter.conectar(null);
+    const c = cuenta('on-cuenta-1', 'libro-cuenta', 'Banco', 'CRC', 1500, 5, 10_000);
+    await adapter.guardarCuenta(c);
+    const porLibro = await adapter.obtenerCuentasPorLibro('libro-cuenta');
+    assert.equal(porLibro.length, 1);
+    assert.deepEqual(porLibro[0], c);
+    await adapter.eliminarCuenta('on-cuenta-1');
+    assert.equal((await adapter.obtenerCuentasPorLibro('libro-cuenta')).length, 0);
+    await adapter.desconectar();
+  });
+
+  test('cuenta rechaza no-enteros en saldo inicial y monto mínimo', async () => {
+    const adapter = obtenerAdapter(null);
+    await adapter.conectar(null);
+    await adapter.guardarCuenta(cuenta('on-cuenta-2', 'libro-cuenta', 'Efectivo', 'USD', 199));
+    await assert.rejects(
+      adapter.guardarCuenta(cuenta('on-cuenta-3', 'libro-cuenta', 'Rotas', 'CRC', 1.5)),
+      /entero/,
+    );
+    await assert.rejects(
+      adapter.guardarCuenta(cuenta('on-cuenta-4', 'libro-cuenta', 'Rotas', 'CRC', 100, undefined, 2.5)),
+      /entero/,
+    );
+    const porLibro = await adapter.obtenerCuentasPorLibro('libro-cuenta');
+    assert.equal(porLibro.length, 1);
+    assert.equal(porLibro[0]?.id, 'on-cuenta-2');
+    await adapter.eliminarCuenta('on-cuenta-2');
+    await adapter.desconectar();
+  });
+
+  test('cuenta con last-write-wins por actualizadoEn', async () => {
+    const adapter = obtenerAdapter(null);
+    await adapter.conectar(null);
+    await adapter.guardarCuenta(cuenta('on-cuenta-5', 'libro-cuenta', 'Banco', 'CRC', 100, 3, undefined, 1_000));
+    await adapter.guardarCuenta(cuenta('on-cuenta-5', 'libro-cuenta', 'Banco', 'CRC', 200, 5, undefined, 2_000));
+    const porLibro = await adapter.obtenerCuentasPorLibro('libro-cuenta');
+    assert.equal(porLibro[0]?.saldoInicial, 200);
+    assert.equal(porLibro[0]?.actualizadoEn, 2_000);
+    await adapter.guardarCuenta(cuenta('on-cuenta-5', 'libro-cuenta', 'Banco', 'CRC', 50, undefined, undefined, 1_500));
+    const tras = await adapter.obtenerCuentasPorLibro('libro-cuenta');
+    assert.equal(tras[0]?.saldoInicial, 200);
+    await adapter.desconectar();
+  });
+
+  test('CRUD de tarjeta: crear, leer por libro y eliminar', async () => {
+    const adapter = obtenerAdapter(null);
+    await adapter.conectar(null);
+    const t = tarjeta('on-tarjeta-1', 'libro-tarjeta', 'Banco Nacional', 'credito', 'CRC', 15, 500_000, 10, null);
+    await adapter.guardarTarjeta(t);
+    const porLibro = await adapter.obtenerTarjetasPorLibro('libro-tarjeta');
+    assert.equal(porLibro.length, 1);
+    assert.deepEqual(porLibro[0], t);
+    await adapter.eliminarTarjeta('on-tarjeta-1');
+    assert.equal((await adapter.obtenerTarjetasPorLibro('libro-tarjeta')).length, 0);
+    await adapter.desconectar();
+  });
+
+  test('tarjeta rechaza no-enteros en límite y gracia y el día de corte queda entre 1 y 28', async () => {
+    const adapter = obtenerAdapter(null);
+    await adapter.conectar(null);
+    await adapter.guardarTarjeta(tarjeta('on-tarjeta-2', 'libro-tarjeta', 'Débito Nómina', 'debito', 'CRC', 1, null, null, 'cuenta-1'));
+    await assert.rejects(
+      adapter.guardarTarjeta(tarjeta('on-tarjeta-3', 'libro-tarjeta', 'Rotas', 'credito', 'CRC', 15, 1.5, 10, null)),
+      /entero/,
+    );
+    await assert.rejects(
+      adapter.guardarTarjeta(tarjeta('on-tarjeta-4', 'libro-tarjeta', 'Rotas', 'credito', 'CRC', 15, 500_000, 2.5, null)),
+      /entero/,
+    );
+    await assert.rejects(
+      adapter.guardarTarjeta(tarjeta('on-tarjeta-5', 'libro-tarjeta', 'Rotas', 'credito', 'CRC', 0, 500_000, 10, null)),
+      /check constraint/i,
+    );
+    await assert.rejects(
+      adapter.guardarTarjeta(tarjeta('on-tarjeta-6', 'libro-tarjeta', 'Rotas', 'credito', 'CRC', 29, 500_000, 10, null)),
+      /check constraint/i,
+    );
+    await assert.rejects(
+      adapter.guardarTarjeta(tarjeta('on-tarjeta-7', 'libro-tarjeta', 'Rotas', 'credito', 'CRC', -1, 500_000, 10, null)),
+      /check constraint/i,
+    );
+    const porLibro = await adapter.obtenerTarjetasPorLibro('libro-tarjeta');
+    assert.equal(porLibro.length, 1);
+    assert.equal(porLibro[0]?.id, 'on-tarjeta-2');
+    await adapter.eliminarTarjeta('on-tarjeta-2');
+    await adapter.desconectar();
+  });
+
+  test('tarjeta con last-write-wins por actualizadoEn y guardado idempotente', async () => {
+    const adapter = obtenerAdapter(null);
+    await adapter.conectar(null);
+    const nueva = tarjeta('on-tarjeta-8', 'libro-tarjeta', 'Banco', 'credito', 'CRC', 20, 200_000, 10, null, 2_000);
+    await adapter.guardarTarjeta(nueva);
+    await adapter.guardarTarjeta(nueva);
+    const porLibro = await adapter.obtenerTarjetasPorLibro('libro-tarjeta');
+    assert.equal(porLibro.length, 1);
+    assert.deepEqual(porLibro[0], nueva);
+    await adapter.guardarTarjeta(tarjeta('on-tarjeta-8', 'libro-tarjeta', 'Banco', 'credito', 'CRC', 5, 50_000, 0, null, 1_500));
+    const tras = await adapter.obtenerTarjetasPorLibro('libro-tarjeta');
+    assert.equal(tras[0]?.diaDeCorte, 20);
+    assert.equal(tras[0]?.limite, 200_000);
+    await adapter.desconectar();
+  });
+
+  test('los campos por tipo viajan con separación estricta: crédito no lleva cuenta y débito no lleva límite', async () => {
+    const adapter = obtenerAdapter(null);
+    await adapter.conectar(null);
+    const credito = tarjeta('on-tarjeta-9', 'libro-tarjeta', 'Crédito', 'credito', 'CRC', 15, 500_000, 10, null);
+    const debito = tarjeta('on-tarjeta-10', 'libro-tarjeta', 'Débito', 'debito', 'CRC', 1, null, null, 'cuenta-1');
+    await adapter.guardarTarjeta(credito);
+    await adapter.guardarTarjeta(debito);
+    const porId = new Map((await adapter.obtenerTarjetasPorLibro('libro-tarjeta')).map((t) => [t.id, t]));
+    assert.deepEqual(porId.get('on-tarjeta-9'), credito);
+    assert.equal(porId.get('on-tarjeta-9')?.cuentaId, null);
+    assert.deepEqual(porId.get('on-tarjeta-10'), debito);
+    assert.equal(porId.get('on-tarjeta-10')?.limite, null);
+    assert.equal(porId.get('on-tarjeta-10')?.diasDeGracia, null);
+    await adapter.desconectar();
+  });
+
+  test('CRUD de ingreso recurrente con enteros y last-write-wins', async () => {
+    const adapter = obtenerAdapter(null);
+    await adapter.conectar(null);
+    const s = serie('on-serie-1', 'libro-serie', 'cuenta-1', 5000, 'CRC', 'quincenal', 20_000);
+    await adapter.guardarIngresoRecurrente(s);
+    const porLibro = await adapter.obtenerIngresosRecurrentesPorLibro('libro-serie');
+    assert.equal(porLibro.length, 1);
+    assert.deepEqual(porLibro[0], s);
+    await assert.rejects(
+      adapter.guardarIngresoRecurrente(serie('on-serie-2', 'libro-serie', 'cuenta-1', 1.5, 'CRC', 'mensual', 20_000)),
+      /entero/,
+    );
+    await adapter.guardarIngresoRecurrente(serie('on-serie-1', 'libro-serie', 'cuenta-1', 6000, 'CRC', 'quincenal', 20_000, 2_000));
+    const tras = await adapter.obtenerIngresosRecurrentesPorLibro('libro-serie');
+    assert.equal(tras.length, 1);
+    assert.equal(tras[0]?.monto, 6000);
+    await adapter.eliminarIngresoRecurrente('on-serie-1');
+    assert.equal((await adapter.obtenerIngresosRecurrentesPorLibro('libro-serie')).length, 0);
+    await adapter.desconectar();
+  });
+
+  test('CRUD de categoría con last-write-wins', async () => {
+    const adapter = obtenerAdapter(null);
+    await adapter.conectar(null);
+    await adapter.guardarCategoria(categoria('on-cat-1', 'libro-categoria', 'Comestible', 1_000));
+    await adapter.guardarCategoria(categoria('on-cat-1', 'libro-categoria', 'Alimentos', 2_000));
+    const porLibro = await adapter.obtenerCategoriasPorLibro('libro-categoria');
+    assert.equal(porLibro.length, 1);
+    assert.equal(porLibro[0]?.nombre, 'Alimentos');
+    assert.equal(porLibro[0]?.actualizadoEn, 2_000);
+    await adapter.guardarCategoria(categoria('on-cat-1', 'libro-categoria', 'Comestible', 1_500));
+    const tras = await adapter.obtenerCategoriasPorLibro('libro-categoria');
+    assert.equal(tras[0]?.nombre, 'Alimentos');
+    await adapter.eliminarCategoria('on-cat-1');
+    assert.equal((await adapter.obtenerCategoriasPorLibro('libro-categoria')).length, 0);
+    await adapter.desconectar();
+  });
+
+  test('CRUD de subcategoría con last-write-wins', async () => {
+    const adapter = obtenerAdapter(null);
+    await adapter.conectar(null);
+    await adapter.guardarCategoria(categoria('on-cat-2', 'libro-subcategoria', 'Comestible'));
+    await adapter.guardarSubcategoria(subcategoria('on-sub-1', 'libro-subcategoria', 'on-cat-2', 'Café', 1_000));
+    await adapter.guardarSubcategoria(subcategoria('on-sub-1', 'libro-subcategoria', 'on-cat-2', 'Desayuno', 2_000));
+    const porLibro = await adapter.obtenerSubcategoriasPorLibro('libro-subcategoria');
+    assert.equal(porLibro.length, 1);
+    assert.equal(porLibro[0]?.nombre, 'Desayuno');
+    await adapter.guardarSubcategoria(subcategoria('on-sub-1', 'libro-subcategoria', 'on-cat-2', 'Café', 1_500));
+    const tras = await adapter.obtenerSubcategoriasPorLibro('libro-subcategoria');
+    assert.equal(tras[0]?.nombre, 'Desayuno');
+    await adapter.eliminarSubcategoria('on-sub-1');
+    assert.equal((await adapter.obtenerSubcategoriasPorLibro('libro-subcategoria')).length, 0);
+    await adapter.desconectar();
+  });
+
+  test('user_id acota los datos: dos usuarios no se ven entre sí y null ve todo', async () => {
+    const adapterA = obtenerAdapter('usuario-a');
+    await adapterA.conectar('usuario-a');
+    await adapterA.guardar(registro('on-acotado-a', 'libro-acotado', 'CRC', 100, 1_000));
+    await adapterA.desconectar();
+
+    const adapterB = obtenerAdapter('usuario-b');
+    await adapterB.conectar('usuario-b');
+    await adapterB.guardar(registro('on-acotado-b', 'libro-acotado', 'CRC', 200, 1_000));
+    const porLibroB = await adapterB.obtenerPorLibro('libro-acotado');
+    assert.equal(porLibroB.length, 1);
+    assert.equal(porLibroB[0]?.id, 'on-acotado-b');
+    await adapterB.desconectar();
+
+    const adapterSinUsuario = obtenerAdapter(null);
+    await adapterSinUsuario.conectar(null);
+    const porLibroTodo = await adapterSinUsuario.obtenerPorLibro('libro-acotado');
+    assert.equal(porLibroTodo.length, 2);
+    await adapterSinUsuario.desconectar();
+  });
 }

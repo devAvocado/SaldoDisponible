@@ -1,8 +1,13 @@
 import { expect, test } from '@playwright/test';
+import { resetearBaseDeDatos } from './aislamiento';
+
+test.beforeEach(() => {
+  resetearBaseDeDatos();
+});
 
 // Flujo dorado de HU-88 Fase 2: cuenta + gasto con comercio → historial.
-// Verifica el registro del gasto y la sección "Por comercio". No verifica saldo
-// (eso es HU-102; las cuentas de web son en memoria hasta HU-101).
+// Verifica el registro del gasto y la sección "Por comercio". No verifica la
+// persistencia del saldo (eso es HU-102).
 test('una cuenta y un gasto con comercio quedan en el historial y en la sección por comercio', async ({
   page,
 }) => {

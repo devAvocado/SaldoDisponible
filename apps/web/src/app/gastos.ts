@@ -1,4 +1,4 @@
-import { Component, computed, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import {
   crearGasto,
@@ -6,16 +6,8 @@ import {
   totalDeGastosPorMoneda,
 } from '@saldo-disponible/domain';
 import type { Currency, Money } from '@saldo-disponible/domain';
-import {
-  categorias as categoriasEstado,
-  subcategorias as subcategoriasEstado,
-  agregarGastos,
-  cuentas as cuentasEstado,
-  eliminarGasto,
-  gastos as gastosEstado,
-  nuevaId,
-} from './estado-memoria';
-import type { GastoMemoria, SubcategoriaMemoria } from './estado-memoria';
+import { ServicioDatos } from './servicio-datos';
+import type { GastoMemoria, ResultadoEscritura, SubcategoriaMemoria } from './servicio-datos';
 
 function formatearDinero(monto: Money): string {
   if (monto.currency === 'USD') {
@@ -107,10 +99,11 @@ function textoOpcional(valor: string): string | undefined {
   templateUrl: './gastos.html',
 })
 export class Gastos {
-  protected readonly categorias = categoriasEstado;
-  protected readonly subcategorias = subcategoriasEstado;
-  protected readonly cuentas = cuentasEstado;
-  protected readonly gastos = gastosEstado;
+  protected readonly servicio = inject(ServicioDatos);
+  protected readonly categorias = this.servicio.categorias;
+  protected readonly subcategorias = this.servicio.subcategorias;
+  protected readonly cuentas = this.servicio.cuentas;
+  protected readonly gastos = this.servicio.gastos;
   protected readonly editandoId = signal<string | null>(null);
   protected readonly montoOriginal = signal<number | null>(null);
   protected readonly confirmacionPendiente = signal<string | null>(null);
@@ -263,26 +256,30 @@ export class Gastos {
     this.aviso.set(null);
   }
 
-  protected eliminar(gasto: GastoMemoria): void {
+  protected async eliminar(gasto: GastoMemoria): Promise<void> {
     if (this.confirmacionPendiente() !== gasto.id) {
       this.confirmacionPendiente.set(gasto.id);
       return;
     }
-    eliminarGasto(gasto.id);
-    this.confirmacionPendiente.set(null);
-    if (this.editandoId() === gasto.id) {
-      this.editandoId.set(null);
-      this.montoOriginal.set(null);
-      this.textoMonto = '';
-      this.textoFecha = hoyComoTexto();
-      this.textoSubcategoria = '';
-      this.textoDetalle = '';
-      this.textoComercio = '';
-      this.aviso.set(null);
+    const resultado = await this.servicio.eliminarGasto(gasto.id);
+    if (resultado.tipo === 'exitoso') {
+      this.confirmacionPendiente.set(null);
+      if (this.editandoId() === gasto.id) {
+        this.editandoId.set(null);
+        this.montoOriginal.set(null);
+        this.textoMonto = '';
+        this.textoFecha = hoyComoTexto();
+        this.textoSubcategoria = '';
+        this.textoDetalle = '';
+        this.textoComercio = '';
+        this.aviso.set(null);
+      }
+    } else {
+      this.aviso.set(resultado.mensaje);
     }
   }
 
-  protected guardar(): void {
+  protected async guardar(): Promise<void> {
     const cuenta = this.cuentas().find((existente) => existente.id === this.cuentaId());
     if (cuenta === undefined) {
       this.aviso.set('Selecciona la cuenta que paga el gasto.');
@@ -307,9 +304,10 @@ export class Gastos {
       this.aviso.set('La fecha del gasto no es válida.');
       return;
     }
+    let resultado: ResultadoEscritura;
     try {
       const gasto = crearGasto(
-        this.editandoId() ?? nuevaId('gasto'),
+        this.editandoId() ?? this.servicio.nuevaId('gasto'),
         crearMoneda(cuenta.saldoInicial.currency, monto),
         cuenta.id,
         fecha,
@@ -319,19 +317,12 @@ export class Gastos {
         textoOpcional(this.textoComercio),
         Date.now(),
       );
-      agregarGastos([
-        Object.freeze({
-          id: gasto.id,
-          cuentaId: gasto.cuentaId,
-          monto: gasto.monto,
-          fecha: gasto.fecha,
-          categoria: gasto.categoria,
-          ...(gasto.subcategoria !== undefined ? { subcategoria: gasto.subcategoria } : {}),
-          ...(gasto.detalle !== undefined ? { detalle: gasto.detalle } : {}),
-          ...(gasto.comercio !== undefined ? { comercio: gasto.comercio } : {}),
-          actualizadoEn: gasto.actualizadoEn,
-        }),
-      ]);
+      resultado = await this.servicio.guardarGasto(gasto);
+    } catch {
+      this.aviso.set('El gasto no se pudo registrar: revisa los campos.');
+      return;
+    }
+    if (resultado.tipo === 'exitoso') {
       this.textoMonto = '';
       this.textoSubcategoria = '';
       this.textoDetalle = '';
@@ -340,8 +331,8 @@ export class Gastos {
       this.montoOriginal.set(null);
       this.confirmacionPendiente.set(null);
       this.aviso.set(null);
-    } catch {
-      this.aviso.set('El gasto no se pudo registrar: revisa los campos.');
+    } else {
+      this.aviso.set(resultado.mensaje);
     }
   }
 }

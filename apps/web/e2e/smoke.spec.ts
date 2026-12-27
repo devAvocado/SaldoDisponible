@@ -1,4 +1,9 @@
 import { expect, test } from '@playwright/test';
+import { resetearBaseDeDatos } from './aislamiento';
+
+test.beforeEach(() => {
+  resetearBaseDeDatos();
+});
 
 test('el saludo del dominio se ve y una cuenta creada aparece en la lista con su total', async ({
   page,

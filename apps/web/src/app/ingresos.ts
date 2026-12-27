@@ -1,15 +1,14 @@
-import { Component, computed, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import {
   crearIngresoPuntual,
   crearIngresoRecurrente,
   crearMoneda,
-  instanciasVencidas,
   totalDeIngresosPorMoneda,
 } from '@saldo-disponible/domain';
 import type { Currency, Frecuencia, Money } from '@saldo-disponible/domain';
-import { agregarIngresos, cuentas as cuentasEstado, eliminarIngreso, ingresos as ingresosEstado, nuevaId } from './estado-memoria';
-import type { IngresoMemoria } from './estado-memoria';
+import { ServicioDatos } from './servicio-datos';
+import type { IngresoMemoria, ResultadoEscritura } from './servicio-datos';
 
 function formatearDinero(monto: Money): string {
   if (monto.currency === 'USD') {
@@ -90,8 +89,9 @@ function hoyComoTexto(): string {
   templateUrl: './ingresos.html',
 })
 export class Ingresos {
-  protected readonly cuentas = cuentasEstado;
-  protected readonly ingresos = ingresosEstado;
+  protected readonly servicio = inject(ServicioDatos);
+  protected readonly cuentas = this.servicio.cuentas;
+  protected readonly ingresos = this.servicio.ingresos;
   protected readonly totales = computed(() =>
     totalDeIngresosPorMoneda(this.ingresos().map((ingreso) => ingreso.monto)).map(formatearDinero),
   );
@@ -138,15 +138,19 @@ export class Ingresos {
     this.aviso.set(null);
   }
 
-  protected eliminar(ingreso: IngresoMemoria): void {
-    eliminarIngreso(ingreso.id);
-    if (this.editandoId() === ingreso.id) {
-      this.editandoId.set(null);
-      this.montoOriginal.set(null);
-      this.etiquetaOriginal = null;
-      this.textoMonto = '';
-      this.textoFecha = hoyComoTexto();
-      this.aviso.set(null);
+  protected async eliminar(ingreso: IngresoMemoria): Promise<void> {
+    const resultado = await this.servicio.eliminarIngreso(ingreso.id);
+    if (resultado.tipo === 'exitoso') {
+      if (this.editandoId() === ingreso.id) {
+        this.editandoId.set(null);
+        this.montoOriginal.set(null);
+        this.etiquetaOriginal = null;
+        this.textoMonto = '';
+        this.textoFecha = hoyComoTexto();
+        this.aviso.set(null);
+      }
+    } else {
+      this.aviso.set(resultado.mensaje);
     }
   }
 
@@ -183,7 +187,7 @@ export class Ingresos {
     return formatearDinero(ingreso.monto);
   }
 
-  protected guardar(): void {
+  protected async guardar(): Promise<void> {
     const cuenta = this.cuentas().find((existente) => existente.id === this.cuentaId());
     if (cuenta === undefined) {
       this.aviso.set('Selecciona la cuenta que recibe el ingreso.');
@@ -203,6 +207,7 @@ export class Ingresos {
       this.aviso.set('La fecha del ingreso no es válida.');
       return;
     }
+    let resultado: ResultadoEscritura;
     try {
       const actualizadoEn = Date.now();
       const idEditando = this.editandoId();
@@ -214,61 +219,39 @@ export class Ingresos {
           fecha,
           actualizadoEn,
         );
-        agregarIngresos([
-          Object.freeze({
-            id: ingreso.id,
-            cuentaId: ingreso.cuentaId,
-            monto: ingreso.monto,
-            fecha: ingreso.fecha,
-            etiqueta: this.etiquetaOriginal,
-          }),
-        ]);
+        resultado = await this.servicio.guardarIngresoPuntual(ingreso);
       } else if (this.recurrente) {
         const serie = crearIngresoRecurrente(
-          nuevaId('serie'),
+          this.servicio.nuevaId('serie'),
           crearMoneda(cuenta.saldoInicial.currency, monto),
           cuenta.id,
           this.frecuencia,
           fecha,
           actualizadoEn,
         );
-        const etiqueta = `recurrente ${serie.frecuencia}`;
-        agregarIngresos(
-          instanciasVencidas(serie, new Date()).map((instancia) =>
-            Object.freeze({
-              id: instancia.id,
-              cuentaId: instancia.cuentaId,
-              monto: instancia.monto,
-              fecha: instancia.fecha,
-              etiqueta,
-            }),
-          ),
-        );
+        resultado = await this.servicio.guardarIngresoRecurrente(serie);
       } else {
         const ingreso = crearIngresoPuntual(
-          nuevaId('ingreso'),
+          this.servicio.nuevaId('ingreso'),
           crearMoneda(cuenta.saldoInicial.currency, monto),
           cuenta.id,
           fecha,
           actualizadoEn,
         );
-        agregarIngresos([
-          Object.freeze({
-            id: ingreso.id,
-            cuentaId: ingreso.cuentaId,
-            monto: ingreso.monto,
-            fecha: ingreso.fecha,
-            etiqueta: null,
-          }),
-        ]);
+        resultado = await this.servicio.guardarIngresoPuntual(ingreso);
       }
+    } catch {
+      this.aviso.set('El ingreso no se pudo registrar: revisa los campos.');
+      return;
+    }
+    if (resultado.tipo === 'exitoso') {
       this.textoMonto = '';
       this.editandoId.set(null);
       this.montoOriginal.set(null);
       this.etiquetaOriginal = null;
       this.aviso.set(null);
-    } catch {
-      this.aviso.set('El ingreso no se pudo registrar: revisa los campos.');
+    } else {
+      this.aviso.set(resultado.mensaje);
     }
   }
 }

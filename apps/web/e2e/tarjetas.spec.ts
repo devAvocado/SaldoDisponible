@@ -1,11 +1,16 @@
 import { expect, test } from '@playwright/test';
+import { resetearBaseDeDatos } from './aislamiento';
+
+test.beforeEach(() => {
+  resetearBaseDeDatos();
+});
 
 // Tarjetas de É1 (HU-14): datos de referencia de tarjetas crédito/débito vía la
 // UI (tipo, moneda, día de corte, límite de crédito y días de gracia), la liga
 // de las tarjetas de débito a una cuenta (existente o creada con saldo inicial
 // 0), la edición con precarga, el borrado y las validaciones negativas con sus
-// mensajes de apoyo. Las tarjetas de web son en memoria hasta HU-101: los specs
-// verifican comportamiento de la UI, no persistencia contra un adapter real.
+// mensajes de apoyo. Desde HU-101 la web persiste contra un adapter real
+// (relay + Postgres): cada test empieza con una DB limpia (resetearBaseDeDatos).
 
 async function crearCuenta(page: import('@playwright/test').Page, nombre: string, saldo: string) {
   const cuentas = page.locator('app-cuentas');
@@ -27,6 +32,7 @@ async function crearTarjetaCredito(
   await tarjetas.locator('[data-testid="tarjeta-gracia"]').fill(gracia);
   await tarjetas.locator('[data-testid="tarjeta-dia-corte"]').selectOption(dia);
   await tarjetas.locator('[data-testid="tarjeta-guardar"]').click();
+  await expect(tarjetas.locator('[data-testid="tarjeta-nombre"]')).toHaveValue('');
 }
 
 test('una tarjeta de crédito se guarda con su límite, sus días de gracia y su día de corte', async ({
@@ -173,6 +179,6 @@ test('las tarjetas en ₡ y en $ conviven con sus montos por moneda', async ({ p
 
   const filas = tarjetas.locator('[data-testid="tarjeta-fila"]');
   await expect(filas).toHaveCount(2);
-  await expect(filas.first()).toContainText('límite: ₡500000');
-  await expect(filas.nth(1)).toContainText('límite: $100.50');
+  await expect(filas.filter({ hasText: 'Visa oro' })).toContainText('límite: ₡500000');
+  await expect(filas.filter({ hasText: 'Amex' })).toContainText('límite: $100.50');
 });

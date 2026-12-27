@@ -1,16 +1,15 @@
 # Integration tests
 
 Suite de integration del monorepo (HU-88, enabler de É1): el cableado real de
-app + dominio + storage sobre el adapter SQLite con driver `node:sqlite` en
-memoria. Sin navegador y sin UI: verifica que las piezas se componen como las
-apps las usan, no que las reglas del dominio sean correctas (eso lo hacen los
-tests de `packages/domain`).
+app + dominio + storage sobre los adapters de storage, sin navegador y sin UI:
+verifica que las piezas se componen como las apps las usan, no que las reglas
+del dominio sean correctas (eso lo hacen los tests de `packages/domain`).
 
 ## Qué contiene
 
-- `test/integration.test.ts` — las 9 condiciones de integration, con
-  `node --test` sobre `.ts` (mismo runner nativo que el resto del monorepo,
-  cero deps de test):
+- `test/integration.test.ts` — las 9 condiciones de integration sobre el
+  adapter SQLite con driver `node:sqlite` en memoria, con `node --test` sobre
+  `.ts` (mismo runner nativo que el resto del monorepo, cero deps de test):
   1. El config de la app (`validarConfiguracion({ local: { adapter: 'sqlite' } })`
    más `resolverAdapters` con la fábrica headless inyectada) resuelve el store
    SQLite y escribe/lee un gasto.
@@ -31,27 +30,52 @@ tests de `packages/domain`).
   7. Los totales de gastos del store se calculan por moneda vía
    `totalDeGastosPorMoneda` del dominio: gastos en ₡ y $ conviven, cada total
    es entero de su moneda y nunca hay un total mezclado.
-   8. (HU-14) Una tarjeta de crédito y una de débito del store se cablean con
-    las funciones del dominio (`crearTarjeta` → fila del contrato con el
-    mapeo `filaDeTarjeta` de las apps): el crédito conserva límite y gracia con
-    separación estricta de campos (sin cuenta ligada) y el débito se liga a una
-    cuenta que existe de verdad en el store.
-   9. (HU-14) LWW e idempotencia de la tarjeta: un push más viejo no sobrescribe
-    y el mismo push no duplica.
+  8. (HU-14) Una tarjeta de crédito y una de débito del store se cablean con
+   las funciones del dominio (`crearTarjeta` → fila del contrato con el
+   mapeo `filaDeTarjeta` de las apps): el crédito conserva límite y gracia con
+   separación estricta de campos (sin cuenta ligada) y el débito se liga a una
+   cuenta que existe de verdad en el store.
+  9. (HU-14) LWW e idempotencia de la tarjeta: un push más viejo no sobrescribe
+   y el mismo push no duplica.
+- `test/pg.test.ts` (HU-101) — la suite del contrato `OnlineAdapter` contra
+  PostgreSQL real: levanta `postgres:17-alpine` en un contenedor efímero en el
+  puerto 5433 (libre del stack de Supabase), corre las **20 condiciones** de
+  `conformidadOnlineAdapter` (importadas de
+  `@saldo-disponible/storage/conformance-tests`, se llaman al importarse con la
+  fábrica del adapter real del subpath
+  `@saldo-disponible/storage-adapter-postgres/pg`) más las 4 condiciones de
+  driver real:
+  1. Round-trip exacto de `BIGINT` en ₡ y $: montos que superan el entero de
+   32 bits se escriben y se leen exactos (`Number.isSafeInteger`).
+  2. Los CHECKs del esquema rechazan datos inválidos: un `diaDeCorte` fuera de
+   1–28 y un límite negativo fallan contra la DB real y no se persiste nada.
+  3. LWW contra la DB real: un push más viejo no sobrescribe el registro con
+   `actualizadoEn` mayor (guard `>=` del upsert).
+  4. La tabla `tarjetas` solo tiene las columnas del allow-list (sin número de
+   tarjeta ni CVV): la verificación contra `information_schema.columns`.
 
 ## Decisiones y reglas
 
 - El paquete es **solo de tests**: no tiene `src/` y **no tiene script `test`**,
   así `pnpm -r test` lo salta y el runner rápido del monorepo queda intacto y
   sin nada de UI. La suite corre con su comando propio: `pnpm test:integration`.
-- El wiring de la condición 1 espeja `apps/mobile/src/storage.ts`: el registry
-  resuelve por nombre con la fábrica que inyecta la app; aquí la fábrica es
-  headless (`new SqliteLocalStore(abrirSqliteMemoria())` del subpath
+- El wiring de la condición 1 de la suite SQLite espeja `apps/mobile/src/storage.ts`:
+  el registry resuelve por nombre con la fábrica que inyecta la app; aquí la
+  fábrica es headless (`new SqliteLocalStore(abrirSqliteMemoria())` del subpath
   `@saldo-disponible/storage-adapter-sqlite/node-driver`).
+- **Prerequisito de la suite PG: Docker** con la imagen `postgres:17-alpine`
+  (el `globalSetup` del E2E de web la levanta igual que esta suite). Sin Docker
+  la suite falla con un mensaje de apoyo claro. El contenedor es efímero y se
+  borra al terminar (teardown en el `after` del runner): cada corrida arranca
+  con una DB fresh, como el contrato exige.
+- La suite PG usa el puerto **5433** para no colisionar con el stack de
+  Supabase local (54321/54323). Conecta con `usuarioId = null` (el caso normal
+  del contrato: sin autenticación, toda la DB es de esa misma persona).
 - Cero lógica de negocio nueva: los tests solo componen funciones del dominio
-  existentes. El dinero sigue entero en minor units por moneda y los totales
-  nunca mezclan monedas (las condiciones 4 y 5 lo verifican sobre datos reales
-  del store).
+  existentes y pasan la suite única de conformidad. El dinero sigue entero en
+  minor units por moneda y los totales nunca mezclan monedas (las condiciones
+  4 y 5 lo verifican sobre datos reales del store; la suite PG lo verifica
+  sobre la DB real con los type parsers de int8/numeric del adapter).
 - Los fixtures usan el contrato v5 de `Registro` (esquema actual desde HU-14). Las
   condiciones 6 y 7 (HU-88 Fase 2) integran los campos v4 (`comercio`,
   `detalle`, `subcategoria`): el round-trip exacto del gasto con comercio y los
@@ -66,8 +90,9 @@ tests de `packages/domain`).
 ## Contrato / interfaz pública
 
 - No hay interfaz pública: paquete privado de tests, sin exports.
-- Verificación: `pnpm -r build` primero (los imports resuelven de `dist/`) y
-  luego `pnpm test:integration` (script raíz) o
+- Verificación: `pnpm -r build` primero (los imports resuelven de `dist/`,
+  incluido el adapter PostgreSQL y su subpath `/pg`) y luego
+  `pnpm test:integration` (script raíz) o
   `pnpm --filter @saldo-disponible/integration-tests test:integration`.
 - Protocolo de mutación (manual): para verificar que la suite detecta
   regresiones, romper una regla ⚠️ del dominio o del adapter (p. ej. quitar el
@@ -91,4 +116,4 @@ tests de `packages/domain`).
 - Pruebas de UI (E2E de web con Playwright y de Android con Maestro): cada una
   con su comando propio en el gate del pre-commit (HU-88/HU-89 de É1).
 - La suite de conformidad del contrato de storage (`packages/storage`): el
-  contrato no cambia en HU-88.
+  contrato no cambia en HU-88; la suite PG de HU-101 la consume, no la define.

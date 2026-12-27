@@ -70,8 +70,15 @@ Contratos de almacenamiento (puertos hexagonales) y adapters de datos.
   actualiza aquí mismo y se documenta el cambio en el README del adapter que la
   pase.
 - `adapters/sqlite/` — adapter `LocalStore` sobre expo-sqlite (módulo propio con
-  su README). Pendientes: `postgres`, `mongo` y `mssql`. El nombre se selecciona
-  en `storage.config.json` vía `registry.ts` (sección «Selección de adapter»).
+  su README). El nombre se selecciona en `storage.config.json` vía `registry.ts`
+  (sección «Selección de adapter»).
+- `adapters/postgres/` — adapter `OnlineAdapter` sobre el driver `pg` (módulo
+  propio con su README, seam asíncrono `DriverPostgres`, subpaths `.` y `/pg`).
+  Es el camino online actual de las apps (HU-101, decisión C del autor dic 26
+  2026): se sirve por HTTP vía el relay delgado `services/relay/`, con cero
+  lógica de negocio en el servidor. El backend Rust queda como HU-105 (futuro)
+  que lo sustituye con su auth; los adapters de driver `mongo` y `mssql` quedan
+  diferidos como opción futura de conexión directa self-hosted con sus caveats.
 
 ## El tipo `Registro`
 
@@ -208,6 +215,13 @@ catálogo no toca el historial de gastos.
   y devuelve un `ResultadoPush` por registro (`registroId` + `aplicado`). Sin
   transacciones multi-registro (compatible con Mongo standalone, que no las
   tiene).
+- Y espeja el resto del CRUD del `LocalStore` (23 métodos en total):
+  `guardar`/`eliminar`/`obtenerPorLibro` para registros y el
+  `guardar*`/`obtener*PorLibro`/`eliminar*` de cuentas, tarjetas, series de
+  ingresos recurrentes, categorías y subcategorías. El adapter postgres
+  (HU-101) implementa la misma semántica y se verifica con la suite de
+  conformidad online (`conformidadOnlineAdapter`, 20 condiciones) y con la
+  integration contra la DB real en Docker.
 
 ## Selección de adapter (storage.config.json + registry)
 
@@ -216,8 +230,16 @@ cada sección lleva el nombre del adapter y opciones no sensibles.
 
 - `local` es **obligatorio**: el store offline es la base de todo (local-first).
 - `online` es **opcional**: sin la sección, la app opera 100% offline con el
-  adapter local — el caso normal del móvil. Con la sección, se resuelve también
-  el adapter online.
+  adapter local. El camino online actual (HU-101, decisión C del autor dic 26
+  2026) es el **adapter `postgres`** (`adapters/postgres/`, driver `pg`),
+  expuesto por HTTP vía el relay delgado `services/relay/`: las apps hablan con
+  el API del relay y ningún cliente toca la DB; el relay consume la DB con el
+  driver del adapter. El backend Rust (`backend/`, HU-105) queda como futuro
+  que sustituye al relay con su auth. Los adapters de driver `mongo` y `mssql`
+  quedan diferidos como opción futura de conexión directa self-hosted con sus
+  caveats — en la web es imposible desde un navegador. El config raíz del repo
+  lleva `online: postgres` (el relay lo exige), pero mobile aún no lo consume:
+  sigue 100% offline.
 - **Cero secretos**: la validación rechaza cualquier clave que no sea `adapter`
   u `opciones`, ni al nivel del config ni dentro de una sección. Las
   credenciales de las DB las lee el adapter del `.env`; la plantilla sin valores
@@ -232,9 +254,13 @@ importa**: la app inyecta las fábricas por nombre.
 ```ts
 const { local, online } = resolverAdapters(validarConfiguracion(config), {
   local: { sqlite: crearSqliteLocalStore },
-  online: { postgres: crearPostgresAdapter },
+  online: { postgres: crearPostgresOnlineAdapter },
 });
 ```
+
+El adapter online (`postgres`) es el del camino actual de HU-101 (el relay lo
+instancia con el driver `pg` y las credenciales del `.env` del relay); la forma
+de la inyección por nombre es la del ejemplo.
 
 Sin `online` en el config el resultado solo trae `local`: el móvil funciona 100%
 offline sin tocar código de las apps. Los errores son claros y en español:
@@ -246,10 +272,12 @@ con su README, pasar la suite de conformidad única y que la app lo registre con
 su nombre en las fábricas del registry. La DB se aprovisiona por fuera del repo
 y las credenciales van al `.env`.
 
-Defecto del móvil: el `storage.config.json` raíz selecciona `sqlite` sin sección
-`online`. El adapter SQLite exporta la fábrica `crearSqliteLocalStore` (subpath
-`/expo`) con firma compatible con el registry (`opciones.nombreBaseDatos`,
-defecto `saldo.db`).
+Config del repo: el `storage.config.json` raíz selecciona `local: sqlite` y
+`online: postgres` (el relay lo exige y lo sirve). El adapter SQLite exporta la
+fábrica `crearSqliteLocalStore` (subpath `/expo`) con firma compatible con el
+registry (`opciones.nombreBaseDatos`, defecto `saldo.db`). El adapter postgres
+exporta `crearPostgresOnlineAdapter` (subpath `/pg` con el seam del driver; el
+subpath `.` es la fábrica con el driver `pg` real).
 
 Verificación: `pnpm --filter @saldo-disponible/storage test` (12 condiciones del
 registry, incluida la config raíz del repo).
@@ -273,9 +301,12 @@ registry, incluida la config raíz del repo).
   (`libroId`, `usuarioId` como dato nullable), no sobre quién ejecuta la acción.
   El dominio es puro y no conoce identidad; auth y membership viven en la capa
   de infraestructura (adapters y apps).
-- El adapter es dueño de la conexión: driver, credenciales y las rarezas de cada
-  motor viven dentro del adapter. Las credenciales se leen del `.env` del
-  adapter, nunca se hardcodean ni se commitean.
+- El relay es dueño de la conexión: el driver `pg` del adapter postgres, las
+  credenciales y las rarezas de cada motor (p. ej. Mongo guarda el dinero como
+  `Long`/int64) viven dentro del adapter/relay; las apps hablan con el API del
+  relay y no tocan la DB. Las credenciales se leen del `.env` del relay, nunca
+  se hardcodean ni se commitean. La conexión directa app→DB vía adapter driver
+  queda como opción futura self-hosted documentada con sus caveats.
 - El tipo `Currency` se importa del dominio como tipo (el dominio se escribe una
   sola vez; el storage no lo duplica). La dependencia es solo de tipos: el
   dominio no conoce el storage (frontera hexagonal).

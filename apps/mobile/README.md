@@ -2,7 +2,11 @@
 
 App Expo (React Native). Híbrida offline-first: las escrituras van a SQLite
 local y se pushea al server cuando hay conexión; pull al abrir/entrar a primer
-plano. Sin sección `online` en `storage.config.json`, funciona 100% offline.
+plano. Hoy mobile es 100% offline por construcción: resuelve solo el adapter
+local (config hardcodeado sin sección `online` y única fábrica SQLite
+registrada). El config raíz del repo lleva `online: postgres` pero mobile aún
+no lo consume (AC6 de HU-101 pendiente, documentada en el backlog): el camino
+online del móvil vía el API del relay es trabajo futuro.
 
 ## Qué contiene
 
@@ -77,8 +81,10 @@ plano. Sin sección `online` en `storage.config.json`, funciona 100% offline.
 - `src/storage.ts` — wiring del storage del móvil: resuelve el adapter vía el
   registry del dominio con la fábrica `crearSqliteLocalStore` del subpath `/expo`
   del adapter SQLite (libro fijo `personal`, ids nuevos generados con
-  `nuevaId()`). Sin sección `online` en `storage.config.json`, la app es
-  100% offline.
+  `nuevaId()`). El config que valida es hardcodeado y solo lleva `local` (sin
+  sección `online`), así que la app es 100% offline sin importar el config raíz
+  del repo (que sí lleva `online: postgres`; mobile no lo consume aún, AC6 de
+  HU-101 pendiente en el backlog).
 - `src/dinero.ts` — `formatearDinero(monto)` (presentación de `Money` en ₡/$ sin
   lógica de negocio) y `parsearMonto(texto, moneda)` (texto del usuario a entero
   de minor units: colones enteros, dólares en centavos; rechazo de decimales en
@@ -144,8 +150,8 @@ plano. Sin sección `online` en `storage.config.json`, funciona 100% offline.
   categorías — HU-103): los ingresos y gastos ligados conservan su `cuentaId` y su
   label pasa a «cuenta eliminada» en las listas de ingresos, gastos y por comercio.
   La confirmación del borrado es el `Alert.alert` de React Native (Cancelar /
-  Eliminar destructivo); la web borra directo sin confirmación y la divergencia es
-  transicional hasta HU-101.
+  Eliminar destructivo); la web borra directo sin confirmación y la divergencia
+  está vigente (persiste tras HU-101, documentada en el backlog).
 - El date picker de los ingresos es `@react-native-community/datetimepicker`
   en modo `date` (instalado con `npx expo install`, versión exacte fijada y
   config plugin añadido a `app.json` por el instalador). En **Expo Go** el

@@ -26,10 +26,11 @@ function escapar(valor) {
 const contenido = existsSync(rutaEnv) ? readFileSync(rutaEnv, 'utf8') : '';
 const supabaseUrl = leerClave(contenido, 'SUPABASE_URL');
 const supabaseAnonKey = leerClave(contenido, 'SUPABASE_ANON_KEY');
+const relayUrl = leerClave(contenido, 'RELAY_URL');
 
 mkdirSync(dirname(rutaSalida), { recursive: true });
 writeFileSync(
   rutaSalida,
-  `export const environment = {\n  supabaseUrl: '${escapar(supabaseUrl)}',\n  supabaseAnonKey: '${escapar(supabaseAnonKey)}',\n};\n`,
+  `export const environment = {\n  supabaseUrl: '${escapar(supabaseUrl)}',\n  supabaseAnonKey: '${escapar(supabaseAnonKey)}',\n  relayUrl: '${escapar(relayUrl)}',\n};\n`,
 );
 console.log('src/environments/environment.ts generado');

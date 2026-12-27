@@ -1,5 +1,8 @@
 {
   "local": {
     "adapter": "sqlite"
+  },
+  "online": {
+    "adapter": "postgres"
   }
 }

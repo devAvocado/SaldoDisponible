@@ -1,4 +1,12 @@
 <h1>{{ saludo }}</h1>
+@if (sinBackend()) {
+  <p class="notas">
+    El backend de datos no está configurado en el .env de la app (los nombres de las variables
+    están en .env.example). Puedes seguir usando la app sin sincronizar.
+  </p>
+} @if (avisoCarga(); as avisoDatos) {
+  <p class="error">{{ avisoDatos }}</p>
+}
 @if (!servicio) {
   <p class="notas">
     Para compartir con otra persona falta configurar Supabase en el .env de la app (los nombres

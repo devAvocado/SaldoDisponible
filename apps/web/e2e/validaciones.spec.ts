@@ -1,9 +1,14 @@
 import { expect, test } from '@playwright/test';
+import { resetearBaseDeDatos } from './aislamiento';
+
+test.beforeEach(() => {
+  resetearBaseDeDatos();
+});
 
 // Validaciones negativas de É1 (HU-104): cada formulario rechaza datos
 // incompletos o inválidos con su mensaje de apoyo literal y no registra nada.
-// Las cuentas de web son en memoria hasta HU-101: los specs verifican
-// comportamiento de la UI (son reworkables tras HU-101).
+// Desde HU-101 la web persiste vía relay: cada test empieza con una DB limpia
+// (resetearBaseDeDatos).
 
 async function crearCuenta(page: import('@playwright/test').Page, nombre: string, saldo: string) {
   const cuentas = page.locator('app-cuentas');
@@ -168,6 +173,7 @@ test('categorías rechaza nombres vacíos sin crear nada', async ({ page }) => {
   await page.goto('/');
   const categorias = page.locator('app-categorias');
 
+  await expect(categorias.locator('[data-testid="categoria-fila"]').first()).toBeVisible();
   const antes = await categorias.locator('[data-testid="categoria-fila"]').count();
   await categorias.getByRole('button', { name: 'Nueva categoría' }).click();
   await categorias.locator('[data-testid="categoria-guardar"]').click();

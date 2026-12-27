@@ -1,7 +1,7 @@
-import { Component, signal } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { categorias as categoriasEstado, subcategorias as subcategoriasEstado, guardarCategoria, eliminarCategoria, guardarSubcategoria, eliminarSubcategoria, nuevaId } from './estado-memoria';
-import type { CategoriaMemoria, SubcategoriaMemoria } from './estado-memoria';
+import { ServicioDatos } from './servicio-datos';
+import type { CategoriaMemoria, ResultadoEscritura, SubcategoriaMemoria } from './servicio-datos';
 
 interface Edicion {
   readonly tipo: 'categoria' | 'subcategoria';
@@ -17,8 +17,9 @@ interface Edicion {
   styleUrl: './categorias.css',
 })
 export class Categorias {
-  protected readonly categorias = categoriasEstado;
-  protected readonly subcategorias = subcategoriasEstado;
+  protected readonly servicio = inject(ServicioDatos);
+  protected readonly categorias = this.servicio.categorias;
+  protected readonly subcategorias = this.servicio.subcategorias;
   protected readonly edicion = signal<Edicion | null>(null);
   protected readonly error = signal<string | null>(null);
 
@@ -78,7 +79,7 @@ export class Categorias {
     this.error.set(null);
   }
 
-  protected guardar(): void {
+  protected async guardar(): Promise<void> {
     const actual = this.edicion();
     if (actual === null) {
       return;
@@ -89,38 +90,56 @@ export class Categorias {
       return;
     }
     const ahora = Date.now();
-    const id = actual.id ?? nuevaId(actual.tipo);
+    const id = actual.id ?? this.servicio.nuevaId(actual.tipo);
+    let resultado: ResultadoEscritura;
     if (actual.tipo === 'categoria') {
-      guardarCategoria({ id, nombre: texto, actualizadoEn: ahora });
+      resultado = await this.servicio.guardarCategoria({ id, nombre: texto, actualizadoEn: ahora });
     } else {
       if (actual.categoriaId === undefined) {
         this.error.set('La subcategoría debe pertenecer a una categoría.');
         return;
       }
-      guardarSubcategoria({ id, categoriaId: actual.categoriaId, nombre: texto, actualizadoEn: ahora });
+      resultado = await this.servicio.guardarSubcategoria({
+        id,
+        categoriaId: actual.categoriaId,
+        nombre: texto,
+        actualizadoEn: ahora,
+      });
     }
-    this.edicion.set(null);
-    this.error.set(null);
+    if (resultado.tipo === 'exitoso') {
+      this.edicion.set(null);
+      this.error.set(null);
+    } else {
+      this.error.set(resultado.mensaje);
+    }
   }
 
-  protected eliminarCategoria(categoria: CategoriaMemoria): void {
+  protected async eliminarCategoria(categoria: CategoriaMemoria): Promise<void> {
     for (const sub of this.subcategoriasDe(categoria.id)) {
-      eliminarSubcategoria(sub.id);
+      await this.servicio.eliminarSubcategoria(sub.id);
     }
-    eliminarCategoria(categoria.id);
-    const actual = this.edicion();
-    if (actual !== null && (actual.id === categoria.id || actual.categoriaId === categoria.id)) {
-      this.edicion.set(null);
+    const resultado = await this.servicio.eliminarCategoria(categoria.id);
+    if (resultado.tipo === 'exitoso') {
+      const actual = this.edicion();
+      if (actual !== null && (actual.id === categoria.id || actual.categoriaId === categoria.id)) {
+        this.edicion.set(null);
+      }
+      this.error.set(null);
+    } else {
+      this.error.set(resultado.mensaje);
     }
-    this.error.set(null);
   }
 
-  protected eliminarSubcategoria(sub: SubcategoriaMemoria): void {
-    eliminarSubcategoria(sub.id);
-    const actual = this.edicion();
-    if (actual !== null && actual.tipo === 'subcategoria' && actual.id === sub.id) {
-      this.edicion.set(null);
+  protected async eliminarSubcategoria(sub: SubcategoriaMemoria): Promise<void> {
+    const resultado = await this.servicio.eliminarSubcategoria(sub.id);
+    if (resultado.tipo === 'exitoso') {
+      const actual = this.edicion();
+      if (actual !== null && actual.tipo === 'subcategoria' && actual.id === sub.id) {
+        this.edicion.set(null);
+      }
+      this.error.set(null);
+    } else {
+      this.error.set(resultado.mensaje);
     }
-    this.error.set(null);
   }
 }

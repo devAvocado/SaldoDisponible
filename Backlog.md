@@ -326,7 +326,7 @@ base real y no sobre una base falsa.
 - [x] 🆕 Al registrar la cuenta se indica el **saldo inicial** con el que arranca (sin él todo se calcula sobre base falsa).
 - [x] El saldo inicial alimenta los cálculos de liquidez y colchón desde el primer día.
 
-*Traza: Features.md §1 (HU-01 histórica). 🆕 base del MVP acordado. Implementada (dic 2026): dominio (`crearCuenta`/`saldosPorMoneda`/`estimacionAnual`), contrato de storage con CRUD de cuenta, adapter SQLite con LWW por cuenta, mobile con expo-router y web en memoria (transicional hasta HU-101). El AC1 de mobile se completó con **HU-103** (dic 2026): la UI de mobile solo exponía creación — la pantalla de edición/borrado ya existía pero ninguna ruta pasaba un `id`; HU-103 adds el tap sobre la tarjeta y la confirmación `Alert.alert` del borrado.*
+*Traza: Features.md §1 (HU-01 histórica). 🆕 base del MVP acordado. Implementada (dic 2026): dominio (`crearCuenta`/`saldosPorMoneda`/`estimacionAnual`), contrato de storage con CRUD de cuenta, adapter SQLite con LWW por cuenta, mobile con expo-router y web en memoria (hasta la persistencia vía el relay de **HU-101**, dic 2026). El AC1 de mobile se completó con **HU-103** (dic 2026): la UI de mobile solo exponía creación — la pantalla de edición/borrado ya existía pero ninguna ruta pasaba un `id`; HU-103 adds el tap sobre la tarjeta y la confirmación `Alert.alert` del borrado.*
 
 ### HU-10 · Ingresos periódicos y puntuales (M · 🟢 · Sprint 2)
 **Como** quien recibe salario o ingresos extra **quiero** añadir ingresos (periódicos o
@@ -339,7 +339,7 @@ puntuales), asignarlos a una cuenta y marcarlos como recurrentes (ej. quincenal)
 - [x] Marcar ingresos como recurrentes con frecuencia (semanal / quincenal / mensual).
 - [x] Los ingresos recurrentes se generan determinista e idempotentemente al vencer cada instancia, al abrir la app (sin scheduler en background).
 
-*Traza: Features.md §1 (HU-02 histórica); AGENTS.md (generación determinista). Implementada (dic 2026): dominio (`crearIngresoPuntual`/`crearIngresoRecurrente`/`instanciasVencidas`/`totalDeIngresosPorMoneda`, quincenal anclada a días 1 y 15, mensual con clamp al último día del mes, ids deterministas `${serieId}#${indice}`), contrato de storage con los campos nuevos de `Registro` (`tipoDeMovimiento`/`fecha`/`cuentaId`) y CRUD de `IngresoRecurrente` con su suite de conformidad (14 locales + 1 online), adapter SQLite con esquema v2 y migración de v1, mobile con generador al entrar a primer plano y formulario con date picker, web en memoria (transicional hasta HU-101).*
+*Traza: Features.md §1 (HU-02 histórica); AGENTS.md (generación determinista). Implementada (dic 2026): dominio (`crearIngresoPuntual`/`crearIngresoRecurrente`/`instanciasVencidas`/`totalDeIngresosPorMoneda`, quincenal anclada a días 1 y 15, mensual con clamp al último día del mes, ids deterministas `${serieId}#${indice}`), contrato de storage con los campos nuevos de `Registro` (`tipoDeMovimiento`/`fecha`/`cuentaId`) y CRUD de `IngresoRecurrente` con su suite de conformidad (14 locales + 1 online), adapter SQLite con esquema v2 y migración de v1, mobile con generador al entrar a primer plano y formulario con date picker, web en memoria (hasta la persistencia vía el relay de **HU-101**, dic 2026).*
 
 ### HU-11 · Corregir ingresos registrados (M · 🆕 · Sprint 2)
 **Como** usuario que comete errores al registrar **quiero** editar o eliminar ingresos
@@ -362,7 +362,7 @@ automática, monto, categoría, subcategoría opcional, detalle y el comercio/es
 - [x] 🆕 Campo **comercio/establecimiento** opcional en cada gasto.
 - [x] Los gastos se pueden buscar/filtrar por comercio (habilita HU-56 y HU-58).
 
-*Traza: Features.md §2 (HU-03 histórica). 🆕 base del MVP acordado. Implementada (dic 2026): dominio (`crearGasto`/`CATEGORIAS_DEFAULT`/`totalDeGastosPorMoneda`, categoría obligatoria y subcategoría/detalle/comercio opcionales, 11 categorías default con "Streaming" normalizado), contrato de storage con los 4 campos opcionales de `Registro` y suite de conformidad al día (16 locales + 6 online), adapter SQLite con esquema v3 y migración v2→v3 (4 ALTER nullable sin defaults falsos), mobile con `gastos.tsx`/`gasto.tsx`/`comercio.tsx` (drill-down por comercio con toggle de mes actual) y web en memoria (transicional hasta HU-101).*
+*Traza: Features.md §2 (HU-03 histórica). 🆕 base del MVP acordado. Implementada (dic 2026): dominio (`crearGasto`/`CATEGORIAS_DEFAULT`/`totalDeGastosPorMoneda`, categoría obligatoria y subcategoría/detalle/comercio opcionales, 11 categorías default con "Streaming" normalizado), contrato de storage con los 4 campos opcionales de `Registro` y suite de conformidad al día (16 locales + 6 online), adapter SQLite con esquema v3 y migración v2→v3 (4 ALTER nullable sin defaults falsos), mobile con `gastos.tsx`/`gasto.tsx`/`comercio.tsx` (drill-down por comercio con toggle de mes actual) y web en memoria (hasta la persistencia vía el relay de **HU-101**, dic 2026).*
 
 ### HU-13 · Corregir gastos y gestionar categorías (M · 🆕 · Sprint 2)
 **Como** usuario con historial imperfecto **quiero** editar o eliminar gastos y gestionar
@@ -385,8 +385,9 @@ el mismo id; el banner ⚠️ pasivo se muestra solo al cambiar el monto — edi
 o comercio no lo dispara — y los pickers del catálogo guardan el `nombre` seleccionado;
 la subcategoría fuera del catálogo se conserva y se puede limpiar) y borrado con
 confirmación en `gastos.tsx` (`Alert.alert`, sin deps nuevas); web en memoria
-(transicional hasta HU-101) con la misma gestión, edición y borrado en dos pasos. El
-dominio no cambia: los gastos conservan sus etiquetas de texto libre y eliminar una
+(hasta la persistencia vía el relay de **HU-101**, dic 2026) con la misma
+gestión, edición y borrado en dos pasos. El dominio no cambia: los gastos conservan
+sus etiquetas de texto libre y eliminar una
 categoría no toca el historial. La ruta `/gastos` de mobile tenía un hueco de navegación
 desde HU-12: `index.tsx` ahora tiene los botones a Gastos y Categorías.*
 
@@ -417,8 +418,9 @@ desde HU-12: `index.tsx` ahora tiene los botones a Gastos y Categorías.*
 > sin cuenta existente: se auto-crea una cuenta con saldo inicial 0 y se pregunta
 > el nombre (mobile y web, con la misma validación y los mismos mensajes de apoyo).
 > La UI vive en mobile (`src/app/tarjetas.tsx` lista + `src/app/tarjeta.tsx`
-> formulario, vía expo-router) y en web en memoria con signals (**transicional
-> hasta HU-101**, la misma nota de las cuentas). La integration creció de 7 a
+> formulario, vía expo-router) y en web en memoria con signals (**hasta la
+> persistencia vía el relay de HU-101**, dic 2026, la misma nota de las
+> cuentas). La integration creció de 7 a
 > **9 condiciones** y el E2E de web de 7 a **8 specs y 30 condiciones** con el
 > nuevo `tarjetas.spec.ts` (7 condiciones; cero lógica de negocio en los specs:
 > solo navega y lee lo que la UI muestra). Gate completo en verde: `pnpm -r build`,
@@ -516,7 +518,7 @@ Enabler que corre **primero** en el Sprint 2: los tests de UI del resto de la é
 se apoyan en esta base.
 
 **Criterios de aceptación**
-- [x] `@playwright/test` en `apps/web` con versión exacta y un flujo dorado de É1 sobre Chrome real (registrar un gasto → verlo reflejado en el saldo y el historial), con la app levantada automáticamente por la config del runner (`webServer`). *(La verificación del saldo en la UI web se difiere a HU-102 por decisión del autor dic 2026: las cuentas de web son en memoria hasta HU-101; el flujo dorado de la Fase 2 verifica el gasto en el historial y la sección por comercio.)*
+- [x] `@playwright/test` en `apps/web` con versión exacta y un flujo dorado de É1 sobre Chrome real (registrar un gasto → verlo reflejado en el saldo y el historial), con la app levantada automáticamente por la config del runner (`webServer`). *(La verificación del saldo en la UI web se difiere a HU-102 por decisión del autor dic 2026: el flujo dorado de la Fase 2 verifica el gasto en el historial y la sección por comercio; desde la persistencia de HU-101 (dic 2026, la web persiste vía el relay) HU-102 queda desbloqueada para verificar el saldo contra la DB real.)*
 - [x] Tests de **integration** (nivel intermedio, headless y sin navegador) del cableado **app + dominio + storage** sobre el adapter SQLite real: escribir un gasto y verificar que el dominio lo lee y calcula el saldo correcto.
 - [x] Comando documentado de pruebas de UI **fuera** de `pnpm -r test`: el runner de tests rápidos no corre nada de UI; la suite de UI vive en el gate del pre-commit (HU-89 y convenciones del repo).
 - [x] Verificación por mutación como las reglas ⚠️ del dominio: si se rompe el flujo dorado, la suite de Playwright falla; si se rompe el cálculo del saldo en el cableado, el integration test falla.
@@ -542,8 +544,9 @@ se apoyan en esta base.
 > roja la condición 6 de integration, y romper el `guardar()` de web (sin
 > `agregarGastos`) deja rojo el flujo dorado; ambas mutaciones restauradas. La
 > verificación del saldo en la UI web se difiere a **HU-102** (decisión del autor
-> dic 2026: las cuentas de web son en memoria y transicionales hasta HU-101; el
-> saldo contra el adapter real se verifica al cerrar el circuito de persistencia).
+> dic 2026: las cuentas de web eran en memoria y transicionales hasta HU-101, ya
+> entregada (dic 2026: la web persiste vía el relay); el saldo contra la
+> persistencia real se verifica en HU-102, desbloqueada con la persistencia).
 
 ### HU-89 · E2E Android con Maestro y gate pre-commit completo (S · enabler · Sprint 3)
 
@@ -648,47 +651,61 @@ Features.md §1 y la estimación se muestra en las pantallas de cuentas de las d
 
 *Traza: Features.md §1 ⚠️; decisión del autor (dic 2026): se implementa junto con HU-09. Implementada junto con HU-09 (dic 2026).*
 
-### HU-101 · Adapter `postgres` de OnlineAdapter y persistencia de la web (M · enabler · Sprint 3)
+### HU-101 · Persistencia de la web vía el adapter online postgres y el relay delgado (M · enabler · Sprint 3)
 
-**Como** autor del proyecto **quiero** un adapter `postgres` de `OnlineAdapter` con su
-persistencia real en la web **para** que las cuentas de la web dejen de ser un estado
-en memoria transicional y la app web (solo online) persista los datos del usuario en la
-DB que el autor aprovisiona por fuera.
+**Como** autor del proyecto **quiero** que la app web persista los datos del usuario a
+través del camino online **para** que las cuentas de la web dejen de ser un estado en
+memoria y la app web (solo online) persista sus datos en la DB que el autor
+aprovisiona por fuera.
 
 Enabler de Sprint 3 que corre junto a HU-89 y el resto del sprint: cierra el camino
-transicional que HU-09 dejó en la web (decisión del autor dic 2026: la UI web de cuentas
-se hace sin persistencia y el adapter queda como la siguiente HU).
+transicional que HU-09 dejó en la web. **Implementada (dic 2026) con la decisión C del
+autor (etapar)**: el código verde es el camino online actual — el adapter
+`packages/storage/adapters/postgres` (puerto `OnlineAdapter` con driver `pg`, seam
+asíncrono `DriverPostgres`, subpaths `.` y `/pg`) y el relay delgado `services/relay/`
+(Node, cero lógica de negocio): traduce HTTP al adapter (pull "desde timestamp", push
+idempotente por registro y CRUD de cuentas, tarjetas, ingresos recurrentes, categorías
+y subcategorías), lee el `storage.config.json` raíz (exige la sección `online`) y
+conecta con `usuarioId = null`. La web habla con el relay vía `fetch`
+(`ServicioDatos` sustituye a `estado-memoria.ts`), y el harness de E2E
+(`apps/web/e2e/global-setup.mjs`) levanta de forma idempotente el contenedor de
+Postgres y el relay. El backend Rust (**HU-105**) queda como historia futura que
+sustituye al relay con su propio auth; los adapters de driver `mongo`/`mssql` quedan
+diferidos como opción futura de conexión directa self-hosted con sus caveats: un
+navegador no puede usar un driver TCP.
 
 **Criterios de aceptación**
-- [ ] Paquete `packages/storage/adapters/postgres/` con seam de driver (mismo patrón que el adapter SQLite: producción con driver real y tests headless) que implementa el puerto `OnlineAdapter`.
-- [ ] Dinero como `BIGINT` por moneda (consistente con la sección "Dinero" de AGENTS.md y la condición 1 de la suite de conformidad); `currency`, `book_id`, `user_id` nullable y `updated_at` por registro según el contrato.
-- [ ] Pasa la suite de conformidad online: pull "desde timestamp" y push idempotente por registro sin transacciones multi-registro (condición 6 del contrato).
-- [ ] Credenciales por `.env`/`.env.example` (nunca commiteadas; la regla de "Secretos y configuración sensible" de AGENTS.md se hereda como todo adapter nuevo).
-- [ ] La web se conecta vía config `storage.config.json` y las cuentas de la web pasan de estado en memoria a persistencia; la nota transicional del `apps/web/README.md` se resuelve en la misma edición.
+- [x] La web persiste vía el API HTTP del relay a través de `ServicioDatos`: el cliente habla HTTP y el relay envuelve el puerto `OnlineAdapter` (pull "desde timestamp" y push idempotente por registro sin transacciones multi-registro, condición 6 del contrato).
+- [x] Dinero entero en minor units por moneda en el cableado: PostgreSQL `BIGINT`, `currency`, `book_id`, `user_id` nullable y `updated_at` por registro en las 6 tablas del adapter (condición 1 de la suite de conformidad y sección "Dinero" de AGENTS.md).
+- [x] La suite de conformidad online (20 condiciones, `conformidadOnlineAdapter`) pasa contra Postgres real en `pnpm test:integration` (33/33: 9 de SQLite + 24 online), incluido el guard LWW por `actualizadoEn` y la allow-list de columnas de `tarjetas` (nunca números de tarjeta ni CVV).
+- [x] Sin sesión de Supabase el cliente opera como `user_id = null`: la web se usa online sin login (contrato ya cubierto por la suite y por HU-08). El relay no tiene autenticación por ahora (self-hosted); la validación de JWT llega con el backend Rust (HU-105).
+- [x] Las cuentas de la web pasan de estado en memoria a persistencia: `estado-memoria.ts` eliminado y la nota transicional del `apps/web/README.md` y la de reworkabilidad de los specs de `apps/web/e2e/README.md` se resuelven en la misma edición.
+- [ ] La sección `online` (opcional) del `storage.config.json` del móvil apunta al mismo adapter cliente del API (push/pull de sync); sin la sección el móvil sigue 100% offline sin cambios. *Pendiente (documentado en el cierre): la sección `online: postgres` existe en el config raíz pero mobile no la consume — `apps/mobile/src/storage.ts` inyecta solo `local: sqlite`. El adapter cliente de mobile (cola de cambios + push/pull contra el API) es trabajo propio del futuro.*
 
-*Traza: AGENTS.md "OnlineAdapter: multi-DB + auth" (adapters `postgres`/`mongo`/`mssql`, el driver es dueño de la conexión) y "Dinero" (BIGINT); decisión del autor (dic 2026): la web queda en memoria hasta esta HU.*
+*Traza: AGENTS.md "Arquitectura de almacenamiento" y "OnlineAdapter: multi-DB + auth" y "Dinero" (enteros por moneda); decisión del autor (dic 2026, opción C: etapar): el adapter postgres + relay es el camino online actual y el backend Rust (HU-105) lo sustituye con su auth en el futuro.*
 
-### HU-102 · Verificación de saldo en la UI web al Build (S · E2E · Sprint 3, depende de HU-101)
+### HU-102 · Verificación de saldo en la UI web al Build (S · E2E · Sprint 3)
 
 **Como** autor del proyecto **quiero** que el E2E de web verifique el saldo de las
 cuentas en la UI al Build **para** que el flujo dorado de É1 confirme el dinero
-visible contra el adapter real, no contra un estado en memoria que se pierde al
-recargar la página.
+visible contra la persistencia real (vía el relay y Postgres), no contra un estado
+en memoria que se pierde al recargar la página.
 
-HU que depende de HU-101 (adapter `postgres` y persistencia de la web): mientras
-las cuentas de la web son en memoria y son transicionales, el saldo mostrado no
-puede verificarse de forma durable — el E2E de web de HU-88 (Fase 1 y Fase 2)
-verifica la creación vía la UI y el gasto en el historial, pero el saldo mostrado
-no se verifica contra un adapter. Con la persistencia de HU-101, el E2E puede
-cerrar el circuito: registrar/guardar una cuenta, recargar y verificar que el
-saldo y el total por moneda sobreviven vía el adapter.
+HU que dependía de HU-101: **desbloqueada con la persistencia de HU-101 (dic 2026)** —
+las cuentas de la web ahora persisten vía el relay y el saldo sobrevive a la recarga
+de la página. El E2E puede cerrar el circuito: registrar/guardar una cuenta, recargar
+y verificar que el saldo y el total por moneda sobreviven. Mientras tanto (hasta
+HU-101) las cuentas eran en memoria y el saldo mostrado no se podía verificar de
+forma durable — el E2E de web de HU-88 (Fase 1 y Fase 2) verifica la creación vía la
+UI y el gasto en el historial, pero el saldo mostrado no se verifica contra una
+persistencia real.
 
 **Criterios de aceptación**
-- [ ] El smoke E2E de web (`apps/web/e2e/`) verifica el saldo de cuentas creada vía la UI contra el adapter `postgres` real, incluyendo persistencia tras recargar la página.
-- [ ] El dinero que se ve se verifica por moneda (₡ y $) sin mezclar, coherente con la suite de conformidad del adapter.
+- [ ] El smoke E2E de web (`apps/web/e2e/`) verifica el saldo de cuentas creada vía la UI contra la persistencia real (Postgres vía el relay en desarrollo), incluyendo persistencia tras recargar la página.
+- [ ] El dinero que se ve se verifica por moneda (₡ y $) sin mezclar, coherente con la suite de conformidad del contrato.
 - [ ] El spec no introduce lógica de negocio: solo navega y lee lo que la UI muestra.
 
-*Traza: HU-88 Fase 1 (el smoke queda acotado a la UI en memoria), HU-101 (la persistencia que habilita la verificación), `apps/web/e2e/README.md` (la nota transicional que apunta a esta HU).*
+*Traza: HU-88 Fase 1 (el smoke queda acotado a la UI en memoria), HU-101 (la persistencia que habilita la verificación, entregada dic 2026 vía el relay), `apps/web/e2e/README.md` (la nota que apunta a esta HU).*
 
 ### HU-103 · Editar/eliminar cuentas en la UI de mobile (S · fix UI · cierre de Sprint 2)
 
@@ -709,7 +726,7 @@ editar y eliminar. El hueco era solo la entrada de navegación de mobile.
 - [x] Borrar una cuenta con ingresos o gastos ligados no toca el historial (fidelidad histórica, misma filosofía que categorías): los movimientos conservan su `cuentaId` y su label pasa a «cuenta eliminada» en los tres helpers `nombreDeCuenta` (ingresos, gastos y por comercio).
 - [x] Cero cambios de dominio, storage y web: el fix es UI de mobile; los counts del runner rápido no cambian (110 condiciones).
 
-*Traza: HU-09 AC1 (línea 325); Features.md §1 línea 28 (literal: «crear / editar / eliminar»). Decisiones del autor (dic 2026): tap sobre la tarjeta como entrada de edición (sin botón extra de borrado en la lista), confirmación `Alert.alert` y borrado con historial intacto y label de apoyo «cuenta eliminada». Divergencia documentada: la web borra directo sin confirmación (transicional hasta HU-101).*
+*Traza: HU-09 AC1 (línea 325); Features.md §1 línea 28 (literal: «crear / editar / eliminar»). Decisiones del autor (dic 2026): tap sobre la tarjeta como entrada de edición (sin botón extra de borrado en la lista), confirmación `Alert.alert` y borrado con historial intacto y label de apoyo «cuenta eliminada». Divergencia vigente: la web borra cuentas directo sin confirmación (persiste tras HU-101, dic 2026 — la persistencia vía el relay no cambió el comportamiento de borrado de la web); mobile usa `Alert.alert`.*
 
 ### HU-104 · E2E de web para los flujos de É1 sin cobertura (M · E2E · Sprint 2)
 
@@ -729,9 +746,12 @@ E2E; el flujo de auth (registro, sesión y cierre, HU-07) también se verificó 
 con smoke manual contra el stack local.
 
 Reglas de alcance: los specs solo navegan y leen lo que la UI muestra — cero lógica
-de negocio (misma regla que HU-88). Las cuentas de web son en memoria hasta HU-101
-(transicional): los specs verifican el comportamiento de la UI, no el saldo contra
-un adapter real (eso es HU-102), y deben ser reworkables cuando HU-101 aterrice.
+de negocio (misma regla que HU-88). Las cuentas de web eran en memoria hasta HU-101
+(transicional): desde la persistencia de HU-101 (dic 2026, la web persiste vía el
+relay) los specs corren contra la DB real del harness (`globalSetup` levanta Postgres
+y el relay de forma idempotente y cada spec de datos resetea la DB en su `beforeEach`)
+y verifican el comportamiento de la UI; la verificación del saldo contra la
+persistencia real es HU-102 (desbloqueada con la persistencia).
 El E2E de auth entra en alcance (decisión del autor dic 2026): requiere el stack
 local de Supabase (`supabase/`, con `enable_confirmations = false` en `config.toml`)
 y el gate lo levanta de forma idempotente (`supabase start` si no está corriendo).
@@ -744,7 +764,7 @@ local).
 - [x] Gastos: edición con el aviso ⚠️ de corrección de monto y borrado con el patrón de confirmación «¿Seguro?».
 - [x] Comercio: drill-down desde la sección «Por comercio» («Ver compras de X») y vuelta («Ver todos mis gastos»).
 - [x] ⚠️ Fidelidad histórica de categorías: renombrar una categoría no toca el historial — los gastos ya registrados conservan la etiqueta con la que se registraron.
-- [x] Cuentas: edición desde la tarjeta (campos precargados) y borrado (la web borra sin confirmación: divergencia transicional documentada en HU-103).
+- [x] Cuentas: edición desde la tarjeta (campos precargados) y borrado (la web borra sin confirmación: divergencia vigente documentada en HU-103).
 - [x] ⚠️ La tasa es solo informativa: con tasa, se muestra la estimación con su disclaimer («nunca se suma a tu saldo ni se guarda como registro»); sin tasa, no se muestra estimación.
 - [x] Multi-moneda ₡/$: cuentas y gastos en ambas monedas conviven sin mezclarse; los totales se muestran por moneda.
 - [x] Validaciones negativas: monto vacío/inválido/negativo, colones no enteros, cuenta o categoría faltante, nombre vacío — mensaje de apoyo (`aviso`/`error`), nada se registra y no hay crash.
@@ -753,7 +773,7 @@ local).
 - [x] El runner de tests rápidos queda intacto: `pnpm -r test` sigue en sus 110 condiciones reales (el E2E corre con `pnpm test:ui` y no entra al runner rápido). Las notas que decían 108 omitían los 2 tests de web, que existen desde el scaffold del monorepo.
 - [x] `apps/web/e2e/README.md` actualizado: mapa de cobertura de los specs nuevos y la nota de reworkabilidad tras HU-101.
 
-*Traza: Features.md §1 líneas 28–32 (cuentas crear/editar/eliminar, ⚠️ tasa solo informativa, ingresos puntuales/periódicos y editar/eliminar ingresos), §2 líneas 37–39 (gasto con comercio, editar/eliminar gastos y gestión de categorías); HU-88 (patrón de specs y regla de cero lógica de negocio), HU-101/HU-102 (transicional y verificación de saldo contra el adapter), HU-103 (divergencia documentada del borrado directo de la web). Decisión del autor (dic 2026): se expande `pnpm test:ui` con los flujos de mayor valor por esfuerzo y el E2E de auth entra en alcance (el gate levanta el stack local de Supabase de forma idempotente con `supabase start`); el banner offline queda fuera de alcance (Modo Pareja es futuro).*
+*Traza: Features.md §1 líneas 28–32 (cuentas crear/editar/eliminar, ⚠️ tasa solo informativa, ingresos puntuales/periódicos y editar/eliminar ingresos), §2 líneas 37–39 (gasto con comercio, editar/eliminar gastos y gestión de categorías); HU-88 (patrón de specs y regla de cero lógica de negocio), HU-101 (persistencia vía el relay, entregada dic 2026) y HU-102 (verificación de saldo contra la persistencia real), HU-103 (divergencia del borrado directo de la web). Decisión del autor (dic 2026): se expande `pnpm test:ui` con los flujos de mayor valor por esfuerzo y el E2E de auth entra en alcance (el gate levanta el stack local de Supabase de forma idempotente con `supabase start`); el banner offline queda fuera de alcance (Modo Pareja es futuro).*
 
 **Evidencia de cierre del Sprint 2 de É1 (24 dic 2026):** las 9 historias del sprint
 (HU-09 a HU-13, HU-88, HU-92, HU-100 y HU-104) entregadas con sus criterios de
@@ -790,12 +810,12 @@ mobile (HU-103). El Sprint 3 de É1 (tarjetas HU-14 a HU-20 y HU-89) queda abier
   aviso ⚠️ de corrección de monto al editar (las dos apps). El procedimiento para
   dispositivos reales está en `apps/mobile/README.md`; la lista con el orden de
   los pasos se entrega con el reporte de cierre de esta sesión.
-- Caveats diferidos con registro propio: las cuentas de web son en memoria hasta
-  **HU-101** (Sprint 3; la reworkabilidad de los specs tras HU-101 está documentada
-  en `apps/web/e2e/README.md`), la verificación del saldo en la UI web es
-  **HU-102**, el E2E de Android con Maestro y el hook `pre-commit` con lefthook es
-  **HU-89** (Sprint 3) y el lint de la web queda fuera de alcance (si se quiere,
-  sería su propia historia).
+- Caveats diferidos con registro propio: las cuentas de web eran en memoria hasta
+  **HU-101** (entregada dic 2026 vía el relay: la web persiste y la reworkabilidad de
+  los specs se resolvió en la misma edición), la verificación del saldo en la UI web
+  es **HU-102** (desbloqueada con la persistencia), el E2E de Android con Maestro y el
+  hook `pre-commit` con lefthook es **HU-89** (Sprint 3) y el lint de la web queda
+  fuera de alcance (si se quiere, sería su propia historia).
 
 ---
 
@@ -1764,28 +1784,40 @@ RP ID estable); AGENTS.md "OnlineAdapter: multi-DB + auth" (caveats documentados
 > Ambas llevan su número al final del backlog para no renumerar el existente (mismo patrón
 > que HU-88/HU-89 y las mejoras de auth HU-90/HU-91). No implementar sin pedido explícito.
 
-### HU-93 · Validación del camino online self-hosted en una DB real (S · ⏳ · futuro)
+### HU-93 · Validación del camino online en una DB real vía el backend (S · ⏳ · futuro)
 
-**Como** autor con una DB self-hosted en su server **quiero** validar el camino online
+**Como** autor con una DB self-hosted en su hardware **quiero** validar el camino online
 (self-hosted, sin autenticarse) de la app contra esa DB real **para** confirmar que la
-configuración y el cableado del adapter online funcionan de punta a punta, sin que el uso
-de una sola persona se quede solo en la verificación del contrato.
+configuración y el cableado del API online del backend funcionan de punta a punta, sin
+que el uso de una sola persona se quede solo en la verificación del contrato.
+
+Reworkada con el rediseño del camino online (decisión del autor dic 2026, opción C): la
+validación ya no es "la app con un driver contra la DB" sino "la app vía el API online
+contra una DB real". El camino online actual es el relay delgado (`services/relay/`)
+sobre el adapter postgres (HU-101, entregada dic 2026), así que la validación puede
+ejercerse hoy contra esa DB real; cuando el backend Rust (HU-105) sustituya al relay
+con su propio auth, se re-valida contra su API.
 
 **Criterios de aceptación**
-- [ ] Con una DB self-hosted real y un adapter `online` configurado en
-  `storage.config.json`, la app se conecta a esa DB sin autenticarse (`user_id = NULL`) y
-  se usa como persona única (el sistema asume que toda la DB es de esa persona).
-- [ ] El adapter de datos (postgres en desarrollo, y el motor elegido en la validación)
-  pasa la suite de conformidad contra la DB real.
+- [ ] Con una DB self-hosted real y el camino online (hoy: el relay sobre el adapter
+  postgres) apuntando a esa DB, la app se usa online sin autenticarse (`user_id = NULL`)
+  como persona única (el sistema asume que toda la DB es de esa persona); ningún cliente
+  toca la DB (solo habla con el API vía TLS).
+- [ ] El backend (postgres en desarrollo, y el motor elegido en la validación) pasa la
+  suite de conformidad del contrato contra la DB real, y el adapter cliente de las apps
+  pasa la suite del lado del cliente contra el API.
 - [ ] Se verifica de punta a punta el camino que la suite de conformidad ya cubre solo como
   contrato: pull "desde timestamp", push idempotente por registro y el estado de sync
   visible en la UI (tri-estado por scope).
-- [ ] Sin credenciales/DB real, la app sigue funcionando 100% offline en el defecto de una
+- [ ] Sin backend/DB real, la app sigue funcionando 100% offline en el defecto de una
   sola persona (no hay regresión del camino sin cuenta, HU-08).
 
-*Traza: AGENTS.md "OnlineAdapter: multi-DB + auth" y "La app funciona sin autenticarse".
-Diferida de HU-08 (que cierra con este caveat): la verificación de la configuración del
-adapter online contra una DB real es trabajo propio del futuro del backlog, no del É0.*
+*Traza: AGENTS.md "Arquitectura de almacenamiento", "OnlineAdapter: multi-DB + auth" y
+"La app funciona sin autenticarse". Diferida de HU-08 (que cierra con este caveat): la
+verificación del camino online contra una DB real es trabajo propio del futuro del
+backlog, no del É0. HU-101 entregada (dic 2026, vía el relay): la validación puede
+ejercerse contra el camino actual y se re-valida cuando el backend Rust (HU-105)
+sustituya al relay.*
 
 ### HU-94 · Fix del edge case de sesión en el inicio de sesión (S · ⏳ · futuro)
 
@@ -1906,6 +1938,59 @@ README de auth: HttpOnly requiere intermediario servidor, no existe en la arquit
 
 ---
 
+## Backend online en Rust ⏳ · Sprint 3 (enabler del camino online de las dos apps)
+
+> Decisión del autor (dic 2026): el camino online de las dos apps es un **backend tonto
+> en Rust** (`backend/`) que expone la semántica del contrato `OnlineAdapter` por HTTP y
+> consume la DB con su driver Rust; las apps hablan con el API (TLS) y ningún cliente
+> toca la DB. El backend lo corre el autor en su propio hardware (self-hosted); el repo
+> no asume dónde ni en qué máquina corre. **Actualización (dic 2026, opción C del autor:
+> etapar): el camino online actual es el relay delgado `services/relay/` sobre el adapter
+> postgres (HU-101, entregada); esta HU lo sustituye con el backend Rust y su propio
+> auth.** Se registra con su número al final del backlog para no renumerar el existente
+> (mismo patrón que HU-88/HU-89 y HU-90/HU-91/HU-93/HU-94).
+
+### HU-105 · Backend Rust: API online tonto (M · enabler · Sprint 3)
+
+**Como** autor del proyecto **quiero** un backend tonto en Rust con un API HTTP que
+implemente la semántica del contrato `OnlineAdapter` **para** que la web (que es solo
+online y desde un navegador no puede abrir una conexión TCP a una DB ni guardar sus
+credenciales) y el móvil (sección `online` opcional) persistan y sincronicen vía un solo
+camino, sin que el servidor calcule dinero.
+
+**Criterios de aceptación**
+- [ ] `backend/` con su Cargo propio, fuera de los workspaces pnpm y de los gates de
+  `pnpm -r` (su verificación es `cargo build` y `cargo test` en la carpeta); README por
+  carpeta y cero comentarios en el código (convenciones del repo).
+- [ ] El API HTTP implementa la semántica del contrato `OnlineAdapter`: pull "desde
+  timestamp", push idempotente por registro sin transacciones multi-registro, LWW con
+  `updated_at`, dinero entero en minor units por moneda, `currency` y `book_id` por
+  registro y `user_id` nullable (las 8 condiciones de la suite de conformidad, más la
+  verificación de la semántica en el backend).
+- [ ] **Cero lógica de negocio en el servidor**: el backend persiste y rellaya, nunca
+  calcula (los cálculos de dinero son client-side en las dos apps; si el servidor
+  calculara se duplicarían las reglas ⚠️ y aparecería el bug "peor posible").
+- [ ] Driver de DB con credenciales en su `.env` (nunca commiteadas; hereda la regla de
+  "Secretos y configuración sensible") y plantilla `.env.example` con solo nombres;
+  Postgres en desarrollo, y cada motor que se agregue (mongo/mssql) pasa la misma
+  semántica del contrato dentro del backend.
+- [ ] El auth es Supabase: el backend valida el JWT en cada request y con un JWT ausente
+  opera como `user_id = null` (la app se usa online sin autenticarse; el auth solo se
+  requiere para compartir). El backend no consume adapters de datos de TS: Supabase es
+  solo la capa de auth del cliente.
+- [ ] Tests de integración contra el API real con una DB de desarrollo (mismo patrón que
+  la suite de conformidad del adapter SQLite, pero sobre HTTP) y `cargo test` en verde.
+- [ ] Las apps consumen el API: la web ya persiste vía el relay (HU-101, dic 2026) —
+  esta HU sustituye el relay por el backend Rust con su auth y mantiene el mismo camino
+  HTTP para el cliente; la sección `online` del móvil (push/pull de sync) queda pendiente.
+
+*Traza: decisión del autor (dic 2026, opción C: etapar); AGENTS.md "Arquitectura de
+almacenamiento" y "OnlineAdapter: multi-DB + auth" (backend tonto en Rust como defecto
+del camino online). Sustituye al relay (`services/relay/`) con su propio auth; la
+re-validación de HU-93 ocurre contra su API.*
+
+---
+
 ## Verificación de cobertura (paso 6 de la skill)
 
 ### Funcionalidad de Features.md → historias
@@ -1935,12 +2020,12 @@ README de auth: HttpOnly requiere intermediario servidor, no existe en la arquit
 | AGENTS.md "Secretos y configuración sensible" | HU-05 (credenciales de DB del adapter; config sin secretos) y HU-07 (credenciales de Supabase); los adapters futuros y el server de la pareja heredan la regla |
 | Decisión del autor (dic 2026): pruebas de UI y de integration con gate en cada commit | HU-88 (Playwright web + integration tests, Sprint 2) y HU-89 (Maestro Android + hook pre-commit con lefthook, Sprint 3), enablers de É1 |
 | apps/mobile/AGENTS.md: lint antes de dar tarea por terminada, pero el scaffold no tiene config de ESLint (`npx expo lint` falla; el gate vigente es el typecheck) | HU-92 (✅ cerrada, 24 dic 2026). El gap existió y se resolvió con HU-10 (config landed con `19a6f25`) + HU-92 (cierre solo documentación: lint como paso 4 del orden obligatorio, en verde). La web sin lint queda fuera de alcance (si se quiere, sería su propia historia) |
-| AGENTS.md "OnlineAdapter: multi-DB + auth": validación del camino online contra DB real (caveat difirió de HU-08) | HU-93 (⏳ futuro). HU-08 cierra con el caveat documentado y la verificación del contrato ya cubierta por la suite de conformidad |
+| AGENTS.md "OnlineAdapter: multi-DB + auth": validación del camino online contra DB real (caveat difirió de HU-08) | HU-93 (⏳ futuro, reworkada al rediseño del camino online): la validación es vía el camino online actual (relay sobre el adapter postgres, HU-101 entregada) contra una DB real, y se re-valida cuando el backend Rust (HU-105) sustituya al relay. HU-08 cierra con el caveat documentado y la verificación del contrato ya cubierta por la suite de conformidad |
 | HU-07 (auth Supabase): edge case de sesión sin sesión activa en el login | HU-94 (⏳ futuro). El fix del adapter y su cobertura de tests ya están aplicados en el repo; la historia queda para el registro formal |
 | Pedido del autor (dic 2026): el error de credenciales sugiere crear una cuenta nueva (fomenta duplicar cuentas) | HU-97 (fix, inmediato): el mensaje muestra solo el título. El camino de recuperación es HU-98 (⏳ futuro) |
 | No existía HU para "Olvidé contraseña" (Supabase `resetPasswordForEmail` sin cablear) | HU-98 (⏳ futuro). `correoYaRegistrado` hoy promete "recupera tu contraseña desde la app"; la promesa se vuelve cierta con HU-98 |
-| Decisión del autor (dic 2026): la web de cuentas es en memoria (transicional) y el adapter `postgres` de OnlineAdapter queda diferida | HU-101 (enabler de Sprint 3). Hasta entonces la UI de cuentas de la web no persiste y su README lo documenta |
-| Pedido del autor (dic 2026): expandir el E2E de web con los flujos de É1 sin cobertura (ingresos, corrección de gastos, comercio, cuentas, categorías, monedas y tasa) y el flujo de auth contra el stack local | HU-104 (Sprint 2). Verifica comportamiento de la UI en memoria; el saldo contra el adapter real es HU-102 (después de HU-101). El banner offline queda fuera de alcance (Modo Pareja es futuro) |
+| Decisión del autor (dic 2026): la web de cuentas era en memoria (transicional) y el camino online se rediseñó — backend tonto en Rust con API HTTP como defecto (las apps hablan con el API y no tocan la DB; los adapters de driver `mongo`/`mssql` quedan diferidos como conexión directa self-hosted futura con sus caveats) | HU-101 (persistencia de la web, entregada dic 2026 con la decisión C del autor: el adapter `postgres` + el relay delgado `services/relay/` son el camino online actual) + HU-105 (backend Rust que sustituye al relay con su auth, futuro). La UI de cuentas de la web ya persiste vía el relay y su README lo documenta |
+| Pedido del autor (dic 2026): expandir el E2E de web con los flujos de É1 sin cobertura (ingresos, corrección de gastos, comercio, cuentas, categorías, monedas y tasa) y el flujo de auth contra el stack local | HU-104 (Sprint 2). Al entregarse verificaba el comportamiento de la UI en memoria; desde la persistencia de HU-101 (dic 2026) los specs corren contra la DB real del harness (el `globalSetup` levanta Postgres y el relay de forma idempotente), y la verificación del saldo contra la persistencia real es HU-102 (desbloqueada con la persistencia). El banner offline queda fuera de alcance (Modo Pareja es futuro) |
 
 ### Reglas ⚠️ → criterios de aceptación
 

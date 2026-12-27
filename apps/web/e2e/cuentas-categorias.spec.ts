@@ -1,11 +1,15 @@
 import { expect, test } from '@playwright/test';
+import { resetearBaseDeDatos } from './aislamiento';
+
+test.beforeEach(() => {
+  resetearBaseDeDatos();
+});
 
 // Cuentas y categorías de É1 (HU-104): edición y borrado de cuenta, los avisos
 // ⚠️ de la estimación anual de tasa (la estimación nunca se suma al saldo ni se
 // guarda como registro), la fidelidad histórica del renombrado de categorías y
-// la visualización multi-moneda ₡/$. Las cuentas de web son en memoria hasta
-// HU-101: los specs verifican comportamiento de la UI, no persistencia
-// (son reworkables tras HU-101).
+// la visualización multi-moneda ₡/$. Desde HU-101 la web persiste vía relay:
+// cada test empieza con una DB limpia (resetearBaseDeDatos).
 
 async function crearCuenta(page: import('@playwright/test').Page, nombre: string, saldo: string) {
   const cuentas = page.locator('app-cuentas');
@@ -131,6 +135,7 @@ test('las cuentas en ₡ y en $ conviven con sus totales por moneda', async ({ p
 
   const cuentas = page.locator('app-cuentas');
   // La cuenta en dólares se crea eligiendo su moneda en el selector.
+  await expect(cuentas.locator('input[name="saldo"]')).toHaveValue('');
   await cuentas.getByRole('button', { name: '$ dólares' }).click();
   await cuentas.locator('input[name="nombre"]').fill('Tarjeta USD');
   await cuentas.locator('input[name="saldo"]').fill('100.50');

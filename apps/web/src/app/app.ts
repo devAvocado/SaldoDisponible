@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { saludoDesdeDominio } from '@saldo-disponible/domain';
 import type { EstadoSesion, MensajeApoyo } from '@saldo-disponible/auth';
 import { ServicioAuth } from './servicio-auth';
+import { ServicioDatos } from './servicio-datos';
 import { Cuentas } from './cuentas';
 import { Ingresos } from './ingresos';
 import { Gastos } from './gastos';
@@ -17,6 +18,9 @@ import { Tarjetas } from './tarjetas';
 })
 export class App {
   protected readonly servicio = inject(ServicioAuth).servicio;
+  protected readonly datos = inject(ServicioDatos);
+  protected readonly sinBackend = this.datos.sinBackend;
+  protected readonly avisoCarga = this.datos.avisoCarga;
   protected readonly saludo = saludoDesdeDominio();
   protected readonly estado = signal<EstadoSesion>('sinSesion');
   protected readonly correoActivo = signal<string | null>(null);
@@ -37,6 +41,7 @@ export class App {
         }
       }) ?? null;
     this.servicio?.iniciarRefrescoAutomatico();
+    void this.datos.iniciar();
   }
 
   ngOnDestroy(): void {

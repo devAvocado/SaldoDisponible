@@ -2,6 +2,7 @@ packages:
   - "packages/*"
   - "packages/storage/adapters/*"
   - "apps/*"
+  - "services/*"
 
 # Dependencias cuya lógica de instalación necesita ejecutar scripts de build
 # (binarios nativos: esbuild, watcher de archivos, etc.). Clave `allowBuilds`

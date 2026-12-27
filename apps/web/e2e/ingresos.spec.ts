@@ -1,10 +1,15 @@
 import { expect, test } from '@playwright/test';
+import { resetearBaseDeDatos } from './aislamiento';
+
+test.beforeEach(() => {
+  resetearBaseDeDatos();
+});
 
 // Flujos de ingresos de É1 (HU-104): puntual con fecha fija, serie recurrente
 // con fecha pasada, edición con aviso ⚠️ de corrección de monto y etiqueta
-// conservada, borrado y totales por moneda sin mezclar. Las cuentas de web son
-// en memoria hasta HU-101: los specs verifican comportamiento de la UI, no
-// persistencia (son reworkables tras HU-101).
+// conservada, borrado y totales por moneda sin mezclar. Desde HU-101 la web
+// persiste vía relay: cada test empieza con una DB limpia
+// (resetearBaseDeDatos).
 
 test('un ingreso puntual con fecha fija queda en el historial con su cuenta y monto', async ({
   page,
@@ -131,6 +136,7 @@ test('ingresos en ₡ y $ quedan en los totales por moneda sin mezclarse', async
   await cuentas.locator('input[name="nombre"]').fill('Nómina');
   await cuentas.locator('input[name="saldo"]').fill('100000');
   await cuentas.locator('[data-testid="cuenta-guardar"]').click();
+  await expect(cuentas.locator('input[name="saldo"]')).toHaveValue('');
   await cuentas.getByRole('button', { name: '$ dólares' }).click();
   await cuentas.locator('input[name="nombre"]').fill('Bolsillo');
   await cuentas.locator('input[name="saldo"]').fill('50');
@@ -141,6 +147,7 @@ test('ingresos en ₡ y $ quedan en los totales por moneda sin mezclarse', async
   await ingresos.locator('input[name="monto"]').fill('50000');
   await ingresos.locator('input[name="fecha"]').fill('2026-01-15');
   await ingresos.locator('[data-testid="ingreso-guardar"]').click();
+  await expect(ingresos.locator('input[name="monto"]')).toHaveValue('');
   await ingresos.getByRole('button', { name: 'Bolsillo', exact: true }).click();
   await ingresos.locator('input[name="monto"]').fill('25');
   await ingresos.locator('input[name="fecha"]').fill('2026-01-15');

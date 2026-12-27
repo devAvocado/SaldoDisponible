@@ -37,4 +37,22 @@ export interface OnlineAdapter {
   ultimoCambioEn(libroId: string): Promise<number | null>;
   pull(libroId: string, desdeTimestamp: number): Promise<Registro[]>;
   push(registros: readonly Registro[]): Promise<ResultadoPush[]>;
+  guardar(registro: Registro): Promise<void>;
+  eliminar(registroId: string): Promise<void>;
+  obtenerPorLibro(libroId: string): Promise<Registro[]>;
+  guardarCuenta(cuenta: Cuenta): Promise<void>;
+  obtenerCuentasPorLibro(libroId: string): Promise<Cuenta[]>;
+  eliminarCuenta(cuentaId: string): Promise<void>;
+  guardarTarjeta(tarjeta: Tarjeta): Promise<void>;
+  obtenerTarjetasPorLibro(libroId: string): Promise<Tarjeta[]>;
+  eliminarTarjeta(tarjetaId: string): Promise<void>;
+  guardarIngresoRecurrente(serie: IngresoRecurrente): Promise<void>;
+  obtenerIngresosRecurrentesPorLibro(libroId: string): Promise<IngresoRecurrente[]>;
+  eliminarIngresoRecurrente(serieId: string): Promise<void>;
+  guardarCategoria(categoria: Categoria): Promise<void>;
+  obtenerCategoriasPorLibro(libroId: string): Promise<Categoria[]>;
+  eliminarCategoria(categoriaId: string): Promise<void>;
+  guardarSubcategoria(subcategoria: Subcategoria): Promise<void>;
+  obtenerSubcategoriasPorLibro(libroId: string): Promise<Subcategoria[]>;
+  eliminarSubcategoria(subcategoriaId: string): Promise<void>;
 }

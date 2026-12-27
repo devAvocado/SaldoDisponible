@@ -1,0 +1,193 @@
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { Pool } from 'pg';
+import { after, before, test } from 'node:test';
+import type { Registro, Tarjeta } from '@saldo-disponible/storage';
+import { conformidadOnlineAdapter } from '@saldo-disponible/storage/conformance-tests';
+import { crearPostgresOnlineAdapter } from '@saldo-disponible/storage-adapter-postgres/pg';
+
+const CONTENEDOR = 'sd-integration-pg';
+const IMAGEN = 'postgres:17-alpine';
+const PUERTO = 5433;
+const URL_CONEXION = `postgres://postgres:postgres@127.0.0.1:${PUERTO}/postgres`;
+const T0 = 1_766_000_000_000;
+
+function docker(args: readonly string[]): void {
+  execFileSync('docker', args, { stdio: 'pipe' });
+}
+
+function borrarContenedor(): void {
+  try {
+    docker(['rm', '--force', CONTENEDOR]);
+  } catch {
+  }
+}
+
+async function esperarListo(): Promise<void> {
+  const inicio = Date.now();
+  const limite = 90_000;
+  for (;;) {
+    const resultado = spawnSync(
+      'docker',
+      ['exec', CONTENEDOR, 'pg_isready', '--username', 'postgres', '--quiet'],
+      { stdio: 'pipe' },
+    );
+    if (resultado.error !== undefined) {
+      throw new Error('Docker no está disponible para los tests de integración contra PG.');
+    }
+    if (resultado.status === 0) {
+      return;
+    }
+    if (Date.now() - inicio > limite) {
+      throw new Error(`El contenedor ${CONTENEDOR} no quedó listo en ${limite} ms.`);
+    }
+    await new Promise<void>((resolver) => setTimeout(resolver, 500));
+  }
+}
+
+async function levantarPg(): Promise<void> {
+  borrarContenedor();
+  docker([
+    'run',
+    '--name',
+    CONTENEDOR,
+    '--detach',
+    '--publish',
+    `127.0.0.1:${PUERTO}:5432`,
+    '--env',
+    'POSTGRES_PASSWORD=postgres',
+    IMAGEN,
+  ]);
+  await esperarListo();
+}
+
+async function apagarPg(): Promise<void> {
+  borrarContenedor();
+}
+
+const obtenerAdapter = () => crearPostgresOnlineAdapter({ url: URL_CONEXION });
+
+before(async () => {
+  await levantarPg();
+});
+
+after(async () => {
+  await apagarPg();
+});
+
+conformidadOnlineAdapter(obtenerAdapter);
+
+test('round-trip exacto de BIGINT en ₡ y $ contra la DB real', async () => {
+  const adapter = obtenerAdapter();
+  await adapter.conectar(null);
+  const granColones: Registro = Object.freeze({
+    id: 'pg-bigint-crc',
+    libroId: 'libro-bigint',
+    moneda: 'CRC',
+    monto: 5_000_000_000,
+    tipoDeMovimiento: 'gasto',
+    fecha: T0,
+    cuentaId: 'cuenta-1',
+    actualizadoEn: T0 + 1,
+  });
+  const granDolares: Registro = Object.freeze({
+    id: 'pg-bigint-usd',
+    libroId: 'libro-bigint',
+    moneda: 'USD',
+    monto: 3_000_000_000,
+    tipoDeMovimiento: 'ingreso',
+    fecha: T0,
+    cuentaId: 'cuenta-1',
+    actualizadoEn: T0 + 2,
+  });
+  await adapter.guardar(granColones);
+  await adapter.guardar(granDolares);
+  const porLibro = await adapter.obtenerPorLibro('libro-bigint');
+  assert.deepStrictEqual(porLibro, [granColones, granDolares]);
+  assert.ok(porLibro.every((registro) => Number.isSafeInteger(registro.monto)));
+  assert.ok(porLibro.every((registro) => registro.monto > 2_147_483_647));
+  await adapter.desconectar();
+});
+
+test('los CHECKs del esquema rechazan datos inválidos contra la DB real', async () => {
+  const adapter = obtenerAdapter();
+  await adapter.conectar(null);
+  const conCorteInvalido: Tarjeta = Object.freeze({
+    id: 'pg-check-corte',
+    libroId: 'libro-checks',
+    nombre: 'Rotas',
+    tipo: 'credito',
+    moneda: 'CRC',
+    diaDeCorte: 29,
+    limite: 500_000,
+    diasDeGracia: 10,
+    cuentaId: null,
+    actualizadoEn: T0 + 1,
+  });
+  await assert.rejects(adapter.guardarTarjeta(conCorteInvalido), /check constraint/i);
+  const conLimiteNegativo: Tarjeta = Object.freeze({
+    id: 'pg-check-limite',
+    libroId: 'libro-checks',
+    nombre: 'Rotas',
+    tipo: 'credito',
+    moneda: 'CRC',
+    diaDeCorte: 15,
+    limite: -1,
+    diasDeGracia: null,
+    cuentaId: null,
+    actualizadoEn: T0 + 2,
+  });
+  await assert.rejects(adapter.guardarTarjeta(conLimiteNegativo), /check constraint/i);
+  assert.equal((await adapter.obtenerTarjetasPorLibro('libro-checks')).length, 0);
+  await adapter.desconectar();
+});
+
+test('un push más viejo no sobrescribe contra la DB real', async () => {
+  const adapter = obtenerAdapter();
+  await adapter.conectar(null);
+  const nuevo: Registro = Object.freeze({
+    id: 'pg-lww',
+    libroId: 'libro-lww-real',
+    moneda: 'CRC',
+    monto: 200,
+    tipoDeMovimiento: 'gasto',
+    fecha: T0,
+    cuentaId: 'cuenta-1',
+    actualizadoEn: 2_000,
+  });
+  await adapter.push([nuevo]);
+  const viejo: Registro = Object.freeze({ ...nuevo, monto: 99_000, actualizadoEn: 1_000 });
+  const resultado = await adapter.push([viejo]);
+  assert.equal(resultado[0]?.aplicado, false);
+  const pullados = await adapter.pull('libro-lww-real', 0);
+  assert.equal(pullados.length, 1);
+  assert.equal(pullados[0]?.monto, 200);
+  assert.equal(pullados[0]?.actualizadoEn, 2_000);
+  await adapter.desconectar();
+});
+
+test('la tabla tarjetas no tiene columnas de número de tarjeta ni CVV contra la DB real', async () => {
+  const adapter = obtenerAdapter();
+  await adapter.conectar(null);
+  await adapter.desconectar();
+  const pool = new Pool({ connectionString: URL_CONEXION });
+  const resultado = await pool.query(
+    "SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'tarjetas'",
+  );
+  const columnas = (resultado.rows as readonly { column_name: string }[]).map((fila) => fila.column_name);
+  const esperadas = [
+    'id',
+    'libroId',
+    'nombre',
+    'tipo',
+    'moneda',
+    'diaDeCorte',
+    'limite',
+    'diasDeGracia',
+    'cuentaId',
+    'actualizadoEn',
+    'user_id',
+  ];
+  assert.deepStrictEqual([...columnas].sort(), [...esperadas].sort());
+  await pool.end();
+});

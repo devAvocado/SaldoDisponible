@@ -117,9 +117,9 @@ Repo: `github.com/devAvocado/SaldoDisponible` · Licencia **MIT** · Hash del re
   y el adapter SQLite tiene su tabla `cuentas` con CHECKs de entero por columna.
   Mobile navega con **expo-router** (`main: expo-router/entry`, rutas en `src/app/`,
   `App.tsx`/`index.tsx` raíz eliminados) con la UI de cuentas sobre las primitivas
-  de `src/ui/`; la UI de cuentas de **web es en memoria (signals)** y es
-  **transicional hasta HU-101** (el adapter `postgres` de `OnlineAdapter` le da
-  persistencia; registrado en el backlog, no implementar sin pedido explícito).
+  de `src/ui/`; la UI de cuentas de **web persiste desde HU-101** vía
+  `ServicioDatos` contra el relay (`services/relay/`): ver la entrada de
+  HU-101 abajo.
 - **Integration tests y E2E de web (HU-88 Fase 1 y Fase 2, dic 2026, cerrado):**
   `packages/integration-tests` (`@saldo-disponible/integration-tests`, paquete
   privado solo de tests) con **7** condiciones de integration sobre el adapter
@@ -181,10 +181,10 @@ Repo: `github.com/devAvocado/SaldoDisponible` · Licencia **MIT** · Hash del re
   stack local de Supabase (`enable_confirmations = false` en `config.toml`); el
   `globalSetup` de Playwright lo levanta de forma idempotente con `supabase start`
   y solo ese spec lo requiere (Docker + CLI). Cero lógica de negocio en los specs
-  (misma regla que HU-88): solo navegan y leen lo que la UI muestra. Las cuentas
-  de web son en memoria hasta HU-101 (transicional): los specs verifican el
-  comportamiento de la UI, no el saldo contra un adapter real (eso es HU-102); el
-  mapa de cobertura y la nota de reworkabilidad tras HU-101 viven en
+  (misma regla que HU-88): solo navegan y leen lo que la UI muestra. Desde
+  HU-101 la web persiste vía relay: los specs corren contra una DB real con
+  reset por test (aislamiento); la verificación del saldo contra la
+  persistencia es HU-102; el mapa de cobertura vive en
   `apps/web/e2e/README.md`. Con HU-104 el **Sprint 2 de É1 queda cerrado** (las 9
   historias del sprint; evidencia de cierre en `Backlog.md`); el Sprint 3
   (tarjetas HU-14 a HU-20 y HU-89) queda abierto. El smoke manual del flujo dorado
@@ -205,7 +205,7 @@ Repo: `github.com/devAvocado/SaldoDisponible` · Licencia **MIT** · Hash del re
   por mutación (columna inventada → rojo) y restaurada. Débito sin cuenta
   existente se auto-crea con saldo inicial 0 y se pregunta el nombre. La UI vive
   en mobile (`src/app/tarjetas.tsx` lista + `src/app/tarjeta.tsx` formulario, vía
-  expo-router) y en web en memoria con signals (**transicional hasta HU-101**, la
+  expo-router) y en web con signals persistidas vía relay (**desde HU-101**, la
   misma nota de las cuentas). La integration creció de 7 a **9 condiciones** y el
   E2E de web de 7 a **8 specs y 30 condiciones** con el nuevo `tarjetas.spec.ts`
   (7 condiciones; cero lógica de negocio en los specs). Gate completo en verde:
@@ -215,6 +215,37 @@ Repo: `github.com/devAvocado/SaldoDisponible` · Licencia **MIT** · Hash del re
   1–28 con defecto 15 por decisión del autor dic 2026, sustituyendo el modelo
   quincenal de dos días (1 y 15): `Features.md` §2 actualizado en la misma
   edición. El smoke manual en teléfono real con Expo Go queda pendiente del autor.
+- **Camino online: adapter postgres + relay (HU-101, dic 2026, cerrado —
+  decisión C del autor dic 26 2026):** el camino online actual de las apps es
+  el adapter `postgres` del contrato `OnlineAdapter`
+  (`packages/storage/adapters/postgres/`, `@saldo-disponible/storage-adapter-postgres`,
+  driver `pg`, seam asíncrono `DriverPostgres`, subpaths `.`/`/pg`, 28 tests del
+  driver falso) expuesto por el relay delgado de `services/relay/` (Node, cero
+  lógica de negocio: rutas `/ultimo-cambio`, `/registros` GET/POST/DELETE y CRUD
+  de las 5 familias; lee el `storage.config.json` raíz y exige la sección
+  `online`; sin auth por ahora — self-hosted, decisión 16 — con
+  `usuarioId = null`; puerto `RELAY_PORT` defecto 3001, CORS `*`). El contrato
+  `OnlineAdapter` (23 métodos) espeja al `LocalStore` (19) con el CRUD de cuenta,
+  tarjetas, series y catálogo, y la suite de conformidad online tiene 20
+  condiciones (`conformidadOnlineAdapter`). La web se migró de
+  `estado-memoria.ts` (eliminado) a `ServicioDatos`
+  (`apps/web/src/app/servicio-datos.ts`) que persiste vía relay con el
+  `relayUrl` del `.env` (`generar-env.mjs` lo emite). La integration creció a
+  **33 condiciones** (9 SQLite + 24 online sobre DB real en Docker) y el E2E
+  corre contra el relay con aislamiento: el `globalSetup` levanta idempotente el
+  Supabase local, el contenedor `sd-e2e-pg` (postgres:17-alpine, puerto 5433, DB
+  fresh por corrida) y el relay; cada test de datos TRUNCATEa las 6 tablas vía
+  `resetearBaseDeDatos()` (`apps/web/e2e/aislamiento.ts`) y `workers: 1`. ⚠️ El
+  backend Rust queda como **HU-105** (futuro) que sustituye al relay con su
+  auth; mobile sigue 100% offline (el config raíz lleva `online: postgres` pero
+  mobile no lo consume — AC6 pendiente, documentada en el backlog). La
+  divergencia de HU-103 (web borra cuentas sin confirmación) persiste y se
+  redacta como **vigente**. HU-102 (verificación de saldo en la UI web al
+  Build) queda desbloqueada por la persistencia y se implementa después. Gate
+  completo en verde: `pnpm -r build`, `pnpm -r test` (**155** tests rápidos),
+  `pnpm check:secretos`, `npx expo lint`, `npx tsc --noEmit` en mobile,
+  `pnpm test:integration` (33/33) y `pnpm test:ui` (30/30). Verificación por
+  mutación con evidencia roja/verde completa y restaurada.
 
 ## Fuente de verdad: `Features.md`
 
@@ -308,29 +339,49 @@ conoce identidad ni usuarios.
   packages/storage/   # contratos + adapters (ver abajo)
   apps/mobile/        # Expo (React Native)
   apps/web/           # Angular
+  services/relay/     # Node: el relay delgado de sync sobre el adapter postgres,
+                      # el camino online actual de las apps (HU-101). Está en los
+                      # workspaces pnpm vía `services/*`; su verificación es
+                      # `pnpm -r build` y la integration/E2E que lo levantan. El
+                      # backend Rust queda como HU-105 (futuro) que lo sustituye
+                      # con su auth.
   ```
 - El dominio se escribe **una sola vez** y lo consumen ambas apps. Nunca duplicar lógica de negocio por plataforma: es el bug peor posible en una app de dinero.
 
 ## Arquitectura de almacenamiento (decidida)
 
-- **Backend tonto (cuando exista):** auth + persistencia + relay de sync. **Cero lógica de
-  negocio en el servidor**: si el servidor calculara, se duplicarían las reglas ⚠️ y aparecería
-  el bug "peor posible" (dos implementaciones calculando distinto el mismo dinero). Los
-  cálculos son **client-side en ambas apps** — el camino crítico es la decisión de compra, que
-  ocurre frecuentemente sin conexión; el backend no puede estar en ese camino. El auth es
-  infraestructura de los adapters, nunca del dominio (el diseño es hexagonal: núcleo puro en
-  el centro, puertos = contratos de storage, adapters intercambiables). El backend solo se
-  justifica como fuente de verdad de la web (que es solo online) y sync opcional del móvil.
-  El detalle actual de auth y conexión a la DB está en "OnlineAdapter: multi-DB + auth"
-  abajo.
+- **Camino online: relay delgado sobre el adapter postgres (decisión C del autor
+  dic 26 2026):** el relay `services/relay/` (Node) expone la semántica del
+  contrato `OnlineAdapter` por HTTP con el adapter `postgres` del registry, con
+  **cero lógica de negocio en el servidor**: si el servidor calculara, se
+  duplicarían las reglas ⚠️ y aparecería el bug "peor posible" (dos
+  implementaciones calculando distinto el mismo dinero). Los cálculos son
+  **client-side en ambas apps** — el camino crítico es la decisión de compra,
+  que ocurre frecuentemente sin conexión; el servidor no puede estar en ese
+  camino. El auth es infraestructura de los adapters, nunca del dominio (el
+  diseño es hexagonal: núcleo puro en el centro, puertos = contratos de
+  storage, adapters intercambiables). **El camino online de las dos apps es el
+  API del relay:** la web (que es solo online y desde un navegador no puede
+  abrir una conexión TCP a una DB ni guardar sus credenciales) habla con él vía
+  `ServicioDatos`; el relay consume la DB con el driver `pg` del adapter y
+  ningún cliente toca la DB. El relay no tiene auth por ahora (self-hosted de
+  una sola persona, decisión 16). El móvil sigue local-first sin cambios:
+  SQLite local es el defecto y el API se usa para sync/compartir, no para el
+  camino crítico (hoy mobile no consume la sección `online`; AC6 de HU-101
+  queda pendiente y documentada). El relay lo corre el autor en su propio
+  hardware (self-hosted); el repo no asume dónde ni en qué máquina corre. El
+  backend Rust queda como **HU-105** (futuro) que sustituye al relay con su
+  auth. El detalle de auth está en "OnlineAdapter: multi-DB + auth" abajo.
 - Dos contratos, no uno: `OnlineAdapter` (DBs en la nube) y `LocalStore` (store offline).
-- **Móvil (Expo):** híbrido offline-first. Escrituras siempre a SQLite local (expo-sqlite, defecto) → cola de cambios pendiente → push cuando hay conexión; pull al abrir/entrar a primer plano. Con `storage.config.json` sin sección `online`, el móvil funciona 100% offline.
-- **Web (Angular):** solo online. Sin store local; sin conexión la app lo comunica (no hay fallback).
+- **Móvil (Expo):** híbrido offline-first. Escrituras siempre a SQLite local (expo-sqlite, defecto) → cola de cambios pendiente → push cuando hay conexión; pull al abrir/entrar a primer plano. Con `storage.config.json` sin sección `online`, el móvil funciona 100% offline. Con la sección, el push/pull habla con el API del relay (mismo camino que la web); hoy mobile no consume la sección y sigue 100% offline (AC6 de HU-101 pendiente, documentada en el backlog).
+- **Web (Angular):** solo online, vía el API del relay. Sin store local; sin conexión la app lo comunica (no hay fallback).
 - Adapters se agregan en `packages/storage/adapters/<nombre>/`; el nombre se selecciona en `storage.config.json` vía `registry.ts`.
 - **Suite de conformidad única** (`conformance-tests.ts`): todo adapter debe pasarla. Mantenerla al día cuando el contrato cambie.
-- Conexión a la DB: el adapter es dueño de la conexión (driver + credenciales). Con la DB
-  self-hosted del usuario la app se conecta directa vía driver; si el backend usa el
-  adapter, la app habla con el backend vía API (TLS) y no toca la DB (ver
+- Conexión a la DB: el relay es dueño de la conexión (driver `pg` del adapter
+  postgres + credenciales en su `.env`). Las apps hablan con el relay vía su API
+  HTTP y no tocan la DB. La conexión directa de una app a la DB vía driver queda
+  como opción futura documentada con sus caveats (credenciales en el cliente, DB
+  alcanzable), no es el defecto — en la web es imposible desde el navegador (ver
   "OnlineAdapter: multi-DB + auth" abajo).
 - Conflictos de sync: **last-write-wins por registro** con `updated_at`.
 - Backups (móvil): export completo desde SQLite local con schema versionado; el mismo mecanismo sirve para restore. En web el backup es la DB online.
@@ -372,23 +423,28 @@ Dos concerns separados, ambos infraestructura (fuera del dominio):
   backend es la CSP de la web → **HU-99 (⏳ futuro)**, registrada al final del backlog con
   su AC de no romper el self-hosting (`connect-src` generado desde el environment, no
   hardcodeado).
-- **Conexión de datos → `OnlineAdapter`**: el contrato queda como está. **Tres adapters**
-  demuestran la flexibilidad: `postgres`, `mongo` y `mssql`. La DB real se aprovisiona
-  **por fuera** del proyecto (cada quien trae la suya); dentro del repo solo viven los
-  adapters y la selección en `storage.config.json`. Durante el desarrollo se usa
-  **Postgres** por facilidad.
-- **El adapter es dueño de la conexión**: driver, credenciales y las rarezas de cada motor
-  viven dentro del adapter (p. ej. Mongo guarda el dinero como `Long`/int64, no `double`).
-  Lo usa la app directa (modelo self-hosted: el usuario es dueño de su DB) o lo usa el
-  backend; la app/backend solo llaman su interfaz.
-- **Quién consume los adapters:** por defecto, **la app** (instancia el adapter y se
-  conecta a la DB del usuario — el modo self-hosted es el camino principal y el showcase
-  de flexibilidad). Supabase **no consume adapters**: es solo la capa de auth, que la app
-  llama directo (JWT/REST). Un backend propio (escenario de sync compartido) puede
-  consumir el mismo adapter del lado del servidor; la app entonces habla con ese backend
-  vía API y no toca la DB. Si algún día se quiere Supabase como DB de datos (no solo
-  auth), sería un adapter dedicado vía PostgREST — no el `postgres` genérico — y es una
-  decisión aparte, no el defecto.
+- **Conexión de datos → `OnlineAdapter`** (decisión del autor dic 2026): el contrato queda
+  como está — es el lenguaje común entre cliente y servidor. La implementación online
+  **actual** (HU-101, decisión C del autor dic 26 2026) es el **adapter `postgres`**
+  (`packages/storage/adapters/postgres/`, driver `pg`, seam asíncrono `DriverPostgres`,
+  subpaths `.`/`/pg`), que expone la semántica del contrato y se sirve por HTTP vía el
+  relay `services/relay/` (pull "desde timestamp", push idempotente por registro, LWW con
+  `updated_at`, dinero entero por moneda, `currency` y `book_id` por registro, `user_id`
+  nullable). La DB real se aprovisiona **por fuera** del proyecto (el autor lo corre en su
+  propio hardware); durante el desarrollo y el E2E se usa **Postgres** por facilidad. La
+  flexibilidad multi-DB (`mongo`, `mssql`) queda **diferida como opción futura** (⏳, con
+  sus caveats): cada motor que se agregue pasa la misma semántica del contrato. El backend
+  Rust queda como **HU-105** (futuro) que sustituye al relay con su auth.
+- **El relay es dueño de la conexión**: el driver (`pg`), las credenciales y las rarezas de
+  cada motor (p. ej. Mongo guarda el dinero como `Long`/int64, no `double`) viven dentro
+  del adapter/relay; las credenciales de la DB nunca salen de él. Las apps solo llaman la
+  interfaz HTTP del relay.
+- **Quién consume la DB:** el relay, vía el adapter postgres (nunca las apps). La web
+  consume el API del relay; el móvil aún no lo consume (AC6 de HU-101 pendiente,
+  documentada en el backlog). Supabase **no consume adapters**: es solo la capa de auth —
+  la sesión se maneja client-side con supabase-js como hoy. Si algún día se quiere
+  Supabase como DB de datos (no solo auth), sería un adapter dedicado vía PostgREST — no
+  el `postgres` genérico — y es una decisión aparte, no el defecto.
 - **La app funciona sin autenticarse:** el defecto es **una sola persona** — no hay
   identidad que verificar para conectar vía adapter, y la app se usa sin login. Esto
   aplica también a **DBs online**: aunque se configure un adapter `online` en
@@ -419,11 +475,16 @@ Dos concerns separados, ambos infraestructura (fuera del dominio):
      Idem con los rates de cambio: el adapter los cachea con su timestamp, el contrato no
      los calcula.
   8. Pasar la suite de conformidad.
-- **Regla de conexión refinada:** el "nunca conexión directa" aplica al **backend de sync
-  compartido** (cuando el backend usa el adapter, la app habla con el backend vía API/TLS y
-  no toca la DB). Para la **DB self-hosted del usuario**, la app se conecta directa vía
-  driver: aceptado con sus caveats (credenciales en el cliente, la DB debe ser alcanzable —
-  es self-hosted/portfolio, no un SaaS multitenant).
+  El adapter postgres implementa la misma semántica: se verifica con integration contra la
+  DB real en Docker (24 condiciones online; mismo patrón que la suite de conformidad del
+  adapter SQLite); el adapter cliente de cada app (cola de cambios + pull/push contra el
+  API) pasa la suite del contrato del lado del cliente.
+- **Regla de conexión vigente:** las apps **nunca tocan la DB**; hablan con el API del
+  relay (hoy HTTP en localhost; TLS queda pendiente, responsabilidad del autor al
+  desplegar). La conexión directa app→DB vía driver queda como opción futura self-hosted
+  documentada con sus caveats (credenciales en el cliente, la DB debe ser alcanzable — es
+  self-hosted/portfolio, no un SaaS multitenant); en la web es imposible desde el
+  navegador, así que el API es el único camino posible y el defecto de las dos apps.
 - **Caveat de pareja (documentado, no diseñado aún):** el modo pareja con RLS funciona
   limpio en la ruta **Supabase Postgres** (auth + RLS + datos unificados); con los adapters
   multi-DB self-hosted el membership se maneja aparte. Se confirma al implementar el Modo
@@ -489,12 +550,14 @@ Dos concerns separados, ambos infraestructura (fuera del dominio):
 
 - Documentación y textos de producto en español.
 - **Comandos de verificación del monorepo (orden obligatorio):**
-  1. `pnpm -r build` desde la raíz — orden topológico (dominio → storage → adapter
-     SQLite → apps). Va primero porque los tests de conformidad del adapter se
-     consumen de `dist/` (`@saldo-disponible/storage/conformance-tests`).
+  1. `pnpm -r build` desde la raíz — orden topológico (dominio → storage → adapters
+     SQLite y postgres → relay → apps). Va primero porque los tests de conformidad
+     del adapter se consumen de `dist/`
+     (`@saldo-disponible/storage/conformance-tests`).
   2. `pnpm -r test` (o `pnpm test`) — runner nativo de Node sobre `.ts`, cero deps
      de test: dominio (36), design-tokens (8), storage/registry (12), adapter
-     SQLite (35: conformidad + migraciones + CRUDs), auth (34) y web (2).
+     SQLite (35: conformidad + migraciones + CRUDs), adapter postgres (28: driver
+     falso), auth (34) y web (2) — **155** en total.
      `packages/integration-tests` lo salta (no tiene script `test`). Si un test de
      regla ⚠️ o de moneda se rompe, el comando falla aquí: no hay forma de mergear
      con una regla ⚠️ rota sin pasar por este paso.
@@ -508,18 +571,20 @@ Dos concerns separados, ambos infraestructura (fuera del dominio):
   5. Typecheck de mobile: `npx tsc --noEmit` en `apps/mobile` (obligatorio antes de
      dar cualquier tarea mobile por terminada, según su AGENTS.md local).
   6. `pnpm test:integration` — suite de integration del cableado app + dominio +
-     storage sobre el adapter SQLite headless (`packages/integration-tests`, sin
-     navegador; requiere el paso 1 porque los imports resuelven de `dist/`).
+     storage: 9 condiciones sobre el adapter SQLite headless y 24 online sobre el
+     adapter postgres contra una DB real en Docker (`packages/integration-tests`,
+     sin navegador; requiere el paso 1 porque los imports resuelven de `dist/`).
   7. `pnpm test:ui` — E2E de web con Playwright sobre Chromium (8 specs: los dos
      de HU-88 — smoke de Fase 1 y flujo dorado de Fase 2 —, los cinco de HU-104:
      ingresos, correcciones de gastos, cuentas y categorías, validaciones y auth,
      y el de HU-14: tarjetas — alta de crédito y débito, corte 1–28, auto-creación
      de cuenta ligada en débito sin cuentas, edición, borrado, validaciones con
-     mensajes de apoyo y multi-moneda ₡/$; el spec de auth requiere el stack local
-     de Supabase, que el `globalSetup` levanta de forma idempotente con
-     `supabase start`; requiere el paso 1 y, en máquina nueva,
-     `pnpm exec playwright install chromium` como prerequisito único). Las suites
-     de UI no corren dentro de `pnpm -r test`.
+     mensajes de apoyo y multi-moneda ₡/$; desde HU-101 los specs de datos corren
+     contra el relay con una DB real y reset por test, que el `globalSetup`
+     levanta de forma idempotente junto al contenedor Postgres (puerto 5433) y el
+     relay; solo el spec de auth requiere el stack local de Supabase; requiere el
+     paso 1 y, en máquina nueva, `pnpm exec playwright install chromium` como
+     prerequisito único). Las suites de UI no corren dentro de `pnpm -r test`.
 - **Gate de pre-commit (decisión dic 2026, se completa con HU-89 de É1):** el gate completo
   en cada commit del autor es el orden manual de arriba (build → test → secretos → lint de
   mobile → typecheck de mobile → integration → E2E web) y es el gate vigente; el hook

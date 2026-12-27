@@ -1,15 +1,9 @@
-import { Component, signal } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { crearCuenta, crearMoneda, crearTarjeta } from '@saldo-disponible/domain';
 import type { Currency, Money, TipoDeTarjeta } from '@saldo-disponible/domain';
-import {
-  cuentas as cuentasEstado,
-  eliminarTarjeta,
-  guardarTarjeta,
-  nuevaId,
-  tarjetas as tarjetasEstado,
-} from './estado-memoria';
-import type { TarjetaMemoria } from './estado-memoria';
+import { ServicioDatos } from './servicio-datos';
+import type { ResultadoEscritura, TarjetaMemoria } from './servicio-datos';
 
 function formatearDinero(monto: Money): string {
   if (monto.currency === 'USD') {
@@ -64,8 +58,9 @@ const TEXTO_APOYO_CORTE =
   templateUrl: './tarjetas.html',
 })
 export class Tarjetas {
-  protected readonly tarjetas = tarjetasEstado;
-  protected readonly cuentas = cuentasEstado;
+  protected readonly servicio = inject(ServicioDatos);
+  protected readonly tarjetas = this.servicio.tarjetas;
+  protected readonly cuentas = this.servicio.cuentas;
   protected readonly dias = DIAS_DE_CORTE;
   protected readonly textoApoyoCorte = TEXTO_APOYO_CORTE;
   protected readonly tipo = signal<TipoDeTarjeta>('credito');
@@ -126,14 +121,18 @@ export class Tarjetas {
     this.aviso.set(null);
   }
 
-  protected eliminar(tarjeta: TarjetaMemoria): void {
-    eliminarTarjeta(tarjeta.id);
-    if (this.editandoId() === tarjeta.id) {
-      this.resetearFormulario();
+  protected async eliminar(tarjeta: TarjetaMemoria): Promise<void> {
+    const resultado = await this.servicio.eliminarTarjeta(tarjeta.id);
+    if (resultado.tipo === 'exitoso') {
+      if (this.editandoId() === tarjeta.id) {
+        this.resetearFormulario();
+      }
+    } else {
+      this.aviso.set(resultado.mensaje);
     }
   }
 
-  protected guardar(): void {
+  protected async guardar(): Promise<void> {
     if (this.nombre.trim() === '') {
       this.aviso.set('La tarjeta necesita un nombre.');
       return;
@@ -168,23 +167,24 @@ export class Tarjetas {
           return;
         }
         const cuentaNueva = crearCuenta(
-          nuevaId('cuenta'),
+          this.servicio.nuevaId('cuenta'),
           nombreCuenta,
           crearMoneda(this.moneda(), 0),
           undefined,
           undefined,
           Date.now(),
         );
-        cuentasEstado.set([
-          ...cuentasEstado().filter((existente) => existente.id !== cuentaNueva.id),
-          cuentaNueva,
-        ]);
+        const resultadoCuenta = await this.servicio.guardarCuenta(cuentaNueva);
+        if (resultadoCuenta.tipo === 'error') {
+          this.aviso.set(resultadoCuenta.mensaje);
+          return;
+        }
         cuentaIdFinal = cuentaNueva.id;
       }
     }
     const actualizadoEn = Date.now();
     const tarjeta = crearTarjeta(
-      this.editandoId() ?? nuevaId('tarjeta'),
+      this.editandoId() ?? this.servicio.nuevaId('tarjeta'),
       this.nombre.trim(),
       this.tipo(),
       this.moneda(),
@@ -194,19 +194,29 @@ export class Tarjetas {
       cuentaIdFinal ?? undefined,
       actualizadoEn,
     );
-    guardarTarjeta({
-      id: tarjeta.id,
-      nombre: tarjeta.nombre,
-      tipo: tarjeta.tipo,
-      moneda: tarjeta.moneda,
-      diaDeCorte: tarjeta.diaDeCorte,
-      limite: tarjeta.limiteCredito?.amount ?? null,
-      diasDeGracia: tarjeta.diasDeGracia ?? null,
-      cuentaId: tarjeta.cuentaId ?? null,
-      actualizadoEn: tarjeta.actualizadoEn,
-    });
-    this.resetearFormulario();
-    this.aviso.set(null);
+    let resultado: ResultadoEscritura;
+    try {
+      resultado = await this.servicio.guardarTarjeta({
+        id: tarjeta.id,
+        nombre: tarjeta.nombre,
+        tipo: tarjeta.tipo,
+        moneda: tarjeta.moneda,
+        diaDeCorte: tarjeta.diaDeCorte,
+        limite: tarjeta.limiteCredito?.amount ?? null,
+        diasDeGracia: tarjeta.diasDeGracia ?? null,
+        cuentaId: tarjeta.cuentaId ?? null,
+        actualizadoEn: tarjeta.actualizadoEn,
+      });
+    } catch {
+      this.aviso.set('La tarjeta no se pudo guardar: revisa los campos.');
+      return;
+    }
+    if (resultado.tipo === 'exitoso') {
+      this.resetearFormulario();
+      this.aviso.set(null);
+    } else {
+      this.aviso.set(resultado.mensaje);
+    }
   }
 
   private resetearFormulario(): void {

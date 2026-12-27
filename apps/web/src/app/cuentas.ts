@@ -1,8 +1,8 @@
-import { Component, computed, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { crearCuenta, crearMoneda, estimacionAnual, saldosPorMoneda } from '@saldo-disponible/domain';
 import type { Cuenta, Currency, Money } from '@saldo-disponible/domain';
-import { cuentas as cuentasEstado, nuevaId } from './estado-memoria';
+import { ServicioDatos } from './servicio-datos';
 
 function formatearDinero(monto: Money): string {
   if (monto.currency === 'USD') {
@@ -36,7 +36,8 @@ function parsearMonto(texto: string, moneda: Currency): number | null {
   templateUrl: './cuentas.html',
 })
 export class Cuentas {
-  protected readonly cuentas = cuentasEstado;
+  protected readonly servicio = inject(ServicioDatos);
+  protected readonly cuentas = this.servicio.cuentas;
   protected readonly totales = computed(() => saldosPorMoneda(this.cuentas()).map(formatearDinero));
 
   protected nombre = '';
@@ -85,7 +86,7 @@ export class Cuentas {
     this.moneda = 'CRC';
   }
 
-  protected guardar(): void {
+  protected async guardar(): Promise<void> {
     if (this.nombre.trim() === '') {
       this.aviso.set('La cuenta necesita un nombre.');
       return;
@@ -111,36 +112,38 @@ export class Cuentas {
       this.aviso.set('La tasa anual debe ser un número mayor o igual a cero.');
       return;
     }
+    let cuenta: Cuenta;
     try {
-      const cuenta = crearCuenta(
-        this.editandoId() ?? nuevaId('cuenta'),
+      cuenta = crearCuenta(
+        this.editandoId() ?? this.servicio.nuevaId('cuenta'),
         this.nombre.trim(),
         crearMoneda(this.moneda, saldo),
         tasa,
         minimo === null ? undefined : crearMoneda(this.moneda, minimo),
         Date.now(),
       );
-      const actual = cuentasEstado();
-      const indice = actual.findIndex((existente) => existente.id === cuenta.id);
-      if (indice === -1) {
-        cuentasEstado.set([...actual, cuenta]);
-      } else {
-        const copia = [...actual];
-        copia[indice] = cuenta;
-        cuentasEstado.set(copia);
-      }
-      this.nueva();
     } catch {
       this.aviso.set('La cuenta no se pudo crear: revisa los campos.');
+      return;
+    }
+    const resultado = await this.servicio.guardarCuenta(cuenta);
+    if (resultado.tipo === 'exitoso') {
+      this.nueva();
+    } else {
+      this.aviso.set(resultado.mensaje);
     }
   }
 
-  protected eliminar(id: string | null): void {
+  protected async eliminar(id: string | null): Promise<void> {
     if (id === null) {
       return;
     }
-    cuentasEstado.set(cuentasEstado().filter((cuenta) => cuenta.id !== id));
-    this.nueva();
+    const resultado = await this.servicio.eliminarCuenta(id);
+    if (resultado.tipo === 'exitoso') {
+      this.nueva();
+    } else {
+      this.aviso.set(resultado.mensaje);
+    }
   }
 
   protected saldoDe(cuenta: Cuenta): string {

@@ -1,9 +1,14 @@
 import { expect, test } from '@playwright/test';
+import { resetearBaseDeDatos } from './aislamiento';
+
+test.beforeEach(() => {
+  resetearBaseDeDatos();
+});
 
 // Correcciones de gastos de É1 (HU-104): edición con aviso ⚠️ de corrección de
-// monto, borrado con confirmación y drill-down por comercio. Las cuentas de web
-// son en memoria hasta HU-101: los specs verifican comportamiento de la UI, no
-// persistencia (son reworkables tras HU-101).
+// monto, borrado con confirmación y drill-down por comercio. Desde HU-101 la web
+// persiste vía relay: cada test empieza con una DB limpia
+// (resetearBaseDeDatos).
 
 async function crearCuentaPagos(page: import('@playwright/test').Page) {
   const cuentas = page.locator('app-cuentas');
@@ -94,6 +99,7 @@ test('el drill-down por comercio muestra sus compras y los totales del período'
   await gastos.locator('[data-testid="gasto-monto"]').fill('10000');
   await gastos.locator('[data-testid="gasto-fecha"]').fill('2026-01-15');
   await gastos.locator('[data-testid="gasto-guardar"]').click();
+  await expect(gastos.locator('[data-testid="gasto-monto"]')).toHaveValue('');
 
   // La fecha de hoy en UTC (la UI compara el gasto contra el mes actual en UTC).
   const fechaActual = new Date().toISOString().slice(0, 10);

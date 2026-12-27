@@ -1,9 +1,11 @@
 # E2E de web (Playwright)
 
 E2E de la app web con Playwright sobre Chromium real (HU-88, enabler de É1;
-expansión a los flujos de É1 con HU-104). Vive fuera de `src/` a propósito: los
-tsconfigs de Angular y el scope de Vitest solo enganchan `src/`, así que el E2E
-no afecta `ng build` ni `ng test`.
+expansión a los flujos de É1 con HU-104 y el spec de tarjetas de HU-14). Vive
+fuera de `src/` a propósito: los tsconfigs de Angular y el scope de Vitest solo
+enganchan `src/`, así que el E2E no afecta `ng build` ni `ng test`. Desde HU-101
+los specs de datos corren contra el relay con una DB real en Docker y reset por
+test.
 
 ## Mapa de cobertura (8 specs)
 
@@ -22,9 +24,9 @@ no afecta `ng build` ni `ng test`.
   comercio), el total por moneda del historial y la sección "Por comercio".
   Los selectores se acotan a `app-cuentas`/`app-gastos` y a los `data-testid`
   mínimos de `gastos.html` (`gasto-monto`, `gasto-comercio`, `gasto-fecha`,
-  `gasto-guardar`, `gasto-fila`, `comercio-fila`, `historial-totales`).
-  No verifica saldo en web: las cuentas son en memoria hasta HU-101 y la
-  verificación de saldo contra el adapter real es la futura HU-102.
+  `gasto-guardar`, `gasto-fila`, `comercio-fila`, `historial-totales`). La
+  verificación del saldo persistido contra la DB es la futura HU-102 (desde
+  HU-101 las cuentas persisten vía el relay y el spec corre contra la DB real).
 
 ### É1 (HU-104)
 
@@ -65,28 +67,38 @@ no afecta `ng build` ni `ng test`.
   borrado, las validaciones negativas (límite y días de gracia negativos con su
   mensaje de apoyo literal) y la convivencia multi-moneda ₡/$ con sus montos por
   moneda sin mezclar. El texto de apoyo de la sección verifica que nunca se
-  guardan números de tarjeta ni CVV. Las tarjetas de web son en memoria hasta
-  HU-101 (mismo caveat que las cuentas): los specs verifican comportamiento de
-  la UI y son reworkables tras HU-101. No requiere Supabase.
+  guardan números de tarjeta ni CVV. El spec localiza cada tarjeta por su nombre
+  (el orden de filas en la UI es el `ORDER BY` del adapter, no el de inserción).
+  Desde HU-101 los specs corren contra el relay con una DB real y reset por test.
+  No requiere Supabase.
 
 ## Decisiones y reglas
 
 - El `webServer` (config en la raíz de la app) levanta `pnpm start` en el puerto
   4200 con `reuseExistingServer: true` y timeout de 120 s: no duplica el server
   si el autor ya tiene uno abierto.
-- El `globalSetup` (`global-setup.mjs`) levanta el stack local de Supabase de
-  forma idempotente (`supabase start` sale 0 sin tocar nada si ya está
-  corriendo). Lo requiere el spec de auth; el resto de los specs funciona sin
-  él. Prerequisitos para el auth spec: CLI de Supabase + Docker corriendo.
+- El `globalSetup` (`global-setup.mjs`) levanta de forma idempotente el stack
+  local de Supabase (`supabase start` sale 0 sin tocar nada si ya está
+  corriendo), un contenedor Postgres (`sd-e2e-pg`, postgres:17-alpine en el
+  puerto 5433 con una DB fresh por corrida) y el relay `services/relay/` (con
+  readiness por `GET /ultimo-cambio`), y los hace teardown al final. Los specs
+  de datos corren contra el relay con esa DB real; solo el spec de auth requiere
+  el stack de Supabase y se salta con un motivo explícito si la app carga sin
+  credenciales (HU-08). Prerequisitos: Docker + CLI de Supabase corriendo.
+- El aislamiento es por test: cada spec de datos tiene `test.beforeEach` con
+  `resetearBaseDeDatos()` de `e2e/aislamiento.ts`, que TRUNCATEa las 6 tablas
+  vía `docker exec psql` (no toca `sd_esquema`, la tabla de schema del
+  adapter). El config lleva `workers: 1` porque todos los specs comparten la
+  misma DB y el mismo relay.
 - El browser es el Chromium de Playwright (default); para usar el Chrome del
   sistema es una sola línea (`channel: 'chrome'` en el config). Prerequisito
   único en máquina nueva: `pnpm exec playwright install chromium`.
-- Los specs **no verifican el saldo persistido**: las cuentas de web son en
-  memoria y son transicionales hasta HU-101 (el adapter `postgres` les da
-  persistencia). La verificación de saldo en la UI web al Build es la futura
-  HU-102. Los specs de É1 verifican comportamiento de la UI y son
-  **reworkables tras HU-101**: cuando las cuentas persistan, las assertions de
-  saldo y de round-trip se pueden endurecer sin reescribir los flujos.
+- Los specs de datos **verifican contra una DB real**: desde HU-101 la web
+  persiste vía `ServicioDatos` contra el API del relay, así que las assertions
+  de historial y totales ya reflejan la persistencia (cada test empieza con la
+  DB limpia vía el reset). La verificación del saldo contra la persistencia en
+  la UI es la futura HU-102. Cero lógica de negocio en los specs: solo navegan
+  y leen lo que la UI muestra.
 - El banner offline de Modo Pareja está fuera de alcance (no hay modo pareja
   aún): los specs no lo cubren.
 - Cero lógica de negocio en el spec: solo navega y lee lo que la UI muestra. El

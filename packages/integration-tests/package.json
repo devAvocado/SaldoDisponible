@@ -11,10 +11,13 @@
   "dependencies": {
     "@saldo-disponible/domain": "workspace:*",
     "@saldo-disponible/storage": "workspace:*",
-    "@saldo-disponible/storage-adapter-sqlite": "workspace:*"
+    "@saldo-disponible/storage-adapter-postgres": "workspace:*",
+    "@saldo-disponible/storage-adapter-sqlite": "workspace:*",
+    "pg": "8.23.1"
   },
   "devDependencies": {
     "@types/node": "24.19.5",
+    "@types/pg": "8.23.1",
     "typescript": "5.9.3"
   }
 }
