@@ -16,3 +16,4 @@ Design.md
 .ignore
 supabase/
 .agents/skills/
+backend/target/

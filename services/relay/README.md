@@ -3,8 +3,9 @@
 Servicio delgado (Node, cero lógica de negocio) que expone el camino online de
 la web y del móvil: traduce peticiones HTTP a la semántica del contrato
 `OnlineAdapter` usando el adapter `postgres` del registry (HU-101, decisión C
-del autor dic 26 2026). El backend Rust queda como HU-105 futura que lo
-sustituye con su auth.
+del autor dic 26 2026). El backend Rust (`backend/`, HU-105, entregada) ya
+expone la misma semántica en su puerto propio (3002) y sustituye al relay con su
+auth en HU-106 a HU-108.
 
 ## Qué contiene
 
@@ -14,7 +15,7 @@ sustituye con su auth.
   El store local se inyecta como un Proxy que lanza al usarse (`storeLocalNoUsado`):
   el relay es solo-online y no usa el store local. Se conecta con
   `conectar(null)` — sin auth por ahora (self-hosted, decisión 16; el auth
-  llega con el backend Rust de HU-105).
+  llega con el backend Rust de HU-105 y su validación de JWT en HU-106).
 - Rutas HTTP (puerto `RELAY_PORT`, defecto 3001; CORS `*`):
   - `GET /ultimo-cambio?libroId=…` — el máximo de los `actualizadoEn` del
     libro (el campo barato que el cliente compara contra su `last_synced_at`).
@@ -39,7 +40,8 @@ sustituye con su auth.
   nombre). Las apps solo llaman su interfaz HTTP y nunca tocan la DB.
 - Sin autenticación por ahora: es self-hosted de una sola persona y el
   `user_id` se pasa como `null` (el sistema asume que toda la DB es de esa
-  misma persona). El auth y el membership llegan con HU-105.
+  misma persona). El auth y el membership llegan con el backend Rust (HU-105
+  entregada; la validación de JWT es HU-106).
 - Cero deps nuevas: solo consume `@saldo-disponible/storage` y
   `@saldo-disponible/storage-adapter-postgres` vía `workspace:*`.
 

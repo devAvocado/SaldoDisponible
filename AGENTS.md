@@ -236,8 +236,9 @@ Repo: `github.com/devAvocado/SaldoDisponible` · Licencia **MIT** · Hash del re
   Supabase local, el contenedor `sd-e2e-pg` (postgres:17-alpine, puerto 5433, DB
   fresh por corrida) y el relay; cada test de datos TRUNCATEa las 6 tablas vía
   `resetearBaseDeDatos()` (`apps/web/e2e/aislamiento.ts`) y `workers: 1`. ⚠️ El
-  backend Rust queda como **HU-105** (futuro) que sustituye al relay con su
-  auth; mobile sigue 100% offline (el config raíz lleva `online: postgres` pero
+  backend Rust (`backend/`, HU-105, entregada) ya expone la misma semántica en su
+  puerto propio (3002) y sustituye al relay con su auth en HU-106 a HU-108; mobile
+  sigue 100% offline (el config raíz lleva `online: postgres` pero
   mobile no lo consume — AC6 pendiente, documentada en el backlog). La
   divergencia de HU-103 (web borra cuentas sin confirmación) persiste y se
   redacta como **vigente**. HU-102 (verificación de saldo en la UI web al
@@ -246,6 +247,36 @@ Repo: `github.com/devAvocado/SaldoDisponible` · Licencia **MIT** · Hash del re
   `pnpm check:secretos`, `npx expo lint`, `npx tsc --noEmit` en mobile,
   `pnpm test:integration` (33/33) y `pnpm test:ui` (30/30). Verificación por
   mutación con evidencia roja/verde completa y restaurada.
+- **Backend Rust tonto (HU-105, dic 2026, cerrado — inicio de la sustitución del
+  relay):** `backend/` es un crate Rust standalone (fuera de los workspaces pnpm
+  y de los gates de `pnpm -r`) que expone la semántica del contrato
+  `OnlineAdapter` por HTTP sobre Postgres con su driver propio (`sqlx`,
+  runtime-tokio, sin macros `query!` que requieran DB en compilación): axum +
+  tokio + sqlx + dotenvy + serde + rust_decimal, con reqwest como dev-dep de los
+  tests. Cero lógica de negocio en el servidor (solo SQL de persistencia
+  espejado del adapter postgres): el dispatcher único de `src/api.rs` cubre la
+  superficie del relay ruta por ruta y mensaje por mensaje (`/ultimo-cambio`,
+  `/registros` GET/POST, CRUD de las 5 familias, OPTIONS 204 y errores 400/404/405
+  con `{ mensaje }` verbatim del relay y del adapter) más dos adiciones:
+  `PUT /registros/<id>` (guardar directo) y el header opcional `X-Usuario-Id`.
+  Sin auth: opera como `user_id = null` (una sola persona, HU-08; el JWT es
+  HU-106). El esquema v1 se auto-crea de forma idempotente con
+  `pg_advisory_xact_lock` (espejo del v1 de `postgres.ts`, sin migración: la
+  misma DB sirve al relay y al backend durante la transición). El backend es
+  dueño de la DB vía su `.env` (`POSTGRES_URL`, gitignoreado; plantilla
+  `.env.example` solo con nombres) y no lee el `storage.config.json` raíz ni
+  consume paquetes TS. Puerto `BACKEND_PORT` defecto **3002**: coexiste con el
+  relay en 3001 hasta la migración de la web (HU-107). Tests: las **20
+  condiciones de la suite de conformidad online portadas a Rust** con reqwest
+  sobre el servidor real en puerto efímero (ids únicos por condición — la DB de
+  desarrollo es persistente y re-corrible sin reset; caveat aceptado: la suite
+  TS no se corre literalmente contra el backend) más 6 tests unitarios del lib:
+  `cargo test` = 26/26 en verde. Sin `POSTGRES_URL` o DB caída, falla con
+  mensaje claro de ayuda del `.env` (sin verde silencioso). **Cero cambios TS:**
+  los counts de las suites quedan intactos (155 rápidos, 33 integration, 30 UI)
+  y el relay queda operando como el camino online actual. La sustitución se
+  cierra con HU-106 (auth), HU-107 (corte de la web y jubilación del relay) y
+  HU-108 (opción online de mobile).
 
 ## Fuente de verdad: `Features.md`
 
@@ -342,9 +373,14 @@ conoce identidad ni usuarios.
   services/relay/     # Node: el relay delgado de sync sobre el adapter postgres,
                       # el camino online actual de las apps (HU-101). Está en los
                       # workspaces pnpm vía `services/*`; su verificación es
-                      # `pnpm -r build` y la integration/E2E que lo levantan. El
-                      # backend Rust queda como HU-105 (futuro) que lo sustituye
-                      # con su auth.
+                      # `pnpm -r build` y la integration/E2E que lo levantan.
+  backend/            # Rust standalone: el backend tonto sobre la semántica del
+                      # contrato OnlineAdapter con sqlx (HU-105, sin auth). Está
+                      # fuera de los workspaces pnpm y de los gates de `pnpm -r`
+                      # (su verificación es `cargo build`/`cargo test` en la
+                      # carpeta). Coexiste con el relay en su puerto propio
+                      # (defecto 3002) hasta la migración de la web (HU-107), que
+                      # cierra la sustitución con HU-106 a HU-108.
   ```
 - El dominio se escribe **una sola vez** y lo consumen ambas apps. Nunca duplicar lógica de negocio por plataforma: es el bug peor posible en una app de dinero.
 
@@ -370,8 +406,9 @@ conoce identidad ni usuarios.
   camino crítico (hoy mobile no consume la sección `online`; AC6 de HU-101
   queda pendiente y documentada). El relay lo corre el autor en su propio
   hardware (self-hosted); el repo no asume dónde ni en qué máquina corre. El
-  backend Rust queda como **HU-105** (futuro) que sustituye al relay con su
-  auth. El detalle de auth está en "OnlineAdapter: multi-DB + auth" abajo.
+  backend Rust (`backend/`, HU-105, entregada) ya expone la misma semántica en su
+  puerto propio (3002) y sustituye al relay con su auth en HU-106 a HU-108. El
+  detalle de auth está en "OnlineAdapter: multi-DB + auth" abajo.
 - Dos contratos, no uno: `OnlineAdapter` (DBs en la nube) y `LocalStore` (store offline).
 - **Móvil (Expo):** híbrido offline-first. Escrituras siempre a SQLite local (expo-sqlite, defecto) → cola de cambios pendiente → push cuando hay conexión; pull al abrir/entrar a primer plano. Con `storage.config.json` sin sección `online`, el móvil funciona 100% offline. Con la sección, el push/pull habla con el API del relay (mismo camino que la web); hoy mobile no consume la sección y sigue 100% offline (AC6 de HU-101 pendiente, documentada en el backlog).
 - **Web (Angular):** solo online, vía el API del relay. Sin store local; sin conexión la app lo comunica (no hay fallback).
@@ -433,8 +470,9 @@ Dos concerns separados, ambos infraestructura (fuera del dominio):
   nullable). La DB real se aprovisiona **por fuera** del proyecto (el autor lo corre en su
   propio hardware); durante el desarrollo y el E2E se usa **Postgres** por facilidad. La
   flexibilidad multi-DB (`mongo`, `mssql`) queda **diferida como opción futura** (⏳, con
-  sus caveats): cada motor que se agregue pasa la misma semántica del contrato. El backend
-  Rust queda como **HU-105** (futuro) que sustituye al relay con su auth.
+  sus caveats): cada motor que se agregue pasa la misma semántica del contrato. El
+  backend Rust (`backend/`, HU-105, entregada) ya expone la misma semántica en su
+  puerto propio y sustituye al relay con su auth en HU-106 a HU-108.
 - **El relay es dueño de la conexión**: el driver (`pg`), las credenciales y las rarezas de
   cada motor (p. ej. Mongo guarda el dinero como `Long`/int64, no `double`) viven dentro
   del adapter/relay; las credenciales de la DB nunca salen de él. Las apps solo llaman la

@@ -16,7 +16,12 @@ funcional es `Features.md`; todo el código se deriva de él.
 - `services/relay/` — el relay de sync delgado (Node, cero lógica de negocio):
   traduce HTTP a la semántica del contrato `OnlineAdapter` con el adapter
   postgres. Es el camino online actual de las apps (HU-101); el backend Rust
-  queda como HU-105 futura que lo sustituye con su auth.
+  lo sustituye con su auth (HU-106 a HU-108).
+- `backend/` — el backend tonto en Rust (HU-105): API HTTP sobre la semántica
+  del contrato `OnlineAdapter` con su driver propio (`sqlx`), sin auth
+  (`user_id = null`) y cero lógica de negocio. Coexiste con el relay en su
+  puerto propio (defecto 3002) hasta la migración de la web (HU-107). Fuera
+  de los workspaces pnpm: su verificación es `cargo build`/`cargo test`.
 - `storage.config.json` — selección de los adapters de storage del repo:
   sección `local` obligatoria y `online` opcional (sin ella el móvil opera
   100% offline; el relay exige la sección). Solo selección, cero secretos.
@@ -43,8 +48,10 @@ funcional es `Features.md`; todo el código se deriva de él.
 - Camino online actual: el relay `services/relay/` (Node, delgado) sobre el
   adapter `postgres`, con **cero lógica de negocio en el servidor** — los
   cálculos son client-side en ambas apps. Las apps hablan con el API del relay
-  y ningún cliente toca la DB. El backend Rust (`backend/`, HU-105, aún sin
-  implementar) queda como el futuro que sustituye al relay con su auth.
+  y ningún cliente toca la DB. El backend Rust (`backend/`, HU-105 entregada)
+  ya expone la misma semántica en su propio puerto y sustituye al relay con su
+  auth en HU-106 a HU-108 (misma regla de cero lógica de negocio en el
+  servidor).
 - Dinero multi-moneda desde el día 1: ₡ (CRC, defecto) y $ (USD, opcional) por
   registro, montos enteros en minor units. El detalle completo está en `AGENTS.md`
   sección "Dinero" (rates: Frankfurter con `providers=bccr`, fetch lazy diario).
