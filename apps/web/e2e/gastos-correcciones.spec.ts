@@ -7,7 +7,7 @@ test.beforeEach(() => {
 
 // Correcciones de gastos de É1 (HU-104): edición con aviso ⚠️ de corrección de
 // monto, borrado con confirmación y drill-down por comercio. Desde HU-101 la web
-// persiste vía relay: cada test empieza con una DB limpia
+// persiste vía el backend: cada test empieza con una DB limpia
 // (resetearBaseDeDatos).
 
 async function crearCuentaPagos(page: import('@playwright/test').Page) {

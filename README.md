@@ -13,18 +13,16 @@ funcional es `Features.md`; todo el código se deriva de él.
   (`adapters/sqlite/` y `adapters/postgres/`).
 - `apps/mobile/` — Expo (React Native), híbrido offline-first.
 - `apps/web/` — Angular, solo online.
-- `services/relay/` — el relay de sync delgado (Node, cero lógica de negocio):
-  traduce HTTP a la semántica del contrato `OnlineAdapter` con el adapter
-  postgres. Es el camino online actual de las apps (HU-101); el backend Rust
-  lo sustituye con su auth (HU-106 a HU-108).
-- `backend/` — el backend tonto en Rust (HU-105): API HTTP sobre la semántica
-  del contrato `OnlineAdapter` con su driver propio (`sqlx`), sin auth
-  (`user_id = null`) y cero lógica de negocio. Coexiste con el relay en su
-  puerto propio (defecto 3002) hasta la migración de la web (HU-107). Fuera
+- `backend/` — el backend en Rust (HU-105 + HU-106): API HTTP sobre la semántica
+  del contrato `OnlineAdapter` con su driver propio (`sqlx`), cero lógica de
+  negocio y auth por JWT opcional (sin token opera como `user_id = null`, una
+  sola persona). Es el camino online actual de la web desde HU-107 (el relay de
+  sync se jubiló); mobile sigue offline hasta la opción online de HU-108. Fuera
   de los workspaces pnpm: su verificación es `cargo build`/`cargo test`.
 - `storage.config.json` — selección de los adapters de storage del repo:
   sección `local` obligatoria y `online` opcional (sin ella el móvil opera
-  100% offline; el relay exige la sección). Solo selección, cero secretos.
+  100% offline; la sección la reservan el camino online de mobile — HU-108 — y
+  la integration). Solo selección, cero secretos.
 - `.env.example` — plantilla de las variables de credenciales que leen los
   adapters (solo nombres, sin valores). Los `.env` reales los ignora
   `.gitignore` en todo el monorepo.
@@ -45,13 +43,12 @@ funcional es `Features.md`; todo el código se deriva de él.
 - Diseño hexagonal: núcleo puro en el centro, puertos = contratos de storage,
   adapters intercambiables. Auth/membership es infraestructura de los adapters,
   nunca del dominio.
-- Camino online actual: el relay `services/relay/` (Node, delgado) sobre el
-  adapter `postgres`, con **cero lógica de negocio en el servidor** — los
-  cálculos son client-side en ambas apps. Las apps hablan con el API del relay
-  y ningún cliente toca la DB. El backend Rust (`backend/`, HU-105 entregada)
-  ya expone la misma semántica en su propio puerto y sustituye al relay con su
-  auth en HU-106 a HU-108 (misma regla de cero lógica de negocio en el
-  servidor).
+- Camino online actual: el backend Rust (`backend/`) sobre el adapter
+  `postgres`, con **cero lógica de negocio en el servidor** — los cálculos son
+  client-side en ambas apps. La web habla con su API y ningún cliente toca la
+  DB. El relay de sync se jubiló en HU-107 (la web ya cortó al backend); el
+  auth por JWT del backend es opcional y sin token opera como `user_id = null`
+  (una sola persona, sin login).
 - Dinero multi-moneda desde el día 1: ₡ (CRC, defecto) y $ (USD, opcional) por
   registro, montos enteros en minor units. El detalle completo está en `AGENTS.md`
   sección "Dinero" (rates: Frankfurter con `providers=bccr`, fetch lazy diario).
@@ -74,9 +71,11 @@ funcional es `Features.md`; todo el código se deriva de él.
   `pnpm -r test`.
 - E2E de UI web: `pnpm test:ui` — 8 specs y 30 condiciones con Playwright sobre
   Chromium sobre la app web. El `globalSetup` levanta de forma idempotente el
-  stack local de Supabase, un contenedor Postgres y el relay; cada test de datos
-  empieza con una DB limpia. Prerequisito único en máquina nueva: `pnpm exec
-  playwright install chromium`. Tampoco corre dentro de `pnpm -r test`.
+  stack local de Supabase, un contenedor Postgres y el backend Rust (build
+  incremental con `cargo`, puerto 3002); cada test de datos empieza con una DB
+  limpia. Prerequisitos en máquina nueva: `pnpm exec playwright install
+  chromium` y el toolchain Rust (`cargo`). Tampoco corre dentro de
+  `pnpm -r test`.
 - Gate anti-secretos: `pnpm check:secretos` — falla si un `.env` está trackeado
   por git. El orden de verificación completo (build → test → secretos → lint de
   mobile → typecheck de mobile → integration → E2E web) está en `AGENTS.md`

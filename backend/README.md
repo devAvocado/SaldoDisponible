@@ -7,15 +7,16 @@ JWT de Supabase (HU-106)**: con `SUPABASE_JWT_SECRET` configurado y un header
 `Authorization: Bearer <JWT>` válido los datos se acotan por el `sub` del token;
 sin header el servidor opera como `user_id = null`, el caso normal de una sola
 persona (HU-08), intacto. **Cero lógica de negocio en el servidor** (regla ⚠️
-del monorepo): persiste y rellaya, nunca calcula — los cálculos de dinero son
+del monorepo): persiste, nunca calcula — los cálculos de dinero son
 client-side en las dos apps y si el servidor calculara se duplicarían las
 reglas ⚠️ y aparecería el bug "dos implementaciones calculando distinto el
 mismo dinero".
 
-Coexiste con el relay (`services/relay/`, puerto 3001) en un puerto propio
-(`BACKEND_PORT`, defecto **3002**) hasta la migración de la web (HU-107). El
-backend es Rust standalone: **fuera de los workspaces pnpm y de los gates de
-`pnpm -r`** (su verificación es `cargo build` y `cargo test` en esta carpeta).
+Desde HU-107 (entregada) es el camino online de las apps en su puerto propio
+(`BACKEND_PORT`, defecto **3002**); el relay (`services/relay/`, puerto 3001)
+ya jubiló y se eliminó outright. El backend es Rust standalone: **fuera de los
+workspaces pnpm y de los gates de `pnpm -r`** (su verificación es `cargo build`
+y `cargo test` en esta carpeta).
 
 ## Qué contiene
 
@@ -71,7 +72,9 @@ backend es Rust standalone: **fuera de los workspaces pnpm y de los gates de
   resuelto (`Arc<dyn Almacenamiento>`) y el secreto opcional del `.env`; no
   conoce ningún motor concreto.
 - `src/errores.rs` — mapeo a `{ mensaje }` con los códigos y mensajes
-  verbatim del relay y del adapter postgres.
+  verbatim del contrato (espejo del relay ya eliminado y del adapter
+  postgres; el 404 conserva «no existe en el relay» por ser verbatim del
+  contrato y cero cambios de protocolo en la web).
 - `tests/conformidad.rs` — las **20 condiciones** de la suite de conformidad
   online (`conformidadOnlineAdapter`, portadas a Rust con reqwest sobre el
   servidor real en un puerto efímero). El entorno de pruebas resuelve el motor
@@ -91,8 +94,10 @@ backend es Rust standalone: **fuera de los workspaces pnpm y de los gates de
 
 ## Superficie HTTP
 
-Espeja el relay ruta por ruta más dos adiciones (`PUT /registros/<id>` para la
-condición 7 y el auth por JWT de Supabase para la condición 20):
+Espeja la superficie del contrato `OnlineAdapter` ruta por ruta y mensaje por
+mensaje (cero cambios de protocolo respecto al relay ya eliminado, HU-107) más
+dos adiciones (`PUT /registros/<id>` para la condición 7 y el auth por JWT de
+Supabase para la condición 20):
 
 | Ruta | Métodos | Equivalente del contrato |
 |------|---------|--------------------------|
@@ -211,10 +216,11 @@ la plantilla `backend/.env.example` con el nombre de la variable.
   la suite de conformidad del adapter SQLite en `AGENTS.md`). Caveat aceptado:
   la suite TS no se corre literalmente contra el backend (eso exigiría un
   adapter cliente HTTP de TS, que es trabajo de HU-108).
-- La sustitución del relay se cierra con HU-107 (corte de la web y jubilación
-  del relay) y HU-108 (mobile online opcional); el auth por JWT ya está
-  entregado (HU-106) y el seam de adapter de DB que las precede también (HU-109):
-  ninguna toca el adapter ni el código del servidor más allá de la superficie
-  HTTP.
+- El corte de la web al backend y la jubilación del relay se cerraron con
+  HU-107 (entregada: la web habla con el backend vía `BACKEND_URL` del `.env`
+  y `services/relay/` se eliminó outright); queda HU-108 (opción online de
+  mobile). El auth por JWT está entregado (HU-106) y el seam de adapter de DB
+  que las precede también (HU-109): ninguna toca el adapter ni el código del
+  servidor más allá de la superficie HTTP.
 - TLS queda fuera de alcance (hoy HTTP en localhost; responsabilidad del
   autor al desplegar).

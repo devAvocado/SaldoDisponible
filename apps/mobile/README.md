@@ -6,7 +6,8 @@ plano. Hoy mobile es 100% offline por construcción: resuelve solo el adapter
 local (config hardcodeado sin sección `online` y única fábrica SQLite
 registrada). El config raíz del repo lleva `online: postgres` pero mobile aún
 no lo consume (AC6 de HU-101 pendiente, documentada en el backlog): el camino
-online del móvil vía el API del relay es trabajo futuro.
+online del móvil vía el API del backend Rust es trabajo futuro (HU-108). El
+relay delgado (`services/relay/`) ya jubiló y se eliminó outright (HU-107).
 
 ## Qué contiene
 

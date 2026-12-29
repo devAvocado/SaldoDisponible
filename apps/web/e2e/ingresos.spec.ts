@@ -8,7 +8,7 @@ test.beforeEach(() => {
 // Flujos de ingresos de É1 (HU-104): puntual con fecha fija, serie recurrente
 // con fecha pasada, edición con aviso ⚠️ de corrección de monto y etiqueta
 // conservada, borrado y totales por moneda sin mezclar. Desde HU-101 la web
-// persiste vía relay: cada test empieza con una DB limpia
+// persiste vía el backend: cada test empieza con una DB limpia
 // (resetearBaseDeDatos).
 
 test('un ingreso puntual con fecha fija queda en el historial con su cuenta y monto', async ({

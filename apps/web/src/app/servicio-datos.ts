@@ -209,7 +209,7 @@ export class ServicioDatos {
   readonly sinBackend: WritableSignal<boolean> = signal(false);
   readonly avisoCarga: WritableSignal<string | null> = signal(null);
 
-  private readonly urlBase = environment.relayUrl.trim();
+  private readonly urlBase = environment.backendUrl.trim();
   private filasSeries: readonly FilaSerie[] = [];
   private contador = 0;
 

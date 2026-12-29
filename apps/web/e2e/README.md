@@ -4,8 +4,8 @@ E2E de la app web con Playwright sobre Chromium real (HU-88, enabler de É1;
 expansión a los flujos de É1 con HU-104 y el spec de tarjetas de HU-14). Vive
 fuera de `src/` a propósito: los tsconfigs de Angular y el scope de Vitest solo
 enganchan `src/`, así que el E2E no afecta `ng build` ni `ng test`. Desde HU-101
-los specs de datos corren contra el relay con una DB real en Docker y reset por
-test.
+los specs de datos corren con una DB real en Docker y reset por test; desde
+HU-107 corren contra el backend Rust (que sustituyó al relay, HU-107).
 
 ## Mapa de cobertura (8 specs)
 
@@ -26,7 +26,7 @@ test.
   mínimos de `gastos.html` (`gasto-monto`, `gasto-comercio`, `gasto-fecha`,
   `gasto-guardar`, `gasto-fila`, `comercio-fila`, `historial-totales`). La
   verificación del saldo persistido contra la DB es la futura HU-102 (desde
-  HU-101 las cuentas persisten vía el relay y el spec corre contra la DB real).
+  HU-101 las cuentas persisten vía el backend y el spec corre contra la DB real).
 
 ### É1 (HU-104)
 
@@ -69,8 +69,8 @@ test.
   moneda sin mezclar. El texto de apoyo de la sección verifica que nunca se
   guardan números de tarjeta ni CVV. El spec localiza cada tarjeta por su nombre
   (el orden de filas en la UI es el `ORDER BY` del adapter, no el de inserción).
-  Desde HU-101 los specs corren contra el relay con una DB real y reset por test.
-  No requiere Supabase.
+  Desde HU-101 los specs corren con una DB real y reset por test; desde HU-107
+  contra el backend Rust. No requiere Supabase.
 
 ## Decisiones y reglas
 
@@ -80,25 +80,30 @@ test.
 - El `globalSetup` (`global-setup.mjs`) levanta de forma idempotente el stack
   local de Supabase (`supabase start` sale 0 sin tocar nada si ya está
   corriendo), un contenedor Postgres (`sd-e2e-pg`, postgres:17-alpine en el
-  puerto 5433 con una DB fresh por corrida) y el relay `services/relay/` (con
-  readiness por `GET /ultimo-cambio`), y los hace teardown al final. Los specs
-  de datos corren contra el relay con esa DB real; solo el spec de auth requiere
-  el stack de Supabase y se salta con un motivo explícito si la app carga sin
-  credenciales (HU-08). Prerequisitos: Docker + CLI de Supabase corriendo.
+  puerto 5433 con una DB fresh por corrida) y el backend Rust (`backend/`:
+  corre `cargo build` incremental y levanta `backend/target/debug/backend` con
+  el `POSTGRES_URL` del contenedor y `BACKEND_PORT=3002`, sin
+  `SUPABASE_JWT_SECRET` → modo anónimo `user_id = null`), con readiness por
+  `GET /ultimo-cambio?libroId=e2e`, y los hace teardown al final. Los specs
+  de datos corren contra el backend con esa DB real; solo el spec de auth
+  requiere el stack de Supabase y se salta con un motivo explícito si la app
+  carga sin credenciales (HU-08). Prerequisitos: Docker + CLI de Supabase
+  corriendo + toolchain Rust (`cargo`).
 - El aislamiento es por test: cada spec de datos tiene `test.beforeEach` con
   `resetearBaseDeDatos()` de `e2e/aislamiento.ts`, que TRUNCATEa las 6 tablas
   vía `docker exec psql` (no toca `sd_esquema`, la tabla de schema del
   adapter). El config lleva `workers: 1` porque todos los specs comparten la
-  misma DB y el mismo relay.
+  misma DB y el mismo backend.
 - El browser es el Chromium de Playwright (default); para usar el Chrome del
-  sistema es una sola línea (`channel: 'chrome'` en el config). Prerequisito
-  único en máquina nueva: `pnpm exec playwright install chromium`.
+  sistema es una sola línea (`channel: 'chrome'` en el config). Prerequisitos
+  en máquina nueva: `pnpm exec playwright install chromium` y el toolchain
+  Rust (`cargo`, https://rustup.rs) para el build incremental del backend.
 - Los specs de datos **verifican contra una DB real**: desde HU-101 la web
-  persiste vía `ServicioDatos` contra el API del relay, así que las assertions
-  de historial y totales ya reflejan la persistencia (cada test empieza con la
-  DB limpia vía el reset). La verificación del saldo contra la persistencia en
-  la UI es la futura HU-102. Cero lógica de negocio en los specs: solo navegan
-  y leen lo que la UI muestra.
+  persiste vía `ServicioDatos` contra el API del backend Rust (desde HU-107),
+  así que las assertions de historial y totales ya reflejan la persistencia
+  (cada test empieza con la DB limpia vía el reset). La verificación del saldo
+  contra la persistencia en la UI es la futura HU-102. Cero lógica de negocio
+  en los specs: solo navegan y leen lo que la UI muestra.
 - El banner offline de Modo Pareja está fuera de alcance (no hay modo pareja
   aún): los specs no lo cubren.
 - Cero lógica de negocio en el spec: solo navega y lee lo que la UI muestra. El

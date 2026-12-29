@@ -75,10 +75,14 @@ Contratos de almacenamiento (puertos hexagonales) y adapters de datos.
 - `adapters/postgres/` — adapter `OnlineAdapter` sobre el driver `pg` (módulo
   propio con su README, seam asíncrono `DriverPostgres`, subpaths `.` y `/pg`).
   Es el camino online actual de las apps (HU-101, decisión C del autor dic 26
-  2026): se sirve por HTTP vía el relay delgado `services/relay/`, con cero
-  lógica de negocio en el servidor. El backend Rust queda como HU-105 (futuro)
-  que lo sustituye con su auth; los adapters de driver `mongo` y `mssql` quedan
-  diferidos como opción futura de conexión directa self-hosted con sus caveats.
+  2026): su semántica se expone por HTTP vía el **backend Rust** (`backend/`,
+  HU-105, con el auth opcional de HU-106), desde HU-107 (entregada dic 28 2026)
+  es el camino online de las dos apps y el relay delgado `services/relay/` ya
+  jubiló y se eliminó outright. El backend es un crate standalone (fuera de los
+  workspaces pnpm y de los gates de `pnpm -r`) que consume la DB con su driver
+  propio de sqlx y espeja la superficie del contrato ruta por ruta y mensaje por
+  mensaje; los adapters de driver `mongo` y `mssql` quedan diferidos como opción
+  futura de conexión directa self-hosted con sus caveats.
 
 ## El tipo `Registro`
 
@@ -231,15 +235,18 @@ cada sección lleva el nombre del adapter y opciones no sensibles.
 - `local` es **obligatorio**: el store offline es la base de todo (local-first).
 - `online` es **opcional**: sin la sección, la app opera 100% offline con el
   adapter local. El camino online actual (HU-101, decisión C del autor dic 26
-  2026) es el **adapter `postgres`** (`adapters/postgres/`, driver `pg`),
-  expuesto por HTTP vía el relay delgado `services/relay/`: las apps hablan con
-  el API del relay y ningún cliente toca la DB; el relay consume la DB con el
-  driver del adapter. El backend Rust (`backend/`, HU-105) queda como futuro
-  que sustituye al relay con su auth. Los adapters de driver `mongo` y `mssql`
-  quedan diferidos como opción futura de conexión directa self-hosted con sus
-  caveats — en la web es imposible desde un navegador. El config raíz del repo
-  lleva `online: postgres` (el relay lo exige), pero mobile aún no lo consume:
-  sigue 100% offline.
+  2026) es el **adapter `postgres`** (`adapters/postgres/`, driver `pg`), cuya
+  semántica expone por HTTP el **backend Rust** (`backend/`, HU-105, con el auth
+  opcional de HU-106): las apps hablan con el API del backend y ningún cliente
+  toca la DB; el backend consume la DB con su driver sqlx y su adapter propio.
+  Desde HU-107 (entregada) es el camino online de las dos apps; el relay delgado
+  (`services/relay/`, puerto 3001) ya jubiló y se eliminó outright, con cero
+  cambios de protocolo (el backend espeja ruta por ruta y mensaje por mensaje al
+  relay). Los adapters de driver `mongo` y `mssql` quedan diferidos como opción
+  futura de conexión directa self-hosted con sus caveats — en la web es imposible
+  desde un navegador. El config raíz del repo lleva `online: postgres`, pero
+  mobile aún no lo consume: sigue 100% offline (la opción online de mobile es
+  HU-108).
 - **Cero secretos**: la validación rechaza cualquier clave que no sea `adapter`
   u `opciones`, ni al nivel del config ni dentro de una sección. Las
   credenciales de las DB las lee el adapter del `.env`; la plantilla sin valores
@@ -258,9 +265,12 @@ const { local, online } = resolverAdapters(validarConfiguracion(config), {
 });
 ```
 
-El adapter online (`postgres`) es el del camino actual de HU-101 (el relay lo
-instancia con el driver `pg` y las credenciales del `.env` del relay); la forma
-de la inyección por nombre es la del ejemplo.
+El adapter online (`postgres`) es la semántica del camino online (desde HU-107
+expuesta por el backend Rust sobre la DB; el relay ya jubiló). Este módulo TS se
+consume en las integration tests contra una DB real de Docker (la URL se
+inyecta directo por `opciones.url` o `POSTGRES_URL`); la forma de la inyección
+por nombre es la del ejemplo. El backend Rust tiene su propio adapter de DB en
+Rust (sqlx) y no usa este registro TS.
 
 Sin `online` en el config el resultado solo trae `local`: el móvil funciona 100%
 offline sin tocar código de las apps. Los errores son claros y en español:
@@ -273,7 +283,8 @@ su nombre en las fábricas del registry. La DB se aprovisiona por fuera del repo
 y las credenciales van al `.env`.
 
 Config del repo: el `storage.config.json` raíz selecciona `local: sqlite` y
-`online: postgres` (el relay lo exige y lo sirve). El adapter SQLite exporta la
+`online: postgres` (la semántica del adapter se sirve por HTTP vía el backend
+Rust, el camino online desde HU-107). El adapter SQLite exporta la
 fábrica `crearSqliteLocalStore` (subpath `/expo`) con firma compatible con el
 registry (`opciones.nombreBaseDatos`, defecto `saldo.db`). El adapter postgres
 exporta `crearPostgresOnlineAdapter` (subpath `/pg` con el seam del driver; el
@@ -301,12 +312,17 @@ registry, incluida la config raíz del repo).
   (`libroId`, `usuarioId` como dato nullable), no sobre quién ejecuta la acción.
   El dominio es puro y no conoce identidad; auth y membership viven en la capa
   de infraestructura (adapters y apps).
-- El relay es dueño de la conexión: el driver `pg` del adapter postgres, las
-  credenciales y las rarezas de cada motor (p. ej. Mongo guarda el dinero como
-  `Long`/int64) viven dentro del adapter/relay; las apps hablan con el API del
-  relay y no tocan la DB. Las credenciales se leen del `.env` del relay, nunca
-  se hardcodean ni se commitean. La conexión directa app→DB vía adapter driver
-  queda como opción futura self-hosted documentada con sus caveats.
+- El backend Rust es dueño de la conexión: consume la DB con su driver sqlx y
+  las credenciales viven en su `.env` (el backend lo corre el autor en su propio
+  hardware); las rarezas de cada motor (p. ej. Mongo guarda el dinero como
+  `Long`/int64) viven en su adapter de DB en Rust. Las apps hablan con el API
+  del backend y no tocan la DB. Las credenciales se leen del `.env`, nunca se
+  hardcodean ni se commitean. La conexión directa app→DB vía driver queda como
+  opción futura self-hosted documentada con sus caveats (en la web es imposible
+  desde un navegador). El adapter cliente de cada app (cola de cambios +
+  pull/push contra el API del backend) pasa la suite del contrato del lado del
+  cliente; en el backend la semántica se verifica con la suite de conformidad
+  portada a Rust y con integration sobre la DB real en Docker.
 - El tipo `Currency` se importa del dominio como tipo (el dominio se escribe una
   sola vez; el storage no lo duplica). La dependencia es solo de tipos: el
   dominio no conoce el storage (frontera hexagonal).

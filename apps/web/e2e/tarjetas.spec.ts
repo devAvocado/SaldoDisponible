@@ -10,7 +10,7 @@ test.beforeEach(() => {
 // de las tarjetas de débito a una cuenta (existente o creada con saldo inicial
 // 0), la edición con precarga, el borrado y las validaciones negativas con sus
 // mensajes de apoyo. Desde HU-101 la web persiste contra un adapter real
-// (relay + Postgres): cada test empieza con una DB limpia (resetearBaseDeDatos).
+// (backend Rust + Postgres): cada test empieza con una DB limpia (resetearBaseDeDatos).
 
 async function crearCuenta(page: import('@playwright/test').Page, nombre: string, saldo: string) {
   const cuentas = page.locator('app-cuentas');

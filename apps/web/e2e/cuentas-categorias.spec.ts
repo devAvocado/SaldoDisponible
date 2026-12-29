@@ -8,7 +8,7 @@ test.beforeEach(() => {
 // Cuentas y categorías de É1 (HU-104): edición y borrado de cuenta, los avisos
 // ⚠️ de la estimación anual de tasa (la estimación nunca se suma al saldo ni se
 // guarda como registro), la fidelidad histórica del renombrado de categorías y
-// la visualización multi-moneda ₡/$. Desde HU-101 la web persiste vía relay:
+// la visualización multi-moneda ₡/$. Desde HU-101 la web persiste vía el backend:
 // cada test empieza con una DB limpia (resetearBaseDeDatos).
 
 async function crearCuenta(page: import('@playwright/test').Page, nombre: string, saldo: string) {

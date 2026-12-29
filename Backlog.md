@@ -675,26 +675,35 @@ adapters de driver `mongo`/`mssql` quedan
 diferidos como opción futura de conexión directa self-hosted con sus caveats: un
 navegador no puede usar un driver TCP.
 
+**Actualización (dic 28 2026, HU-107 entregada):** el relay delgado **jubiló y se
+eliminó outright** (`services/relay/` completo y el glob `services/*` de
+`pnpm-workspace.yaml`, con él `RELAY_URL`). El camino online actual de las apps es el
+**backend Rust** (`backend/`, HU-105 + auth de HU-106), que expone la misma superficie
+HTTP ruta por ruta y mensaje por mensaje (cero cambios de protocolo, AC1 de HU-107); la
+web habla con él vía `BACKEND_URL` del `.env`. La AC6 de esta HU (mobile no consume la
+sección `online`) queda abierta y la cubre **HU-108**.
+
 **Criterios de aceptación**
 - [x] La web persiste vía el API HTTP del relay a través de `ServicioDatos`: el cliente habla HTTP y el relay envuelve el puerto `OnlineAdapter` (pull "desde timestamp" y push idempotente por registro sin transacciones multi-registro, condición 6 del contrato).
 - [x] Dinero entero en minor units por moneda en el cableado: PostgreSQL `BIGINT`, `currency`, `book_id`, `user_id` nullable y `updated_at` por registro en las 6 tablas del adapter (condición 1 de la suite de conformidad y sección "Dinero" de AGENTS.md).
 - [x] La suite de conformidad online (20 condiciones, `conformidadOnlineAdapter`) pasa contra Postgres real en `pnpm test:integration` (33/33: 9 de SQLite + 24 online), incluido el guard LWW por `actualizadoEn` y la allow-list de columnas de `tarjetas` (nunca números de tarjeta ni CVV).
-- [x] Sin sesión de Supabase el cliente opera como `user_id = null`: la web se usa online sin login (contrato ya cubierto por la suite y por HU-08). El relay no tiene autenticación por ahora (self-hosted); la validación de JWT llega con el backend Rust (HU-106).
+- [x] Sin sesión de Supabase el cliente opera como `user_id = null`: la web se usa online sin login (contrato ya cubierto por la suite y por HU-08). El relay no tenía autenticación (self-hosted); la validación de JWT ya llegó con el backend Rust (HU-106, entregada dic 28 2026: JWT opcional vía `SUPABASE_JWT_SECRET`; sin header el backend opera como anónimo `user_id = null`).
 - [x] Las cuentas de la web pasan de estado en memoria a persistencia: `estado-memoria.ts` eliminado y la nota transicional del `apps/web/README.md` y la de reworkabilidad de los specs de `apps/web/e2e/README.md` se resuelven en la misma edición.
 - [ ] La sección `online` (opcional) del `storage.config.json` del móvil apunta al mismo adapter cliente del API (push/pull de sync); sin la sección el móvil sigue 100% offline sin cambios. *Pendiente (documentado en el cierre): la sección `online: postgres` existe en el config raíz pero mobile no la consume — `apps/mobile/src/storage.ts` inyecta solo `local: sqlite`. El adapter cliente de mobile (cola de cambios + push/pull contra el API) es trabajo propio del futuro — lo cubre **HU-108** (Sprint 3, máxima prioridad por pedido del autor).*
 
-*Traza: AGENTS.md "Arquitectura de almacenamiento" y "OnlineAdapter: multi-DB + auth" y "Dinero" (enteros por moneda); decisión del autor (dic 2026, opción C: etapar): el adapter postgres + relay es el camino online actual y el backend Rust (HU-105 a HU-108) lo sustituye con su auth en el futuro.*
+*Traza: AGENTS.md "Arquitectura de almacenamiento" y "OnlineAdapter: multi-DB + auth" y "Dinero" (enteros por moneda); decisión del autor (dic 2026, opción C: etapar): el adapter postgres + relay fue el camino online en su momento y el backend Rust (HU-105 a HU-107, ya entregados) lo sustituyó con su auth — el relay jubiló y se eliminó en HU-107 (dic 28 2026).*
 
 ### HU-102 · Verificación de saldo en la UI web al Build (S · E2E · Sprint 3)
 
 **Como** autor del proyecto **quiero** que el E2E de web verifique el saldo de las
 cuentas en la UI al Build **para** que el flujo dorado de É1 confirme el dinero
-visible contra la persistencia real (vía el relay y Postgres), no contra un estado
+visible contra la persistencia real (vía el backend Rust y Postgres), no contra un estado
 en memoria que se pierde al recargar la página.
 
 HU que dependía de HU-101: **desbloqueada con la persistencia de HU-101 (dic 2026)** —
-las cuentas de la web ahora persisten vía el relay y el saldo sobrevive a la recarga
-de la página. El E2E puede cerrar el circuito: registrar/guardar una cuenta, recargar
+las cuentas de la web ahora persisten y el saldo sobrevive a la recarga de la página
+(hoy vía el backend Rust: desde HU-107, entregada dic 28 2026, el camino online es el
+backend y el relay ya jubiló). El E2E puede cerrar el circuito: registrar/guardar una cuenta, recargar
 y verificar que el saldo y el total por moneda sobreviven. Mientras tanto (hasta
 HU-101) las cuentas eran en memoria y el saldo mostrado no se podía verificar de
 forma durable — el E2E de web de HU-88 (Fase 1 y Fase 2) verifica la creación vía la
@@ -702,11 +711,11 @@ UI y el gasto en el historial, pero el saldo mostrado no se verifica contra una
 persistencia real.
 
 **Criterios de aceptación**
-- [ ] El smoke E2E de web (`apps/web/e2e/`) verifica el saldo de cuentas creada vía la UI contra la persistencia real (Postgres vía el relay en desarrollo), incluyendo persistencia tras recargar la página.
+- [ ] El smoke E2E de web (`apps/web/e2e/`) verifica el saldo de cuentas creada vía la UI contra la persistencia real (Postgres vía el backend Rust en desarrollo), incluyendo persistencia tras recargar la página.
 - [ ] El dinero que se ve se verifica por moneda (₡ y $) sin mezclar, coherente con la suite de conformidad del contrato.
 - [ ] El spec no introduce lógica de negocio: solo navega y lee lo que la UI muestra.
 
-*Traza: HU-88 Fase 1 (el smoke queda acotado a la UI en memoria), HU-101 (la persistencia que habilita la verificación, entregada dic 2026 vía el relay), `apps/web/e2e/README.md` (la nota que apunta a esta HU).*
+*Traza: HU-88 Fase 1 (el smoke queda acotado a la UI en memoria), HU-101 (la persistencia que habilita la verificación, entregada dic 2026; desde HU-107, entregada dic 28 2026, el camino es el backend Rust), `apps/web/e2e/README.md` (la nota que apunta a esta HU).*
 
 ### HU-103 · Editar/eliminar cuentas en la UI de mobile (S · fix UI · cierre de Sprint 2)
 
@@ -748,9 +757,11 @@ con smoke manual contra el stack local.
 
 Reglas de alcance: los specs solo navegan y leen lo que la UI muestra — cero lógica
 de negocio (misma regla que HU-88). Las cuentas de web eran en memoria hasta HU-101
-(transicional): desde la persistencia de HU-101 (dic 2026, la web persiste vía el
-relay) los specs corren contra la DB real del harness (`globalSetup` levanta Postgres
-y el relay de forma idempotente y cada spec de datos resetea la DB en su `beforeEach`)
+(transicional): desde la persistencia de HU-101 (dic 2026) los specs corren contra la
+DB real del harness (desde HU-107, entregada dic 28 2026, el camino online es el
+backend Rust y el relay ya jubiló; el `globalSetup` levanta Postgres, el backend y el
+stack local de Supabase de forma idempotente y cada spec de datos resetea la DB en su
+`beforeEach`)
 y verifican el comportamiento de la UI; la verificación del saldo contra la
 persistencia real es HU-102 (desbloqueada con la persistencia).
 El E2E de auth entra en alcance (decisión del autor dic 2026): requiere el stack
@@ -1794,14 +1805,14 @@ que el uso de una sola persona se quede solo en la verificación del contrato.
 
 Reworkada con el rediseño del camino online (decisión del autor dic 2026, opción C): la
 validación ya no es "la app con un driver contra la DB" sino "la app vía el API online
-contra una DB real". El camino online actual es el relay delgado (`services/relay/`)
-sobre el adapter postgres (HU-101, entregada dic 2026), así que la validación puede
-ejercerse hoy contra esa DB real; cuando el backend Rust (HU-105 a HU-108) sustituya al
-relay con su propio auth, se re-valida contra su API.
+contra una DB real". El camino online actual es el **backend Rust** (`backend/`, con su
+auth de HU-106 y el seam de HU-109, entregados dic 28 2026): el relay delgado de HU-101
+jubiló y se eliminó en HU-107, así que la validación se ejerce contra el API del backend
+sobre esa DB real.
 
 **Criterios de aceptación**
-- [ ] Con una DB self-hosted real y el camino online (hoy: el relay sobre el adapter
-  postgres) apuntando a esa DB, la app se usa online sin autenticarse (`user_id = NULL`)
+- [ ] Con una DB self-hosted real y el camino online (hoy: el backend Rust sobre su
+  adapter postgres) apuntando a esa DB, la app se usa online sin autenticarse (`user_id = NULL`)
   como persona única (el sistema asume que toda la DB es de esa persona); ningún cliente
   toca la DB (solo habla con el API vía TLS).
 - [ ] El backend (postgres en desarrollo, y el motor elegido en la validación) pasa la
@@ -1816,9 +1827,9 @@ relay con su propio auth, se re-valida contra su API.
 *Traza: AGENTS.md "Arquitectura de almacenamiento", "OnlineAdapter: multi-DB + auth" y
 "La app funciona sin autenticarse". Diferida de HU-08 (que cierra con este caveat): la
 verificación del camino online contra una DB real es trabajo propio del futuro del
-backlog, no del É0. HU-101 entregada (dic 2026, vía el relay): la validación puede
-ejercerse contra el camino actual y se re-valida cuando el backend Rust (HU-105 a HU-108)
-sustituya al relay.*
+backlog, no del É0. HU-101 entregada (dic 2026, vía el relay — ya jubilado en HU-107) y
+el backend Rust entregado (HU-105/HU-106, dic 28 2026): la validación se ejerce contra
+el camino actual (el API del backend).*
 
 ### HU-94 · Fix del edge case de sesión en el inicio de sesión (S · ⏳ · futuro)
 
@@ -1949,6 +1960,9 @@ README de auth: HttpOnly requiere intermediario servidor, no existe en la arquit
 > no asume dónde ni en qué máquina corre. **Actualización (dic 2026, opción C del autor:
 > etapar): el camino online actual es el relay delgado `services/relay/` sobre el adapter
 > postgres (HU-101, entregada); el backend Rust lo sustituye con su propio auth.**
+> **Actualización (dic 28 2026, HU-107 entregada): el corte ya ocurrió — el camino online
+> de las apps es el backend Rust (`backend/`, con el auth de HU-106 y el seam de HU-109) y
+> el relay se eliminó outright; de la cadena solo queda HU-108 (mobile online opcional).**
 > **Pedido del autor (dic 2026): la HU-105 original se partió en 4 historias por INVEST y
 > entran al Sprint 3 con máxima prioridad**, en el orden de dependencias: HU-105 (backend
 > tonto sin auth) → HU-106 (auth Supabase) → HU-107 (corte de la web y jubilación del
@@ -2065,19 +2079,43 @@ Depende de HU-105 y **HU-109** (el seam de adapter de DB se implementa antes del
 pedido del autor dic 27 2026).
 
 **Criterios de aceptación**
-- [ ] El backend valida el JWT en cada request y acota las consultas y escrituras por el
-  `user_id` del token.
-- [ ] Sin JWT (o con JWT inválido/expirado) el backend opera exactamente como en HU-105:
+- [x] El backend valida el JWT en cada request y acota las consultas y escrituras por el
+  `user_id` del token. *Evidencia: `backend/src/identidad.rs` (`resolver_usuario` sobre el
+  header `Authorization` con `jsonwebtoken`) y el dispatcher de `api.rs` pasa el
+  `usuario_id` a las 21 firmas de `Almacenamiento` (acotado por `user_id` en las
+  consultas y escrituras de las 5 familias).*
+- [x] Sin JWT (o con JWT inválido/expirado) el backend opera exactamente como en HU-105:
   `user_id = null` y sin acotado — la app se usa online sin autenticarse; el auth solo se
-  requiere para compartir.
-- [ ] Tests negativos: JWT inválido, expirado y malformado → error claro y sin escrituras
-  parciales.
-- [ ] El backend no consume adapters de datos de TS: Supabase es solo la capa de auth del
-  cliente (la sesión se maneja client-side con supabase-js, como hoy).
+  requiere para compartir. *Evidencia: sin header `Authorization` el backend resuelve al
+  anónimo (test `sin_header_opera_como_anonimo_de_hu_105`); la web no manda `Authorization`
+  y opera como `user_id = null` (AC5 de HU-107).*
+- [x] Tests negativos: JWT inválido, expirado y malformado → error claro y sin escrituras
+  parciales. *Evidencia: 9 condiciones en `backend/tests/auth.rs` (firma inválida → 401,
+  expirado → mensaje de expiración, malformado → 401, sin `sub` → mensaje de identidad,
+  sin secreto configurado → mensaje del `.env`; todos con cero escrituras parciales).*
+- [x] El backend no consume adapters de datos de TS: Supabase es solo la capa de auth del
+  cliente (la sesión se maneja client-side con supabase-js, como hoy). *Evidencia: el
+  backend es Rust standalone con su Cargo propio (fuera de los workspaces pnpm) y solo usa
+  `jsonwebtoken` como lib de JWT; cero paquetes TS.*
 
 *Traza: AGENTS.md "OnlineAdapter: multi-DB + auth" (el auth es infraestructura de los
 adapters, nunca del dominio; `user_id` nullable desde el día 1). Cierra la nota de HU-101:
-"la validación de JWT llega con el backend Rust".*
+"la validación de JWT llega con el backend Rust" (ya entregada).*
+
+> Estado (dic 28 2026): **entregada** — auth JWT opcional del backend en
+> `backend/src/identidad.rs`: `resolver_usuario` decodifica el JWT del header
+> `Authorization` (Bearer) con `jsonwebtoken` y el secreto de `SUPABASE_JWT_SECRET` del
+> `.env` del backend (opcional); el dispatcher de `api.rs` resuelve el usuario por request
+> y lo pasa a las 21 firmas de `Almacenamiento`, que acotan por `user_id`. Sin header
+> opera como anónimo de HU-105 (`user_id = null`, sin acotado); firma inválida, expirada,
+> malformada o sin `sub` → error con mensaje de apoyo y cero escrituras parciales; sin
+> secreto configurado el rechazo habla del `.env` (sin verde silencioso). Tests: 9
+> condiciones de auth en `backend/tests/auth.rs` (JWT válido estampa el `sub` de la
+> escritura y una lectura con el JWT de otro usuario no ve lo escrito por el primero;
+> anónimo, firma inválida, expirado, malformado, sin `sub`, sin secreto y OPTIONS 204
+> resuelto antes de identidad): `cargo test` = **56/56 en verde** (27 lib + 9 auth + 20
+> conformidad). El backend no consume adapters de datos de TS y la web no manda
+> `Authorization` (modo anónimo, AC5 de HU-107); el auth solo se requiere para compartir.
 
 ---
 
@@ -2090,22 +2128,61 @@ convivan dos servers de forma indefinida.
 Depende de HU-105 y HU-106.
 
 **Criterios de aceptación**
-- [ ] La web (`ServicioDatos`) apunta al backend manteniendo el mismo camino HTTP: solo
+- [x] La web (`ServicioDatos`) apunta al backend manteniendo el mismo camino HTTP: solo
   cambia la URL del `.env` (la que emite `generar-env.mjs`); cero cambios de contrato o de
-  lógica del cliente.
-- [ ] El harness de E2E (`apps/web/e2e/global-setup.mjs`) levanta el backend en vez del
+  lógica del cliente. *Evidencia: `BACKEND_URL` del `.env` de la web emite el campo
+  `backendUrl` de `environment.ts` (`generar-env.mjs`) y `ServicioDatos` solo cambia su
+  `urlBase` (`environment.backendUrl.trim()`); cero cambios de protocolo — el backend
+  espeja ruta por ruta y mensaje por mensaje al relay (`{ mensaje }` verbatim, OPTIONS
+  204, errores 400/404/405), verificado por la suite de conformidad portada a Rust y por
+  el E2E en verde.*
+- [x] El harness de E2E (`apps/web/e2e/global-setup.mjs`) levanta el backend en vez del
   relay de forma idempotente y `pnpm test:ui` queda en verde contra el camino nuevo.
-- [ ] El relay se jubila con evidencia: `services/relay/` se elimina (o se depreca
+  *Evidencia: el `globalSetup` corre `cargo build` incremental en `backend/` y spawnea
+  `backend/target/debug/backend` con el `POSTGRES_URL` del contenedor `sd-e2e-pg` (5433)
+  y `BACKEND_PORT=3002`, sin `SUPABASE_JWT_SECRET` (modo anónimo `user_id = null`;
+  `dotenvy::dotenv()` no sobrescribe variables ya presentes); readiness a
+  `http://127.0.0.1:3002/ultimo-cambio?libroId=e2e`; `pnpm test:ui` = **30/30 en 8 specs**.*
+- [x] El relay se jubila con evidencia: `services/relay/` se elimina (o se depreca
   explícitamente con su README señalando que ya no es el camino) y ningún código ni doc
-  queda referenciándolo como el camino online actual.
-- [ ] Docs actualizadas: AGENTS.md "Arquitectura de almacenamiento" y los READMEs que lo
-  mencionen.
-- [ ] La web sigue funcionando online sin login (`user_id = null`): los specs sin auth
-  quedan en verde.
+  queda referenciándolo como el camino online actual. *Evidencia: `services/relay/` se
+  elimina outright (completo, incluido el glob `services/*` de `pnpm-workspace.yaml`, con
+  él `RELAY_URL`); el grep final de `relay|RELAY` deja solo menciones históricas fechadas
+  y notas de "ya jubiló" (criterio de evidencia AC3).*
+- [x] Docs actualizadas: AGENTS.md "Arquitectura de almacenamiento" y los READMEs que lo
+  mencionen. *Evidencia: AGENTS.md (entrada HU-107, entradas HU-105/HU-109 al pasado,
+  Stack, conexión/consumo de DB, "Regla de conexión vigente" y "Convenciones del repo"),
+  README raíz, `apps/web/README.md`, `apps/web/e2e/README.md`, `apps/mobile/README.md`,
+  `backend/README.md`, `packages/storage/README.md` y el README del adapter postgres.*
+- [x] La web sigue funcionando online sin login (`user_id = null`): los specs sin auth
+  quedan en verde. *Evidencia: la web no manda `Authorization` y el backend resuelve al
+  anónimo sin tocar el cliente (test del backend
+  `sin_header_opera_como_anonimo_de_hu_105`); los 7 specs de datos sin auth en verde
+  contra el backend con aislamiento por TRUNCATE.*
 
 *Traza: HU-101 (el relay fue la medida transicional, opción C "etapar" del autor); HU-105
-y HU-106 (el backend con su auth). La re-validación de HU-93 ocurre contra esta API cuando
-estas cierren.*
+y HU-106 (el backend con su auth). La re-validación de HU-93 ocurre contra esta API (ya
+entregada).*
+
+> Estado (dic 28 2026): **entregada** — corte de la web al backend Rust y jubilación del
+> relay (outright). La web habla con el API del backend vía `BACKEND_URL` del `.env`
+> (campo `backendUrl` de `environment.ts`, emitido por `generar-env.mjs`) con **cero
+> cambios de protocolo** (AC1: el backend espeja ruta por ruta y mensaje por mensaje al
+> relay, `{ mensaje }` verbatim, OPTIONS 204, errores 400/404/405); el relay se eliminó
+> outright (`services/relay/` completo y el glob `services/*` de `pnpm-workspace.yaml`, y
+> con él `RELAY_URL`). El harness de E2E levanta el backend con `cargo build` incremental
+> y el binario debug con el `POSTGRES_URL` del contenedor `sd-e2e-pg` y `BACKEND_PORT=3002`,
+> sin `SUPABASE_JWT_SECRET` (modo anónimo `user_id = null`; la web no manda
+> `Authorization`, AC5 sin tocar el cliente). `cargo` queda como prerequisito nuevo de
+> `pnpm test:ui` (documentado en los READMEs). Verificación por mutación con evidencia
+> rojo/verde y restauración: `urlBase` de `ServicioDatos` a un puerto muerto deja rojo el
+> flujo dorado de E2E. Gate completo en verde: `pnpm -r build`, `pnpm -r test` (**155**
+> tests rápidos), `pnpm check:secretos`, `npx expo lint`, `npx tsc --noEmit` en mobile,
+> `pnpm test:integration` (33/33), `pnpm test:ui` (30/30 en 8 specs) y `cargo test` en
+> `backend/` (**56/56**: 27 del lib, 9 de auth de HU-106 y 20 de conformidad). Los counts
+> de las suites TS no cambian (esta HU no toca dominio, storage ni adapters). Pendiente:
+> la opción online de mobile es **HU-108** (la AC6 de HU-101 queda abierta) y la
+> divergencia de HU-103 (web borra cuentas sin confirmación) se redacta como vigente.
 
 ---
 
@@ -2239,12 +2316,12 @@ el código del backend.*
 | AGENTS.md "Secretos y configuración sensible" | HU-05 (credenciales de DB del adapter; config sin secretos) y HU-07 (credenciales de Supabase); los adapters futuros y el server de la pareja heredan la regla |
 | Decisión del autor (dic 2026): pruebas de UI y de integration con gate en cada commit | HU-88 (Playwright web + integration tests, Sprint 2) y HU-89 (Maestro Android + hook pre-commit con lefthook, Sprint 3), enablers de É1 |
 | apps/mobile/AGENTS.md: lint antes de dar tarea por terminada, pero el scaffold no tiene config de ESLint (`npx expo lint` falla; el gate vigente es el typecheck) | HU-92 (✅ cerrada, 24 dic 2026). El gap existió y se resolvió con HU-10 (config landed con `19a6f25`) + HU-92 (cierre solo documentación: lint como paso 4 del orden obligatorio, en verde). La web sin lint queda fuera de alcance (si se quiere, sería su propia historia) |
-| AGENTS.md "OnlineAdapter: multi-DB + auth": validación del camino online contra DB real (caveat difirió de HU-08) | HU-93 (⏳ futuro, reworkada al rediseño del camino online): la validación es vía el camino online actual (relay sobre el adapter postgres, HU-101 entregada) contra una DB real, y se re-valida cuando el backend Rust (HU-105 a HU-108, Sprint 3 con máxima prioridad por pedido del autor) sustituya al relay. HU-08 cierra con el caveat documentado y la verificación del contrato ya cubierta por la suite de conformidad |
+| AGENTS.md "OnlineAdapter: multi-DB + auth": validación del camino online contra DB real (caveat difirió de HU-08) | HU-93 (⏳ futuro, reworkada al rediseño del camino online): la validación es vía el camino online actual (el backend Rust sobre su adapter postgres — HU-105, HU-109 y HU-106 entregadas; el relay de HU-101 jubiló en HU-107, entregada dic 28 2026) contra una DB real. HU-08 cierra con el caveat documentado y la verificación del contrato ya cubierta por la suite de conformidad |
 | HU-07 (auth Supabase): edge case de sesión sin sesión activa en el login | HU-94 (⏳ futuro). El fix del adapter y su cobertura de tests ya están aplicados en el repo; la historia queda para el registro formal |
 | Pedido del autor (dic 2026): el error de credenciales sugiere crear una cuenta nueva (fomenta duplicar cuentas) | HU-97 (fix, inmediato): el mensaje muestra solo el título. El camino de recuperación es HU-98 (⏳ futuro) |
 | No existía HU para "Olvidé contraseña" (Supabase `resetPasswordForEmail` sin cablear) | HU-98 (⏳ futuro). `correoYaRegistrado` hoy promete "recupera tu contraseña desde la app"; la promesa se vuelve cierta con HU-98 |
-| Decisión del autor (dic 2026): la web de cuentas era en memoria (transicional) y el camino online se rediseñó — backend tonto en Rust con API HTTP como defecto (las apps hablan con el API y no tocan la DB; los adapters de driver `mongo`/`mssql` quedan diferidos como conexión directa self-hosted futura con sus caveats) | HU-101 (persistencia de la web, entregada dic 2026 con la decisión C del autor: el adapter `postgres` + el relay delgado `services/relay/` son el camino online actual) + el split del backend Rust en HU-105 y HU-109 a HU-108 (Sprint 3 con máxima prioridad por pedido del autor): HU-105 (backend tonto sin auth), HU-109 (seam de adapter de DB en Rust + selección por config propio del backend, al frente de la cadena por pedido del autor dic 27 2026), HU-106 (auth Supabase), HU-107 (corte de la web y jubilación del relay) y HU-108 (mobile online opcional, cierra la AC6 de HU-101). La UI de cuentas de la web ya persiste vía el relay y su README lo documenta |
-| Pedido del autor (dic 2026): expandir el E2E de web con los flujos de É1 sin cobertura (ingresos, corrección de gastos, comercio, cuentas, categorías, monedas y tasa) y el flujo de auth contra el stack local | HU-104 (Sprint 2). Al entregarse verificaba el comportamiento de la UI en memoria; desde la persistencia de HU-101 (dic 2026) los specs corren contra la DB real del harness (el `globalSetup` levanta Postgres y el relay de forma idempotente), y la verificación del saldo contra la persistencia real es HU-102 (desbloqueada con la persistencia). El banner offline queda fuera de alcance (Modo Pareja es futuro) |
+| Decisión del autor (dic 2026): la web de cuentas era en memoria (transicional) y el camino online se rediseñó — backend tonto en Rust con API HTTP como defecto (las apps hablan con el API y no tocan la DB; los adapters de driver `mongo`/`mssql` quedan diferidos como conexión directa self-hosted futura con sus caveats) | HU-101 (persistencia de la web, entregada dic 2026 con la decisión C del autor: el adapter `postgres` + el relay delgado `services/relay/` fueron el camino online en su momento) + el split del backend Rust en HU-105 y HU-109 a HU-108 (Sprint 3 con máxima prioridad por pedido del autor): HU-105 (backend tonto sin auth, entregada), HU-109 (seam de adapter de DB en Rust + selección por config propio del backend, al frente de la cadena por pedido del autor dic 27 2026, entregada), HU-106 (auth Supabase, entregada), HU-107 (corte de la web y jubilación del relay, entregada dic 28 2026) y HU-108 (mobile online opcional, cierra la AC6 de HU-101, pendiente). La UI de cuentas de la web ya persiste vía el backend Rust y su README lo documenta |
+| Pedido del autor (dic 2026): expandir el E2E de web con los flujos de É1 sin cobertura (ingresos, corrección de gastos, comercio, cuentas, categorías, monedas y tasa) y el flujo de auth contra el stack local | HU-104 (Sprint 2). Al entregarse verificaba el comportamiento de la UI en memoria; desde la persistencia de HU-101 (dic 2026; desde HU-107, entregada dic 28 2026, el camino es el backend Rust) los specs corren contra la DB real del harness (el `globalSetup` levanta Postgres, el backend y el stack local de Supabase de forma idempotente), y la verificación del saldo contra la persistencia real es HU-102 (desbloqueada con la persistencia). El banner offline queda fuera de alcance (Modo Pareja es futuro) |
 
 ### Reglas ⚠️ → criterios de aceptación
 

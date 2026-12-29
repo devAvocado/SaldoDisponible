@@ -123,7 +123,7 @@ test('online en el config sin fábrica registrada se rechaza', () => {
   );
 });
 
-test('el storage.config.json raíz selecciona sqlite local y postgres online (el relay lo consume)', () => {
+test('el storage.config.json raíz selecciona sqlite local y postgres online (la sección online la reservan HU-108 y el camino online de mobile)', () => {
   const ruta = new URL('../../../storage.config.json', import.meta.url);
   const configuracion = validarConfiguracion(JSON.parse(readFileSync(ruta, 'utf8')));
   assert.equal(configuracion.local.adapter, 'sqlite');

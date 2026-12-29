@@ -7,7 +7,7 @@ test.beforeEach(() => {
 
 // Validaciones negativas de É1 (HU-104): cada formulario rechaza datos
 // incompletos o inválidos con su mensaje de apoyo literal y no registra nada.
-// Desde HU-101 la web persiste vía relay: cada test empieza con una DB limpia
+// Desde HU-101 la web persiste vía el backend: cada test empieza con una DB limpia
 // (resetearBaseDeDatos).
 
 async function crearCuenta(page: import('@playwright/test').Page, nombre: string, saldo: string) {

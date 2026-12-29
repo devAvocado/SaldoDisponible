@@ -1,8 +1,11 @@
 # Adapter online Postgres
 
 Adapter `OnlineAdapter` sobre PostgreSQL para el camino online de las apps
-(HU-101): el relay de sync (`services/relay/`) lo consume vía el registry y
-implementa la semántica del contrato por HTTP. Dinero entero en `BIGINT` por
+(HU-101, decisión C del autor dic 26 2026): su semántica se expone por HTTP vía
+el **backend Rust** (`backend/`, HU-105, con el auth opcional de HU-106) y desde
+HU-107 (entregada) es el camino online de las dos apps; el relay delgado
+(`services/relay/`) que lo consumía vía el registry ya jubiló y se eliminó
+outright con cero cambios de protocolo. Dinero entero en `BIGINT` por
 moneda; el adapter es infraestructura (fuera del hexágono): el dominio nunca
 ve el `user_id` ni el estado de sesión.
 
@@ -92,9 +95,12 @@ Desviaciones del seam conocidas y acceptadas:
 
 ## Secretos y configuración
 
-- La URL de conexión se lee de `POSTGRES_URL` del `.env` de quien corre el
-  relay (gitignoreado en todo el monorepo); la plantilla
-  `services/relay/.env.example` lleva solo el nombre de la variable. El
+- El backend Rust es dueño de la conexión: la URL se lee de `POSTGRES_URL` del
+  `.env` del backend (`backend/.env`, gitignoreado en todo el monorepo) y la
+  plantilla `backend/.env.example` lleva solo el nombre de la variable (más
+  `BACKEND_PORT` y `SUPABASE_JWT_SECRET`). Las apps no leen la URL de la DB:
+  hablan con el API del backend. El adapter TS se usa en las integration
+  tests contra una DB de Docker con la URL inyectada directo (`url`), y el
   `storage.config.json` raíz selecciona el adapter y no guarda secretos.
 
 ## Comandos
@@ -105,4 +111,4 @@ Desviaciones del seam conocidas y acceptadas:
 - `pnpm --filter @saldo-disponible/storage-adapter-postgres test` — la suite
   con el driver falso (rápida, sin DB).
 - `pnpm test:integration` desde la raíz — la suite contra PostgreSQL real con
-  Docker (prerequisito del gate desde esta HU).
+  Docker (24 condiciones online; el gate completo la corre en su paso 6).

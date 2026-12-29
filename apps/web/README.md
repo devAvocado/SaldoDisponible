@@ -17,21 +17,21 @@ hay fallback).
   `saldosPorMoneda`, formulario crear/editar/eliminar con selector de moneda
   ₡/$ y la estimación anual como texto de apoyo (tasa ⚠️ solo informativa, nunca
   se suma al saldo ni se guarda como registro). El estado se persiste desde
-  HU-101 vía el servicio de datos contra el relay (ver el bullet de
+  HU-101 vía el servicio de datos contra el backend (ver el bullet de
   `servicio-datos.ts` abajo).
 - `src/app/servicio-datos.ts` — el servicio Angular de datos de la app (HU-101,
   sustituye al `estado-memoria.ts` eliminado): señales de cuentas, ingresos,
   gastos, tarjetas y del catálogo de categorías/subcategorías, más el estado de
-  conexión (`sinBackend` cuando el `.env` no lleva `RELAY_URL` y `avisoCarga`
+  conexión (`sinBackend` cuando el `.env` no lleva `BACKEND_URL` y `avisoCarga`
   con el texto de sin conexión si la carga falla). Persiste vía el API del
-  relay (`services/relay/`): cada escritura es un `fetch` al endpoint de su
+  backend Rust (`backend/`): cada escritura es un `fetch` al endpoint de su
   familia y el estado se recarga después; las escrituras devuelven
   `ResultadoEscritura` (exitoso, o error con mensaje de apoyo). Al iniciar
   (`iniciar()`) siembra el catálogo con `CATEGORIAS_DEFAULT` solo si cero
   categorías y genera determinista las instancias nuevas de las series
   recurrentes (ids deterministas que dedupean contra lo ya persistido); la
   etiqueta de las instancias se deriva con `etiquetaDeInstancia` y no se
-  persiste. El `relayUrl` lo emite `scripts/generar-env.mjs` desde el `.env`
+  persiste. El `backendUrl` lo emite `scripts/generar-env.mjs` desde el `.env`
   local.
 - `src/app/ingresos.ts` + `src/app/ingresos.html` + `src/app/ingresos.css` —
   ingresos puntuales y recurrentes (HU-10, con edición y eliminación de HU-11):
@@ -46,7 +46,7 @@ hay fallback).
   oculta y el guardado es un upsert con el mismo id conservando la etiqueta
   original; si el monto modificado difiere del original se muestra un banner
   pasivo de corrección de datos reales antes de guardar. El estado se persiste
-  desde HU-101 vía el servicio de datos contra el relay; la edición de
+  desde HU-101 vía el servicio de datos contra el backend; la edición de
   cualquier ingreso (sin restricción de instancias de serie, que solo aplica en
   mobile) es la divergencia documentada de HU-11 en el backlog.
 - `src/app/gastos.ts` + `src/app/gastos.html` + `src/app/gastos.css` — gastos con
@@ -69,7 +69,7 @@ hay fallback).
   (editar categoría o comercio no lo dispara). Los helpers de presentación
   (`formatearDinero`, `parsearMonto`, `formatearFecha`, `fechaDelInput`) se
   espejan localmente como en `ingresos.ts`. El estado se persiste desde HU-101
-  vía el servicio de datos contra el relay.
+  vía el servicio de datos contra el backend.
 - `src/app/categorias.ts` + `src/app/categorias.html` + `src/app/categorias.css`
   — gestión del catálogo de categorías y subcategorías (HU-13): lista de
   categorías con sus subcategorías, alta/edición/eliminación de ambas (el
@@ -78,7 +78,7 @@ hay fallback).
   subcategorías en la UI y nunca toca el historial de gastos (los gastos
   conservan sus etiquetas de texto libre, sin FK), y los mensajes de error son
   de apoyo al tono de mobile. El estado se persiste desde HU-101 vía el
-  servicio de datos contra el relay.
+  servicio de datos contra el backend.
 - `src/app/tarjetas.ts` + `src/app/tarjetas.html` + `src/app/tarjetas.css` —
   tarjetas de crédito y débito (HU-14, cableado como `<app-tarjetas />` en
   `app.html`): lista con etiqueta por tipo y día de corte, formulario alta/edición
@@ -89,20 +89,20 @@ hay fallback).
   saldo inicial 0 (mismo patrón que mobile); validaciones con mensajes de apoyo,
   edición como upsert conservando el id y borrado que limpia el formulario solo
   si el resultado es exitoso. El estado se persiste desde HU-101 vía el servicio
-  de datos contra el relay.
+  de datos contra el backend.
 - `src/app/servicio-auth.ts` — servicio Angular que instancia el servicio de
   auth (`@saldo-disponible/auth`) con las credenciales del environment; sin
   credenciales queda `null` y la app funciona sin cuenta.
 - `src/environments/environment.ts` — **generado**, gitignoreado:
   `scripts/generar-env.mjs` lo crea desde el `.env` local en cada
-  `prestart`/`prebuild`/`pretest` y emite también `relayUrl` (para el relay);
-  nunca se commitea.
+  `prestart`/`prebuild`/`pretest` y emite también `backendUrl` (para el
+  backend); nunca se commitea.
 - `src/styles.css` — importa las CSS variables de la línea gráfica
   (`@saldo-disponible/design-tokens/css/variables.css`) y fija el fondo/texto/fuente
   base del documento; el dark mode conmuta por `prefers-color-scheme` sin lógica de
   la app (HU-96).
 - `.env.example` — nombres de las variables de Supabase (URL + anon key) y del
-  relay (`RELAY_URL`); el `.env` real está gitignoreado y nunca se commitea.
+  backend (`BACKEND_URL`); el `.env` real está gitignoreado y nunca se commitea.
 - `playwright.config.ts` + `e2e/` — E2E con Playwright sobre Chromium real: dos
   specs de HU-88 (`smoke.spec.ts`, `flujo-dorado.spec.ts`), las cinco de
   cobertura de É1 de HU-104 (`ingresos.spec.ts`, `gastos-correcciones.spec.ts`,
@@ -115,33 +115,33 @@ hay fallback).
   validación de cada formulario; el de tarjetas verifica alta de crédito y
   débito, corte 1–28, auto-creación de cuenta ligada en débito sin cuentas,
   edición, borrado, validaciones con mensajes de apoyo y multi-moneda ₡/$.
-  Desde HU-101 los specs de datos corren contra el relay con una DB real y reset
-  por test: el `globalSetup` (`e2e/global-setup.mjs`) levanta de forma
-  idempotente el stack local de Supabase, un contenedor Postgres (`sd-e2e-pg`,
-  puerto 5433, DB fresh por corrida) y el relay (readiness por
-  `GET /ultimo-cambio`), y cada test de datos TRUNCATEa las 6 tablas vía
-  `resetearBaseDeDatos()` de `e2e/aislamiento.ts` (`workers: 1`). La verificación
-  del saldo contra la persistencia es la futura HU-102. Solo `auth.spec.ts`
-  requiere Supabase y se salta con un motivo explícito si la app carga sin
-  credenciales (HU-08). Los selectores se acotan a `app-cuentas`/`app-gastos`/
-  `app-tarjetas` y a los `data-testid` mínimos de los templates porque el `.env`
-  con credenciales de Supabase renderiza un segundo «Crear cuenta» del auth. El
-  mapa de cobertura vive en `e2e/README.md`. Vive en la raíz de la app, fuera de
-  `src/`: los tsconfigs de Angular solo enganchan `src/**/*.ts` y el scope de
-  Vitest, así que no afecta `ng build` ni `ng test`. El `webServer` levanta
-  `pnpm start` en el puerto 4200 y reutiliza uno ya existente.
+  Desde HU-101 los specs de datos corren con una DB real y reset por test: el
+  `globalSetup` (`e2e/global-setup.mjs`) levanta de forma idempotente el stack
+  local de Supabase, un contenedor Postgres (`sd-e2e-pg`, puerto 5433, DB fresh
+  por corrida) y el backend Rust (build incremental con `cargo`, puerto 3002,
+  readiness por `GET /ultimo-cambio`), y cada test de datos TRUNCATEa las 6
+  tablas vía `resetearBaseDeDatos()` de `e2e/aislamiento.ts` (`workers: 1`). La
+  verificación del saldo contra la persistencia es la futura HU-102. Solo
+  `auth.spec.ts` requiere Supabase y se salta con un motivo explícito si la app
+  carga sin credenciales (HU-08). Los selectores se acotan a
+  `app-cuentas`/`app-gastos`/`app-tarjetas` y a los `data-testid` mínimos de los
+  templates porque el `.env` con credenciales de Supabase renderiza un segundo
+  «Crear cuenta» del auth. El mapa de cobertura vive en `e2e/README.md`. Vive en
+  la raíz de la app, fuera de `src/`: los tsconfigs de Angular solo enganchan
+  `src/**/*.ts` y el scope de Vitest, así que no afecta `ng build` ni `ng test`.
+  El `webServer` levanta `pnpm start` en el puerto 4200 y reutiliza uno ya
+  existente.
 - El resto del scaffold Angular estándar (`src/`, `public/`, configs de
   TypeScript y Angular).
 
 ## Decisiones y reglas
 
-- El camino online actual de la web es el API del relay (`services/relay/`,
-  Node, delgado) sobre el adapter `postgres`, con cero lógica de negocio en el
+- El camino online actual de la web es el API del backend Rust (`backend/`,
+  crate standalone) sobre el adapter `postgres`, con cero lógica de negocio en el
   servidor: los cálculos son client-side en las apps. La web habla con el API y
   ningún cliente toca la DB (desde un navegador no se puede usar un driver de
-  DB). El relay lo corre el autor en su propio hardware (self-hosted) y el
-  backend Rust (`backend/`, HU-105, aún sin implementar) queda como el futuro
-  que lo sustituye con su auth.
+  DB). El backend lo corre el autor en su propio hardware (self-hosted); el
+  relay de sync se jubiló en HU-107 y la web ya cortó al backend.
 - En web el backup es la DB online (no hay export local como en mobile).
 - El auth solo se requiere para compartir (Modo Pareja o sync entre
   dispositivos); el uso de una sola persona funciona sin autenticarse.
@@ -159,8 +159,9 @@ hay fallback).
 - Para probar en desarrollo el proyecto Supabase debe tener "Confirm email"
   desactivado; el código igualmente maneja el estado `pendienteConfirmacion`
   (solo aparece en el resultado de registrar/iniciar sesión).
-- Desde HU-101 la web persiste vía `ServicioDatos` contra el API del relay;
-  sigue sin store local por diseño (es solo online). La verificación del saldo
+- Desde HU-101 la web persiste vía `ServicioDatos` contra el API online y desde
+  HU-107 ese API es el backend Rust (el relay se jubiló); sigue sin store local
+  por diseño (es solo online). La verificación del saldo
   contra la persistencia en la UI es la futura HU-102. La divergencia de HU-103
   (la web borra cuentas sin confirmación, mobile usa `Alert.alert`) persiste y
   está vigente. La tasa de interés es ⚠️ solo informativa en las dos apps: la

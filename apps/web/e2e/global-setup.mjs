@@ -8,7 +8,7 @@ const raizRepo = resolve(dirname(dirname(dirname(dirname(fileURLToPath(import.me
 const CONTENEDOR_PG = 'sd-e2e-pg';
 const IMAGEN_PG = 'postgres:17-alpine';
 const PUERTO_PG = 5433;
-const PUERTO_RELAY = 3001;
+const PUERTO_BACKEND = 3002;
 const URL_CONEXION_PG = `postgres://postgres:postgres@127.0.0.1:${PUERTO_PG}/postgres`;
 
 function docker(args) {
@@ -47,20 +47,44 @@ async function esperarPgListo() {
   }
 }
 
-function leerClaveRelayUrl(contenido) {
-  const patron = /^RELAY_URL=(.*)$/m;
+function leerClaveBackendUrl(contenido) {
+  const patron = /^BACKEND_URL=(.*)$/m;
   const match = contenido.match(patron);
   return match === null ? '' : match[1].trim();
 }
 
-function relayCompilado() {
-  return existsSync(join(raizRepo, 'services', 'relay', 'dist', 'index.js'));
+function compilarBackend() {
+  const resultado = spawnSync('cargo', ['build'], {
+    cwd: join(raizRepo, 'backend'),
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+    maxBuffer: 16 * 1024 * 1024,
+  });
+  if (resultado.error !== undefined && resultado.error !== null) {
+    throw new Error(
+      [
+        'No se pudo invocar cargo: es un prerequisito nuevo de pnpm test:ui.',
+        'Instalación: https://rustup.rs',
+      ].join('\n'),
+    );
+  }
+  if (resultado.status !== 0) {
+    const detalle = `${resultado.stdout ?? ''}${resultado.stderr ?? ''}`.trim();
+    throw new Error(
+      [
+        'No se pudo compilar el backend (cargo build en backend/).',
+        detalle === '' ? '' : `Detalle: ${detalle}`,
+      ]
+        .filter((linea) => linea !== '')
+        .join('\n'),
+    );
+  }
 }
 
-function levantarRelay() {
-  const proceso = spawn(process.execPath, ['dist/index.js'], {
-    cwd: join(raizRepo, 'services', 'relay'),
-    env: { ...process.env, POSTGRES_URL: URL_CONEXION_PG, RELAY_PORT: String(PUERTO_RELAY) },
+function levantarBackend() {
+  const proceso = spawn(join(raizRepo, 'backend', 'target', 'debug', 'backend'), [], {
+    cwd: join(raizRepo, 'backend'),
+    env: { ...process.env, POSTGRES_URL: URL_CONEXION_PG, BACKEND_PORT: String(PUERTO_BACKEND) },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let salida = '';
@@ -75,10 +99,10 @@ function levantarRelay() {
   return { proceso, obtenerSalida: () => salida.trim() };
 }
 
-async function esperarRelayListo(proceso, obtenerSalida) {
+async function esperarBackendListo(proceso, obtenerSalida) {
   const inicio = Date.now();
   const limite = 30_000;
-  const url = `http://127.0.0.1:${PUERTO_RELAY}/ultimo-cambio?libroId=e2e`;
+  const url = `http://127.0.0.1:${PUERTO_BACKEND}/ultimo-cambio?libroId=e2e`;
   for (;;) {
     try {
       await fetch(url);
@@ -86,10 +110,10 @@ async function esperarRelayListo(proceso, obtenerSalida) {
     } catch {
     }
     if (proceso.exitCode !== null) {
-      throw new Error(`El relay terminó con código ${proceso.exitCode}. Salida: ${obtenerSalida()}`);
+      throw new Error(`El backend terminó con código ${proceso.exitCode}. Salida: ${obtenerSalida()}`);
     }
     if (Date.now() - inicio > limite) {
-      throw new Error(`El relay no respondió en ${limite} ms. Salida: ${obtenerSalida()}`);
+      throw new Error(`El backend no respondió en ${limite} ms. Salida: ${obtenerSalida()}`);
     }
     await esperarMs(500);
   }
@@ -114,19 +138,17 @@ function levantarSupabase() {
 }
 
 export default async function levantarStack() {
-  let procesoRelay;
+  let procesoBackend;
   try {
     levantarSupabase();
     const rutaEnvWeb = join(raizRepo, 'apps', 'web', '.env');
     const contenidoEnvWeb = existsSync(rutaEnvWeb) ? readFileSync(rutaEnvWeb, 'utf8') : '';
-    if (leerClaveRelayUrl(contenidoEnvWeb) === '') {
+    if (leerClaveBackendUrl(contenidoEnvWeb) === '') {
       throw new Error(
-        'apps/web/.env necesita RELAY_URL=http://localhost:3001 para que la web hable con el relay del E2E (copia apps/web/.env.example y rellena los valores).',
+        'apps/web/.env necesita BACKEND_URL=http://localhost:3002 para que la web hable con el backend del E2E (copia apps/web/.env.example y rellena los valores).',
       );
     }
-    if (!relayCompilado()) {
-      throw new Error('El relay no está compilado: ejecuta `pnpm -r build` desde la raíz antes de correr los E2E.');
-    }
+    compilarBackend();
     borrarContenedorPg();
     docker([
       'run',
@@ -140,16 +162,16 @@ export default async function levantarStack() {
       IMAGEN_PG,
     ]);
     await esperarPgListo();
-    const relay = levantarRelay();
-    procesoRelay = relay.proceso;
-    await esperarRelayListo(relay.proceso, relay.obtenerSalida);
+    const backend = levantarBackend();
+    procesoBackend = backend.proceso;
+    await esperarBackendListo(backend.proceso, backend.obtenerSalida);
   } catch (error) {
-    procesoRelay?.kill('SIGTERM');
+    procesoBackend?.kill('SIGTERM');
     borrarContenedorPg();
     throw error;
   }
   return async () => {
-    procesoRelay?.kill('SIGTERM');
+    procesoBackend?.kill('SIGTERM');
     borrarContenedorPg();
   };
 }
