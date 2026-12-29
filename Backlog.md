@@ -1955,6 +1955,19 @@ README de auth: HttpOnly requiere intermediario servidor, no existe en la arquit
 > relay) / HU-108 (mobile online opcional, que cierra la AC6 de HU-101). Se numeran al
 > final del backlog sin renumerar el existente (mismo patrón que HU-88/HU-89 y
 > HU-90/HU-91/HU-93/HU-94).
+>
+> **Pedido del autor (dic 27 2026): se inserta HU-109 al frente de la cadena.** El orden
+> pasa a ser HU-105 → **HU-109 (seam de adapter de DB en el backend Rust + selección por
+> config propio del backend)** → HU-106 → HU-107 / HU-108: el autor quiere que cambiar de
+> DB sea solo cambiar el config. **Regla (decisión del autor dic 27 2026): el backend
+> consume la DB vía adapters de DB en Rust** (patrón espejo de `registry.ts` del lado TS):
+> cada motor entra como adapter con su driver, SQL/dialecto y tipo de dinero por motor; el
+> motor se selecciona por el **config propio del backend** (sin leer el
+> `storage.config.json` raíz, mantiene la decisión D12 de HU-105) y el **código del
+> backend queda idéntico** al cambiar de motor (dispatcher, superficie HTTP y errores no
+> tocan el motor). La selección de motor es **ortogonal** a la cadena: HU-106 (auth),
+> HU-107 (corte de la web) y HU-108 (mobile online) no tocan el adapter de DB ni cambian
+> el código del backend.
 
 ### HU-105 · Backend Rust tonto: API `OnlineAdapter` sobre Postgres, sin auth (M · enabler · Sprint 3 · máxima prioridad)
 
@@ -1983,7 +1996,10 @@ y jubilación del relay) y HU-108 (mobile online opcional).
 - [x] Driver de DB con credenciales en su `.env` (nunca commiteadas; hereda la regla de
   "Secretos y configuración sensible") y plantilla `.env.example` con solo nombres;
   Postgres en desarrollo. Los motores mongo/mssql son trabajo futuro con pedido explícito:
-  **no son AC de esta HU**.
+  **no son AC de esta HU**. Cuando lleguen entrarán como **adapters de DB en Rust
+  seleccionados por el config propio del backend**, con código del backend idéntico al
+  cambiar de motor y el adapter dueño de las rarezas del motor (el seam y la selección por
+  config es **HU-109**, por pedido del autor dic 27 2026).
 - [x] Sin JWT el backend opera como `user_id = null`: la app se usa online sin
   autenticarse (caso de una sola persona, HU-08). La validación de JWT es HU-106.
 - [x] Tests de integración contra el API real con una DB de desarrollo en Docker (mismo
@@ -2027,6 +2043,14 @@ autor al desplegar).*
 > Pendiente del autor: el `docker run` de la DB de desarrollo del README antes de
 > `cargo test` en máquina nueva (el contenedor `sd-backend-dev` en el puerto 5434 ya
 > está corriendo en esta máquina).
+>
+> Estado honesto del seam: el backend estaba **hardcodeado a Postgres sin seam de
+> adapter** — `main.rs` usaba `sqlx::postgres::PgPoolOptions` directo y
+> `almacenamiento.rs` tenía el SQL de Postgres embebido; su config era solo env y no
+> leía ningún config de adapter (decisión D12 de HU-105). La corrección es
+> **HU-109** (cerrada dic 28 2026, al frente de la cadena **antes de HU-106 a
+> HU-108**): seam de adapter de DB en Rust + selección por config propio del
+> backend (ver la nota de estado de HU-109 abajo).
 
 ---
 
@@ -2037,7 +2061,8 @@ request y acote los registros por usuario, **para** que compartir datos (Modo Pa
 sync con identidad) tenga verificación de identidad sin romper el uso de una sola persona
 sin login.
 
-Depende de HU-105.
+Depende de HU-105 y **HU-109** (el seam de adapter de DB se implementa antes del auth, por
+pedido del autor dic 27 2026).
 
 **Criterios de aceptación**
 - [ ] El backend valida el JWT en cada request y acota las consultas y escrituras por el
@@ -2114,6 +2139,77 @@ híbrido offline-first, push/pull cuando hay conexión).*
 
 ---
 
+### HU-109 · Seam de adapter de DB en el backend Rust + selección por config propio (M · enabler · Sprint 3 · máxima prioridad)
+
+**Como** autor del proyecto **quiero** que el backend Rust consuma la DB vía un seam de
+adapter de DB con el motor seleccionado por su propio config, **para** que cambiar de DB
+sea solo cambiar el config y el código del backend quede idéntico entre motores (el
+adapter es dueño de las rarezas de cada motor).
+
+Depende de HU-105 y **precede a HU-106, HU-107 y HU-108** (pedido del autor dic 27 2026:
+el seam entra al frente de la cadena de sustitución del relay).
+
+**Criterios de aceptación**
+- [x] Seam de adapter de DB en Rust (trait sobre el motor: persistencia por familia con su
+  driver, SQL y esquema por motor): el servidor (arranque de `main.rs`, dispatcher
+  `api.rs`, superficie HTTP y errores) **no cambia al cambiar de motor** — el código del
+  servidor es idéntico entre motores y solo difiere el adapter.
+- [x] Selección por **config propio del backend** (`backend/backend.config.json`, espejo
+  del patrón de `storage.config.json` y de la regla HU-05: solo `adapter` + `opciones`,
+  sin secretos): el backend **no lee** el config raíz (mantiene la decisión D12 de HU-105).
+  Las credenciales del motor (`POSTGRES_URL`) siguen en el `.env` (regla de "Secretos y
+  configuración sensible").
+- [x] El adapter es dueño de las rarezas del motor: SQL/dialecto, tipo de dinero por motor
+  (`BIGINT` en Postgres, `Long`/int64 en Mongo), driver y esquema por motor.
+- [x] El adapter `postgres` actual se extrae al seam **sin cambiar la superficie HTTP ni
+  los mensajes**: las 20 condiciones de conformidad portadas + tests unitarios del lib
+  siguen en verde con `cargo test`, y el round-trip exacto de dinero se verifica por
+  mutación.
+- [x] `backend/README.md` actualizado en la misma edición y docs coherentes (AGENTS.md y
+  la nota de esta sección del backlog).
+
+*Traza: pedido del autor (dic 27 2026) tras la entrega de HU-105 — el backend estaba
+hardcodeado a Postgres sin seam (`main.rs` con `PgPoolOptions` directo,
+`almacenamiento.rs` con el SQL de Postgres embebido, config solo env). La regla espeja
+el patrón del lado TS (`registry.ts` + `storage.config.json`, HU-05): el motor se
+selecciona por config y el código del servidor es idéntico entre motores. AGENTS.md
+"Arquitectura de almacenamiento" y "OnlineAdapter: multi-DB + auth". La selección de
+motor es ortogonal a la cadena HU-106 a HU-108: ninguna toca el adapter de DB ni cambia
+el código del backend.*
+
+> Estado (dic 28 2026): **entregada** — todo el SQL de Postgres se extrajo de
+> `main.rs`/`almacenamiento.rs` al adapter `backend/src/adapters/postgres.rs` (factory
+> `crear_almacenamiento_postgres`: lee `POSTGRES_URL`, conecta, aplica el esquema v1 y
+> registra la versión; los mensajes de ayuda del `.env` viven ahí). El servidor habla con
+> el motor vía el trait `Almacenamiento` (`src/almacenamiento.rs`, las 21 firmas del
+> contrato `OnlineAdapter` con `async-trait` + la validación de entero seguro del lado
+> del servidor, que se mantiene como módulo del trait y no del adapter) y recibe
+> `Arc<dyn Almacenamiento>`: `main.rs`, `api.rs`, `errores.rs` y `modelos.rs` no conocen
+> ningún motor (verificado por grep: cero `sqlx::postgres`, cero `POSTGRES_URL` y cero
+> SQL concreto en los fuentes del servidor). La selección es por **config propio del
+> backend** (`backend/backend.config.json`, commiteable con `{"adapter": "postgres"}`,
+> espejo plano de la validación del registry TS: solo `adapter` + `opciones`, sin
+> secretos; el backend no lee el config raíz — mantiene la decisión D12 de HU-105). El
+> `resolver` de `src/registro.rs` es el punto de extensión: agregar un motor nuevo es
+> agregar su archivo en `src/adapters/`, su nombre a la lista registrada y su factory al
+> match — nada más. Config ausente o inválido → mensaje de ayuda y `exit(1)` (sin verde
+> silencioso). La ruta del config es relativa al CWD (espejo de `dotenvy::dotenv()`: se
+> corre desde `backend/`, documentado en el README). Tests: `cargo test` = **37/37**
+> (17 unitarios del lib: 3 del esquema del adapter, 2 del entero seguro, 3 de los
+> modelos y 9 del config/resolver; más las 20 condiciones de conformidad, sin cambiar
+> los mensajes). Verificación por mutación con evidencia rojo/verde y restauración:
+> corromper el bind del monto en el push del adapter deja rojas las condiciones de
+> round-trip de dinero de la conformidad; desactivar el rechazo de claves extra en la
+> validación del config deja rojos sus tests. **Cero cambios TS:** los counts de las
+> suites quedan intactos (155 rápidos, 33 integration, 30 UI) y el relay queda operando
+> como el camino online actual hasta HU-107. Los adapters mongo/mssql son trabajo futuro
+> con pedido explícito (entrarían como adapters en `src/adapters/` con el mismo patrón).
+> La sustitución del relay se cierra con HU-106 (auth), HU-107 (corte de la web y
+> jubilación del relay) y HU-108 (opción online de mobile); la selección de motor es
+> ortogonal a esa cadena.
+
+---
+
 ## Verificación de cobertura (paso 6 de la skill)
 
 ### Funcionalidad de Features.md → historias
@@ -2147,7 +2243,7 @@ híbrido offline-first, push/pull cuando hay conexión).*
 | HU-07 (auth Supabase): edge case de sesión sin sesión activa en el login | HU-94 (⏳ futuro). El fix del adapter y su cobertura de tests ya están aplicados en el repo; la historia queda para el registro formal |
 | Pedido del autor (dic 2026): el error de credenciales sugiere crear una cuenta nueva (fomenta duplicar cuentas) | HU-97 (fix, inmediato): el mensaje muestra solo el título. El camino de recuperación es HU-98 (⏳ futuro) |
 | No existía HU para "Olvidé contraseña" (Supabase `resetPasswordForEmail` sin cablear) | HU-98 (⏳ futuro). `correoYaRegistrado` hoy promete "recupera tu contraseña desde la app"; la promesa se vuelve cierta con HU-98 |
-| Decisión del autor (dic 2026): la web de cuentas era en memoria (transicional) y el camino online se rediseñó — backend tonto en Rust con API HTTP como defecto (las apps hablan con el API y no tocan la DB; los adapters de driver `mongo`/`mssql` quedan diferidos como conexión directa self-hosted futura con sus caveats) | HU-101 (persistencia de la web, entregada dic 2026 con la decisión C del autor: el adapter `postgres` + el relay delgado `services/relay/` son el camino online actual) + el split del backend Rust en HU-105 a HU-108 (Sprint 3 con máxima prioridad por pedido del autor): HU-105 (backend tonto sin auth), HU-106 (auth Supabase), HU-107 (corte de la web y jubilación del relay) y HU-108 (mobile online opcional, cierra la AC6 de HU-101). La UI de cuentas de la web ya persiste vía el relay y su README lo documenta |
+| Decisión del autor (dic 2026): la web de cuentas era en memoria (transicional) y el camino online se rediseñó — backend tonto en Rust con API HTTP como defecto (las apps hablan con el API y no tocan la DB; los adapters de driver `mongo`/`mssql` quedan diferidos como conexión directa self-hosted futura con sus caveats) | HU-101 (persistencia de la web, entregada dic 2026 con la decisión C del autor: el adapter `postgres` + el relay delgado `services/relay/` son el camino online actual) + el split del backend Rust en HU-105 y HU-109 a HU-108 (Sprint 3 con máxima prioridad por pedido del autor): HU-105 (backend tonto sin auth), HU-109 (seam de adapter de DB en Rust + selección por config propio del backend, al frente de la cadena por pedido del autor dic 27 2026), HU-106 (auth Supabase), HU-107 (corte de la web y jubilación del relay) y HU-108 (mobile online opcional, cierra la AC6 de HU-101). La UI de cuentas de la web ya persiste vía el relay y su README lo documenta |
 | Pedido del autor (dic 2026): expandir el E2E de web con los flujos de É1 sin cobertura (ingresos, corrección de gastos, comercio, cuentas, categorías, monedas y tasa) y el flujo de auth contra el stack local | HU-104 (Sprint 2). Al entregarse verificaba el comportamiento de la UI en memoria; desde la persistencia de HU-101 (dic 2026) los specs corren contra la DB real del harness (el `globalSetup` levanta Postgres y el relay de forma idempotente), y la verificación del saldo contra la persistencia real es HU-102 (desbloqueada con la persistencia). El banner offline queda fuera de alcance (Modo Pareja es futuro) |
 
 ### Reglas ⚠️ → criterios de aceptación

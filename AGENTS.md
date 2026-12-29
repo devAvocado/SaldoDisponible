@@ -276,7 +276,42 @@ Repo: `github.com/devAvocado/SaldoDisponible` · Licencia **MIT** · Hash del re
   los counts de las suites quedan intactos (155 rápidos, 33 integration, 30 UI)
   y el relay queda operando como el camino online actual. La sustitución se
   cierra con HU-106 (auth), HU-107 (corte de la web y jubilación del relay) y
-  HU-108 (opción online de mobile).
+  HU-108 (opción online de mobile). El seam de adapter de DB que las precede ya
+  está entregado (ver la entrada de HU-109 abajo).
+- **Seam de adapter de DB en el backend Rust + config propio (HU-109, dic 28
+  2026, cerrado):** todo el SQL de Postgres se extrajo de `main.rs`/
+  `almacenamiento.rs` al adapter `backend/src/adapters/postgres.rs` (factory
+  `crear_almacenamiento_postgres`: lee `POSTGRES_URL`, conecta, aplica el
+  esquema v1 y registra la versión; los mensajes de ayuda del `.env` viven
+  ahí). El servidor habla con el motor vía el trait `Almacenamiento`
+  (`src/almacenamiento.rs`, las 21 firmas del contrato `OnlineAdapter` + la
+  validación de entero seguro del lado del servidor) y recibe
+  `Arc<dyn Almacenamiento>`: `main.rs`, `api.rs`, `errores.rs` y `modelos.rs`
+  no conocen ningún motor (verificado por grep: cero `sqlx::postgres`, cero
+  `POSTGRES_URL` y cero SQL concreto en los fuentes del servidor). La selección
+  es por **config propio del backend** (`backend/backend.config.json`,
+  commiteable con `{"adapter": "postgres"}`, espejo plano de la validación del
+  registry TS: solo `adapter` + `opciones`, sin secretos; el backend no lee el
+  config raíz — mantiene la decisión D12 de HU-105). El `resolver` de
+  `src/registro.rs` es el punto de extensión: agregar un motor nuevo es agregar
+  su archivo en `src/adapters/`, su nombre a la lista registrada y su factory al
+  match — nada más, y el código del servidor queda idéntico al cambiar de motor.
+  Config ausente o inválido → mensaje de ayuda y `exit(1)` (sin verde
+  silencioso). La ruta del config es relativa al CWD (espejo de
+  `dotenvy::dotenv()`: se corre desde `backend/`, documentado en el README).
+  Tests: `cargo test` = **37/37** (17 unitarios del lib: 3 del esquema del
+  adapter, 2 del entero seguro, 3 de los modelos y 9 del config/resolver; más
+  las 20 condiciones de conformidad, sin cambiar los mensajes). Verificación
+  por mutación con evidencia rojo/verde y restauración: corromper el bind del
+  monto en el push del adapter deja rojas las condiciones de round-trip de
+  dinero de la conformidad; desactivar el rechazo de claves extra en la
+  validación del config deja rojos sus tests. **Cero cambios TS:** los counts
+  de las suites quedan intactos (155 rápidos, 33 integration, 30 UI) y el relay
+  queda operando como el camino online actual hasta HU-107. Los adapters
+  mongo/mssql son trabajo futuro con pedido explícito (entrarían como adapters
+  en `src/adapters/` con el mismo patrón). La sustitución del relay se cierra
+  con HU-106 (auth), HU-107 (corte de la web y jubilación del relay) y HU-108
+  (opción online de mobile); la selección de motor es ortogonal a esa cadena.
 
 ## Fuente de verdad: `Features.md`
 
@@ -380,7 +415,11 @@ conoce identidad ni usuarios.
                       # (su verificación es `cargo build`/`cargo test` en la
                       # carpeta). Coexiste con el relay en su puerto propio
                       # (defecto 3002) hasta la migración de la web (HU-107), que
-                      # cierra la sustitución con HU-106 a HU-108.
+                      # cierra la sustitución con HU-106 a HU-108. El motor se
+                      # selecciona por config propio del backend vía adapters de DB
+                      # en Rust con el código del backend idéntico entre motores y
+                      # el adapter dueño de las rarezas (HU-109, entregada dic 28
+                      # 2026; hoy el adapter registrado es postgres).
   ```
 - El dominio se escribe **una sola vez** y lo consumen ambas apps. Nunca duplicar lógica de negocio por plataforma: es el bug peor posible en una app de dinero.
 
@@ -407,7 +446,12 @@ conoce identidad ni usuarios.
   queda pendiente y documentada). El relay lo corre el autor en su propio
   hardware (self-hosted); el repo no asume dónde ni en qué máquina corre. El
   backend Rust (`backend/`, HU-105, entregada) ya expone la misma semántica en su
-  puerto propio (3002) y sustituye al relay con su auth en HU-106 a HU-108. El
+  puerto propio (3002) y sustituye al relay con su auth en HU-106 a HU-108; su motor
+  se selecciona por config propio del backend vía adapters de DB en Rust con el
+  código del backend idéntico entre motores y el adapter dueño de las rarezas de cada
+  motor (HU-109, al frente de la cadena por pedido del autor dic 27 2026;
+  entregada dic 28 2026: el motor se selecciona por el config propio del
+  backend y el único adapter registrado hoy es postgres). El
   detalle de auth está en "OnlineAdapter: multi-DB + auth" abajo.
 - Dos contratos, no uno: `OnlineAdapter` (DBs en la nube) y `LocalStore` (store offline).
 - **Móvil (Expo):** híbrido offline-first. Escrituras siempre a SQLite local (expo-sqlite, defecto) → cola de cambios pendiente → push cuando hay conexión; pull al abrir/entrar a primer plano. Con `storage.config.json` sin sección `online`, el móvil funciona 100% offline. Con la sección, el push/pull habla con el API del relay (mismo camino que la web); hoy mobile no consume la sección y sigue 100% offline (AC6 de HU-101 pendiente, documentada en el backlog).
@@ -470,9 +514,18 @@ Dos concerns separados, ambos infraestructura (fuera del dominio):
   nullable). La DB real se aprovisiona **por fuera** del proyecto (el autor lo corre en su
   propio hardware); durante el desarrollo y el E2E se usa **Postgres** por facilidad. La
   flexibilidad multi-DB (`mongo`, `mssql`) queda **diferida como opción futura** (⏳, con
-  sus caveats): cada motor que se agregue pasa la misma semántica del contrato. El
+  sus caveats): cada motor que se agregue pasa la misma semántica del contrato y entra
+  como adapter con su driver, SQL y tipo de dinero por motor. En el backend Rust la regla
+  es la misma con su seam propio (**HU-109**, decisión del autor dic 27 2026): cada motor
+  nuevo entra como **adapter de DB en Rust seleccionado por el config propio del backend**
+  (`backend/backend.config.json`, sin leer el config raíz — mantiene la decisión D12 de
+  HU-105); el código del backend (superficie HTTP, dispatcher y errores) es **idéntico al
+  cambiar de motor** y el adapter vive las rarezas (Money como `Long` en Mongo, `BIGINT`
+  en Postgres/MSSQL, driver y credenciales en su `.env`). El
   backend Rust (`backend/`, HU-105, entregada) ya expone la misma semántica en su
-  puerto propio y sustituye al relay con su auth en HU-106 a HU-108.
+  puerto propio y sustituye al relay con su auth en HU-106 a HU-108; el seam de
+  adapter de DB y la selección por config propio del backend ya están
+  entregados (HU-109) y el adapter registrado hoy es postgres.
 - **El relay es dueño de la conexión**: el driver (`pg`), las credenciales y las rarezas de
   cada motor (p. ej. Mongo guarda el dinero como `Long`/int64, no `double`) viven dentro
   del adapter/relay; las credenciales de la DB nunca salen de él. Las apps solo llaman la

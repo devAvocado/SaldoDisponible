@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::{Request, State};
@@ -17,8 +19,7 @@ use crate::modelos::{Categoria, Cuenta, IngresoRecurrente, Registro, Subcategori
 
 const CABECERA_USUARIO: &str = "x-usuario-id";
 
-pub fn router(pool: sqlx::PgPool) -> Router {
-    let almacenamiento = Almacenamiento::nuevo(pool);
+pub fn router(almacenamiento: Arc<dyn Almacenamiento>) -> Router {
     Router::new()
         .fallback(atender)
         .with_state(almacenamiento)
@@ -41,7 +42,7 @@ async fn cors(request: Request, next: Next) -> Response {
 }
 
 async fn atender(
-    State(almacenamiento): State<Almacenamiento>,
+    State(almacenamiento): State<Arc<dyn Almacenamiento>>,
     method: Method,
     uri: Uri,
     headers: HeaderMap,
@@ -140,12 +141,12 @@ async fn atender(
     if secciones.len() == 1 {
         let libro_id = pedir_libro_id(query)?;
         if method == Method::GET {
-            let entidad = obtener_familia(&almacenamiento, familia, &libro_id, usuario_ref).await?;
+            let entidad = obtener_familia(&*almacenamiento, familia, &libro_id, usuario_ref).await?;
             return Ok(Json(entidad).into_response());
         }
         if method == Method::POST {
             let cuerpo = cuerpo_json(&body)?;
-            guardar_familia(&almacenamiento, familia, deserializar(exigir_objeto(cuerpo, ruta)?)?, usuario_ref).await?;
+            guardar_familia(&*almacenamiento, familia, deserializar(exigir_objeto(cuerpo, ruta)?)?, usuario_ref).await?;
             return Ok(StatusCode::NO_CONTENT.into_response());
         }
         return Err(ErrorPeticion::nueva(
@@ -156,7 +157,7 @@ async fn atender(
     if secciones.len() == 2 && method == Method::DELETE {
         let prefijo = format!("/{familia}/");
         let id = pedir_segmento(&ruta[prefijo.len()..], &prefijo)?;
-        eliminar_familia(&almacenamiento, familia, &id, usuario_ref).await?;
+        eliminar_familia(&*almacenamiento, familia, &id, usuario_ref).await?;
         return Ok(StatusCode::NO_CONTENT.into_response());
     }
     Err(ErrorPeticion::nueva(
@@ -249,7 +250,7 @@ fn pedir_segmento(segmento: &str, prefijo: &str) -> Result<String, ErrorPeticion
 }
 
 async fn obtener_familia(
-    almacenamiento: &Almacenamiento,
+    almacenamiento: &dyn Almacenamiento,
     familia: &str,
     libro_id: &str,
     usuario_id: Option<&str>,
@@ -269,7 +270,7 @@ fn a_value<T: serde::Serialize>(valor: T) -> Result<Value, ErrorPeticion> {
 }
 
 async fn guardar_familia(
-    almacenamiento: &Almacenamiento,
+    almacenamiento: &dyn Almacenamiento,
     familia: &str,
     cuerpo: Value,
     usuario_id: Option<&str>,
@@ -300,7 +301,7 @@ async fn guardar_familia(
 }
 
 async fn eliminar_familia(
-    almacenamiento: &Almacenamiento,
+    almacenamiento: &dyn Almacenamiento,
     familia: &str,
     id: &str,
     usuario_id: Option<&str>,

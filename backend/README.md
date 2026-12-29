@@ -1,7 +1,8 @@
 # Backend Rust tonto
 
-Servidor HTTP que expone la semántica del contrato `OnlineAdapter` sobre
-Postgres con su driver propio (`sqlx`), **sin auth**: opera como
+Servidor HTTP que expone la semántica del contrato `OnlineAdapter` sobre el
+motor de datos seleccionado por su config propio vía un seam de adapter de DB
+en Rust (hoy Postgres, con su driver propio `sqlx`), **sin auth**: opera como
 `user_id = null`, el caso normal de una sola persona (HU-08). **Cero lógica
 de negocio en el servidor** (regla ⚠️ del monorepo): persiste y rellaya,
 nunca calcula — los cálculos de dinero son client-side en las dos apps y si
@@ -15,30 +16,54 @@ backend es Rust standalone: **fuera de los workspaces pnpm y de los gates de
 
 ## Qué contiene
 
-- `src/main.rs` — arranque: carga `backend/.env`, exige `POSTGRES_URL`,
-  crea el pool, aplica el esquema y sirve el router con shutdown elegante
-  (SIGINT/SIGTERM).
-- `src/esquema.rs` — el esquema v1 espejado del adapter postgres
-  (`packages/storage/adapters/postgres/src/postgres.ts`): tabla `sd_esquema`
-  con su versión y las 6 tablas de datos con sus `CHECK` de entero por moneda.
-  Auto-creación idempotente con `pg_advisory_xact_lock` (sin carrera de
-  catálogo al aplicar en paralelo).
+- `src/main.rs` — arranque genérico: carga `backend/.env`, lee y valida
+  `backend.config.json` (ruta relativa al CWD, espejo de `dotenvy::dotenv()`:
+  se corre desde `backend/`), resuelve el adapter vía el `resolver` y sirve el
+  router con shutdown elegante (SIGINT/SIGTERM). No conoce ningún motor ni
+  ninguna credencial de DB.
+- `src/registro.rs` — config propio del backend y selección de motor:
+  `ConfiguracionBackend` (solo `adapter` + `opciones`, espejo plano de la
+  validación del registry TS `packages/storage/src/registry.ts`: rechaza
+  claves extra y sin secretos) y el `resolver` con el match de fábricas de los
+  adapters registrados (hoy `postgres`; el punto de extensión para agregar un
+  motor nuevo es este match y la lista `ADAPTERS_REGISTRADOS`, no `main.rs`).
+  Config ausente o inválido → mensaje de ayuda y `exit(1)` (sin verde
+  silencioso, patrón HU-105).
+- `src/almacenamiento.rs` — el puerto `Almacenamiento` (trait con las 21
+  firmas del contrato `OnlineAdapter`) que habla el servidor con el motor, más
+  la validación de entero seguro del lado del servidor (módulo del trait, no
+  del adapter). El servidor lo consume de forma genérica; el archivo no conoce
+  ningún motor. El `usuario_id` opcional es infraestructura de identidad
+  (header `X-Usuario-Id`, fuera del dominio): `None` significa usar la app sin
+  autenticarse (una sola persona, toda la DB es suya).
+- `src/adapters/postgres.rs` — el adapter Postgres: todo el SQL de persistencia
+  por familia espejado del adapter postgres de TS (`packages/storage/adapters/
+  postgres/src/postgres.ts`): upsert LWW de una sola sentencia por registro
+  (sin transacciones multi-registro), pull exclusivo (`updated_at > desde`) y
+  acotado por `user_id`; el esquema v1 (tabla `sd_esquema` con su versión y las
+  6 tablas de datos con sus `CHECK` de entero por moneda, auto-creación
+  idempotente con `pg_advisory_xact_lock`); la factory
+  `crear_almacenamiento_postgres` que lee `POSTGRES_URL` del `.env`, conecta,
+  aplica el esquema y registra la versión (los mensajes de ayuda del `.env`
+  viven aquí). Las rarezas del motor (SQL/dialecto, `BIGINT` como dinero,
+  driver) son del adapter; el servidor no las conoce.
 - `src/modelos.rs` — DTOs JSON espejando los tipos del contrato (`Registro`,
   `Cuenta`, `Tarjeta`, `IngresoRecurrente`, `Categoria`, `Subcategoria`), el
   deserializer de enteros seguros (rechaza no-enteros con el mensaje exacto
   del adapter) y los enums con sus dominios de `CHECK`.
-- `src/almacenamiento.rs` — SQL de persistencia por familia espejado del
-  adapter: upsert LWW de una sola sentencia por registro (sin transacciones
-  multi-registro), pull exclusivo (`updated_at > desde`) y acotado por
-  `user_id`.
 - `src/api.rs` — dispatcher único con la superficie HTTP (tabla abajo), CORS
-  manual y el header opcional `X-Usuario-Id`.
+  manual y el header opcional `X-Usuario-Id`. Recibe el adapter ya resuelto
+  (`Arc<dyn Almacenamiento>`) y no conoce ningún motor concreto.
 - `src/errores.rs` — mapeo a `{ mensaje }` con los códigos y mensajes
   verbatim del relay y del adapter postgres.
 - `tests/conformidad.rs` — las **20 condiciones** de la suite de conformidad
   online (`conformidadOnlineAdapter`, portadas a Rust con reqwest sobre el
-  servidor real en un puerto efímero). ids únicos por condición: la DB de
+  servidor real en un puerto efímero). El entorno de pruebas resuelve el motor
+  por el config propio del backend (igual que el servidor real: valida el
+  config y pide el adapter al `resolver`). ids únicos por condición: la DB de
   desarrollo es persistente y re-corrible sin reset.
+- `backend.config.json` — el config propio del backend, commiteable (solo
+  `adapter`, sin secretos): `{"adapter": "postgres"}`.
 
 ## Superficie HTTP
 
@@ -68,7 +93,18 @@ rutas (ausente → `null`, sin validación — la validación de JWT es HU-106).
   la suite portada verifican el round-trip exacto sin transformación.
 - El backend es dueño de la conexión a la DB: las credenciales (`POSTGRES_URL`)
   viven en su `.env` (gitignoreado; plantilla `.env.example` con solo el
-  nombre). No lee el `storage.config.json` raíz ni consume paquetes TS.
+  nombre). No lee el `storage.config.json` raíz ni consume paquetes TS (mantiene la
+  decisión D12 de HU-105).
+- El motor de DB se selecciona por **config propio del backend**
+  (`backend/backend.config.json`, entregado con HU-109) vía adapters de DB en
+  Rust: cambiar de motor es solo cambiar el config, el código del servidor
+  (`main.rs`, `api.rs`, `errores.rs`, `modelos.rs`) queda **idéntico entre
+  motores** y el adapter es dueño de las rarezas del motor (SQL/dialecto,
+  driver y tipo de dinero por motor). Agregar un motor nuevo es agregar su
+  archivo en `src/adapters/`, su nombre a `ADAPTERS_REGISTRADOS` y su factory
+  al match del `resolver` en `src/registro.rs` — nada más. La selección de
+  motor es ortogonal a la cadena HU-106 a HU-108 (auth, corte de la web y
+  mobile online no tocan el adapter de DB ni cambian el código del backend).
 - Sin auth: es self-hosted de una sola persona y el sistema asume que toda la
   DB es de esa misma persona. El auth (JWT de Supabase) llega con HU-106.
 - Dinero entero en minor units por moneda (BIGINT en Postgres); el deserializer
@@ -79,9 +115,11 @@ rutas (ausente → `null`, sin validación — la validación de JWT es HU-106).
 ## Comandos
 
 - Build (funciona con la DB apagada): `cargo build`.
-- Tests (requieren la DB de desarrollo, ver abajo): `cargo test`.
+- Tests (requieren la DB de desarrollo, ver abajo): `cargo test` — 37
+  condiciones (17 unitarios del lib + 20 de conformidad).
 - Solo los unitarios puros (sin DB): `cargo test --lib`.
-- Ejecutar: `cargo run` (lee el `.env`; `BACKEND_PORT` defecto 3002).
+- Ejecutar: `cargo run` (lee el `.env` y `backend.config.json` desde la
+  carpeta; `BACKEND_PORT` defecto 3002).
 
 ## DB de desarrollo
 
@@ -111,6 +149,8 @@ BACKEND_PORT=3002
   la suite TS no se corre literalmente contra el backend (eso exigiría un
   adapter cliente HTTP de TS, que es trabajo de HU-108).
 - La sustitución del relay se cierra con HU-106 (auth), HU-107 (corte de la
-  web y jubilación del relay) y HU-108 (mobile online opcional).
+  web y jubilación del relay) y HU-108 (mobile online opcional); el seam de
+  adapter de DB que las precede ya está entregado (HU-109) y ninguna toca el
+  adapter ni el código del servidor.
 - TLS queda fuera de alcance (hoy HTTP en localhost; responsabilidad del
   autor al desplegar).

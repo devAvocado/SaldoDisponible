@@ -1,4 +1,8 @@
+use std::sync::Arc;
+
+use backend::almacenamiento::Almacenamiento;
 use backend::construir_router;
+use backend::registro::{validar_configuracion, resolver};
 
 #[cfg(unix)]
 async fn señal_de_cierre() {
@@ -20,35 +24,38 @@ async fn señal_de_cierre() {
 #[tokio::main]
 async fn main() {
     dotenvy::dotenv().ok();
-    let url = match std::env::var("POSTGRES_URL") {
-        Ok(valor) => valor,
+    let texto = match std::fs::read_to_string("backend.config.json") {
+        Ok(texto) => texto,
         Err(_) => {
             eprintln!(
-                "El backend necesita POSTGRES_URL en su .env: es la DB de datos del camino \
-online y no es opcional. Crea backend/.env con POSTGRES_URL=postgres://usuario:clave@host:puerto/db."
+                "El backend necesita backend.config.json en su carpeta: selecciona el motor de \
+                datos. Crea backend/backend.config.json con {{ \"adapter\": \"postgres\" }}."
             );
             std::process::exit(1);
         }
     };
-    let pool = sqlx::postgres::PgPoolOptions::new()
-        .connect(&url)
-        .await
-        .unwrap_or_else(|error| {
-            eprintln!("No se pudo conectar a la DB del backend (revisa POSTGRES_URL en el .env): {error}");
+    let entrada: serde_json::Value = match serde_json::from_str(&texto) {
+        Ok(entrada) => entrada,
+        Err(error) => {
+            eprintln!("backend.config.json no es JSON válido: {error}");
             std::process::exit(1);
-        });
-    backend::esquema::aplicar_esquema(&pool)
-        .await
-        .unwrap_or_else(|error| {
-            eprintln!("No se pudo aplicar el esquema de la DB del backend: {error}");
+        }
+    };
+    let config = match validar_configuracion(entrada) {
+        Ok(config) => config,
+        Err(mensaje) => {
+            eprintln!("{mensaje}");
             std::process::exit(1);
-        });
-    backend::esquema::registrar_version(&pool)
-        .await
-        .unwrap_or_else(|error| {
-            eprintln!("No se pudo registrar la versión del esquema de la DB del backend: {error}");
+        }
+    };
+    let motor = config.adapter.clone();
+    let almacenamiento: Arc<dyn Almacenamiento> = match resolver(config).await {
+        Ok(almacenamiento) => almacenamiento,
+        Err(mensaje) => {
+            eprintln!("{mensaje}");
             std::process::exit(1);
-        });
+        }
+    };
     let puerto: u16 = std::env::var("BACKEND_PORT")
         .ok()
         .and_then(|valor| valor.parse().ok())
@@ -59,8 +66,8 @@ online y no es opcional. Crea backend/.env con POSTGRES_URL=postgres://usuario:c
             eprintln!("No se pudo abrir el puerto {puerto}: {error}");
             std::process::exit(1);
         });
-    println!("Backend escuchando en http://localhost:{puerto} (adapter postgres del contrato OnlineAdapter, sin auth).");
-    axum::serve(listener, construir_router(pool).into_make_service())
+    println!("Backend escuchando en http://localhost:{puerto} (motor {motor} del contrato OnlineAdapter, sin auth).");
+    axum::serve(listener, construir_router(almacenamiento).into_make_service())
         .with_graceful_shutdown(señal_de_cierre())
         .await
         .unwrap_or_else(|error| {

@@ -1,4 +1,5 @@
-use backend::{construir_router, esquema::aplicar_esquema};
+use backend::almacenamiento::Almacenamiento;
+use backend::{construir_router, registro::{resolver, validar_configuracion}};
 use reqwest::{Client, Method, StatusCode};
 use serde_json::{json, Value};
 use tokio::net::TcpListener;
@@ -10,33 +11,21 @@ struct Entorno {
 
 async fn entorno() -> Entorno {
     let _ = dotenvy::from_filename(concat!(env!("CARGO_MANIFEST_DIR"), "/.env"));
-    let url = std::env::var("POSTGRES_URL").unwrap_or_else(|_| {
-        panic!(
-            "cargo test necesita POSTGRES_URL en backend/.env: es la DB de pruebas de esta \
-             suite y no es opcional. Crea backend/.env con una línea como \
-             POSTGRES_URL=postgres://usuario:clave@localhost:5432/pruebas y verifica que la \
-             DB esté corriendo."
-        )
-    });
-    let pool = sqlx::postgres::PgPoolOptions::new()
-        .max_connections(2)
-        .connect(&url)
+    let texto = std::fs::read_to_string("backend.config.json")
+        .unwrap_or_else(|error| panic!("cargo test necesita backend.config.json: {error}"));
+    let entrada: Value = serde_json::from_str(&texto)
+        .unwrap_or_else(|error| panic!("backend.config.json no es JSON válido: {error}"));
+    let config = validar_configuracion(entrada)
+        .unwrap_or_else(|mensaje| panic!("backend.config.json es inválido: {mensaje}"));
+    let almacenamiento: std::sync::Arc<dyn Almacenamiento> = resolver(config)
         .await
-        .unwrap_or_else(|error| {
-            panic!(
-                "No se pudo conectar a la DB de pruebas (POSTGRES_URL): {error}. Revisa que la \
-                 DB esté corriendo y la URL sea correcta."
-            )
-        });
-    aplicar_esquema(&pool)
-        .await
-        .unwrap_or_else(|error| panic!("No se pudo aplicar el esquema a la DB de pruebas: {error}"));
+        .unwrap_or_else(|mensaje| panic!("no se pudo resolver el motor de datos: {mensaje}"));
     let listener = TcpListener::bind("127.0.0.1:0")
         .await
         .expect("no se pudo reservar un puerto para el servidor de pruebas");
     let direccion = listener.local_addr().expect("no se pudo leer la dirección del servidor");
     tokio::spawn(async move {
-        let _ = axum::serve(listener, construir_router(pool)).await;
+        let _ = axum::serve(listener, construir_router(almacenamiento)).await;
     });
     Entorno {
         base_url: format!("http://{direccion}"),

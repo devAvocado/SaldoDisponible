@@ -1,9 +1,14 @@
+pub mod adapters;
 pub mod api;
 pub mod almacenamiento;
 pub mod errores;
-pub mod esquema;
 pub mod modelos;
+pub mod registro;
 
-pub fn construir_router(pool: sqlx::PgPool) -> axum::Router {
-    api::router(pool)
+use std::sync::Arc;
+
+use almacenamiento::Almacenamiento;
+
+pub fn construir_router(almacenamiento: Arc<dyn Almacenamiento>) -> axum::Router {
+    api::router(almacenamiento)
 }
