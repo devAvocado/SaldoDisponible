@@ -60,14 +60,24 @@ async fn main() {
         .ok()
         .and_then(|valor| valor.parse().ok())
         .unwrap_or(3_002);
+    let secreto_jwt: Option<String> = std::env::var("SUPABASE_JWT_SECRET").ok();
     let listener = tokio::net::TcpListener::bind(("0.0.0.0", puerto))
         .await
         .unwrap_or_else(|error| {
             eprintln!("No se pudo abrir el puerto {puerto}: {error}");
             std::process::exit(1);
         });
-    println!("Backend escuchando en http://localhost:{puerto} (motor {motor} del contrato OnlineAdapter, sin auth).");
-    axum::serve(listener, construir_router(almacenamiento).into_make_service())
+    match &secreto_jwt {
+        Some(_) => println!(
+            "Backend escuchando en http://localhost:{puerto} (motor {motor} del contrato \
+            OnlineAdapter, auth opcional por JWT de Supabase)."
+        ),
+        None => println!(
+            "Backend escuchando en http://localhost:{puerto} (motor {motor} del contrato \
+            OnlineAdapter, sin auth)."
+        ),
+    }
+    axum::serve(listener, construir_router(almacenamiento, secreto_jwt).into_make_service())
         .with_graceful_shutdown(señal_de_cierre())
         .await
         .unwrap_or_else(|error| {

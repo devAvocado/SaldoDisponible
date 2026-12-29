@@ -1,8 +1,11 @@
 use backend::almacenamiento::Almacenamiento;
 use backend::{construir_router, registro::{resolver, validar_configuracion}};
+use jsonwebtoken::{Algorithm, EncodingKey, Header, encode, get_current_timestamp};
 use reqwest::{Client, Method, StatusCode};
 use serde_json::{json, Value};
 use tokio::net::TcpListener;
+
+const SECRETO_PRUEBAS: &str = "secreto-de-pruebas-conformidad";
 
 struct Entorno {
     base_url: String,
@@ -25,12 +28,22 @@ async fn entorno() -> Entorno {
         .expect("no se pudo reservar un puerto para el servidor de pruebas");
     let direccion = listener.local_addr().expect("no se pudo leer la dirección del servidor");
     tokio::spawn(async move {
-        let _ = axum::serve(listener, construir_router(almacenamiento)).await;
+        let _ = axum::serve(listener, construir_router(almacenamiento, Some(SECRETO_PRUEBAS.to_string()))).await;
     });
     Entorno {
         base_url: format!("http://{direccion}"),
         cliente: Client::new(),
     }
+}
+
+fn firmar_jwt(sub: &str) -> String {
+    encode(
+        &Header::new(Algorithm::HS256),
+        &json!({ "sub": sub, "exp": get_current_timestamp() + 3_600 }),
+        &EncodingKey::from_secret(SECRETO_PRUEBAS.as_bytes())
+            .expect("el secreto de pruebas es válido"),
+    )
+    .expect("la firma de la prueba no falla")
 }
 
 impl Entorno {
@@ -49,7 +62,7 @@ impl Entorno {
         };
         let mut peticion = self.cliente.request(metodo, url);
         if let Some(id) = usuario {
-            peticion = peticion.header("X-Usuario-Id", id);
+            peticion = peticion.header("Authorization", format!("Bearer {}", firmar_jwt(id)));
         }
         if let Some(cuerpo) = cuerpo {
             peticion = peticion.json(&cuerpo);

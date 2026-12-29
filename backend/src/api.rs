@@ -15,14 +15,19 @@ use serde_json::{Value, json};
 
 use crate::almacenamiento::Almacenamiento;
 use crate::errores::ErrorPeticion;
+use crate::identidad::resolver_usuario;
 use crate::modelos::{Categoria, Cuenta, IngresoRecurrente, Registro, Subcategoria, Tarjeta};
 
-const CABECERA_USUARIO: &str = "x-usuario-id";
+#[derive(Clone)]
+struct Estado {
+    almacenamiento: Arc<dyn Almacenamiento>,
+    secreto_jwt: Option<String>,
+}
 
-pub fn router(almacenamiento: Arc<dyn Almacenamiento>) -> Router {
+pub fn router(almacenamiento: Arc<dyn Almacenamiento>, secreto_jwt: Option<String>) -> Router {
     Router::new()
         .fallback(atender)
-        .with_state(almacenamiento)
+        .with_state(Estado { almacenamiento, secreto_jwt })
         .layer(from_fn(cors))
 }
 
@@ -36,28 +41,27 @@ async fn cors(request: Request, next: Next) -> Response {
     );
     cabeceras.insert(
         ACCESS_CONTROL_ALLOW_HEADERS,
-        HeaderValue::from_static("Content-Type, X-Usuario-Id"),
+        HeaderValue::from_static("Content-Type, Authorization"),
     );
     respuesta
 }
 
 async fn atender(
-    State(almacenamiento): State<Arc<dyn Almacenamiento>>,
+    State(estado): State<Estado>,
     method: Method,
     uri: Uri,
     headers: HeaderMap,
     body: Bytes,
 ) -> Result<Response, ErrorPeticion> {
-    let ruta = uri.path();
-    let usuario_id: Option<String> = headers
-        .get(CABECERA_USUARIO)
-        .and_then(|valor| valor.to_str().ok())
-        .map(str::to_owned);
-    let usuario_ref = usuario_id.as_deref();
-
     if method == Method::OPTIONS {
         return Ok(StatusCode::NO_CONTENT.into_response());
     }
+
+    let Estado { almacenamiento, secreto_jwt } = estado;
+    let usuario_id = resolver_usuario(&headers, secreto_jwt.as_deref())?;
+    let usuario_ref = usuario_id.as_deref();
+
+    let ruta = uri.path();
 
     let query = uri.query();
 

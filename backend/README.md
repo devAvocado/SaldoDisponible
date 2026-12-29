@@ -2,12 +2,15 @@
 
 Servidor HTTP que expone la semántica del contrato `OnlineAdapter` sobre el
 motor de datos seleccionado por su config propio vía un seam de adapter de DB
-en Rust (hoy Postgres, con su driver propio `sqlx`), **sin auth**: opera como
-`user_id = null`, el caso normal de una sola persona (HU-08). **Cero lógica
-de negocio en el servidor** (regla ⚠️ del monorepo): persiste y rellaya,
-nunca calcula — los cálculos de dinero son client-side en las dos apps y si
-el servidor calculara se duplicarían las reglas ⚠️ y aparecería el bug "dos
-implementaciones calculando distinto el mismo dinero".
+en Rust (hoy Postgres, con su driver propio `sqlx`). El auth es **opcional por
+JWT de Supabase (HU-106)**: con `SUPABASE_JWT_SECRET` configurado y un header
+`Authorization: Bearer <JWT>` válido los datos se acotan por el `sub` del token;
+sin header el servidor opera como `user_id = null`, el caso normal de una sola
+persona (HU-08), intacto. **Cero lógica de negocio en el servidor** (regla ⚠️
+del monorepo): persiste y rellaya, nunca calcula — los cálculos de dinero son
+client-side en las dos apps y si el servidor calculara se duplicarían las
+reglas ⚠️ y aparecería el bug "dos implementaciones calculando distinto el
+mismo dinero".
 
 Coexiste con el relay (`services/relay/`, puerto 3001) en un puerto propio
 (`BACKEND_PORT`, defecto **3002**) hasta la migración de la web (HU-107). El
@@ -34,8 +37,18 @@ backend es Rust standalone: **fuera de los workspaces pnpm y de los gates de
   la validación de entero seguro del lado del servidor (módulo del trait, no
   del adapter). El servidor lo consume de forma genérica; el archivo no conoce
   ningún motor. El `usuario_id` opcional es infraestructura de identidad
-  (header `X-Usuario-Id`, fuera del dominio): `None` significa usar la app sin
-  autenticarse (una sola persona, toda la DB es suya).
+  (fuera del dominio): `None` significa usar la app sin autenticarse (una sola
+  persona, toda la DB es suya).
+- `src/identidad.rs` — resolución de identidad del request (HU-106):
+  `resolver_usuario(headers, secreto)` es una función pura que lee el header
+  `Authorization: Bearer <JWT>`, valida la firma HS256 con el secreto compartido
+  del `.env` y extrae el `sub` del claim. Sin header → anónimo (`None`,
+  exactamente el modo de HU-105); JWT válido con `sub` → ese `usuario_id`;
+  JWT inválido, expirado, malformado, sin `sub` o con secreto no configurado →
+  401 con mensaje de apoyo antes de tocar el almacenamiento (cero escrituras
+  parciales). El crate es `jsonwebtoken` (feature `rust_crypto`); el resto de
+  los defaults de `Validation` no se tocan y solo se apaga `validate_aud` para
+  aceptar los JWT de Supabase (que llevan claim `aud`).
 - `src/adapters/postgres.rs` — el adapter Postgres: todo el SQL de persistencia
   por familia espejado del adapter postgres de TS (`packages/storage/adapters/
   postgres/src/postgres.ts`): upsert LWW de una sola sentencia por registro
@@ -52,23 +65,34 @@ backend es Rust standalone: **fuera de los workspaces pnpm y de los gates de
   deserializer de enteros seguros (rechaza no-enteros con el mensaje exacto
   del adapter) y los enums con sus dominios de `CHECK`.
 - `src/api.rs` — dispatcher único con la superficie HTTP (tabla abajo), CORS
-  manual y el header opcional `X-Usuario-Id`. Recibe el adapter ya resuelto
-  (`Arc<dyn Almacenamiento>`) y no conoce ningún motor concreto.
+  manual y la resolución de identidad por JWT (HU-106): el preflight `OPTIONS`
+  responde 204 **antes** de resolver identidad y cada petición real pasa por
+  `resolver_usuario` antes de tocar el almacenamiento. Recibe el adapter ya
+  resuelto (`Arc<dyn Almacenamiento>`) y el secreto opcional del `.env`; no
+  conoce ningún motor concreto.
 - `src/errores.rs` — mapeo a `{ mensaje }` con los códigos y mensajes
   verbatim del relay y del adapter postgres.
 - `tests/conformidad.rs` — las **20 condiciones** de la suite de conformidad
   online (`conformidadOnlineAdapter`, portadas a Rust con reqwest sobre el
   servidor real en un puerto efímero). El entorno de pruebas resuelve el motor
   por el config propio del backend (igual que el servidor real: valida el
-  config y pide el adapter al `resolver`). ids únicos por condición: la DB de
-  desarrollo es persistente y re-corrible sin reset.
+  config y pide el adapter al `resolver`) y firma los JWT de las condiciones de
+  identidad con un secreto de pruebas fijo (no lee el `.env` del autor). ids
+  únicos por condición: la DB de desarrollo es persistente y re-corrible sin
+  reset.
+- `tests/auth.rs` — los tests del auth de HU-106: positivos (JWT válido estampa
+  la escritura con el `sub` y acota las lecturas; sin header → anónimo ve todo
+  como HU-105) y negativos del rechazo (firma inválida, expirado, malformado,
+  sin `sub`, secreto no configurado → 401 con mensaje de apoyo y **cero
+  escrituras**: tras el 401 el libro sigue vacío), más el preflight `OPTIONS`
+  que responde 204 aun con un `Authorization` inválido.
 - `backend.config.json` — el config propio del backend, commiteable (solo
   `adapter`, sin secretos): `{"adapter": "postgres"}`.
 
 ## Superficie HTTP
 
-Espeja el relay ruta por ruta más dos adiciones (`PUT /registros/<id>` para
-la condición 7 y el header `X-Usuario-Id` para la condición 20):
+Espeja el relay ruta por ruta más dos adiciones (`PUT /registros/<id>` para la
+condición 7 y el auth por JWT de Supabase para la condición 20):
 
 | Ruta | Métodos | Equivalente del contrato |
 |------|---------|--------------------------|
@@ -81,10 +105,27 @@ la condición 7 y el header `X-Usuario-Id` para la condición 20):
 | `/<familia>/<id>` | DELETE | `eliminar*` → 204 |
 
 Errores: 400 (cuerpo no JSON, falta `libroId`, no-entero), 404 (`La ruta
-"<ruta>" no existe en el relay.`), 405 (método incorrecto) y 500 con el
-mensaje de la DB (p. ej. `violates check constraint`). `OPTIONS` responde
-204. El `user_id` viaja como header opcional `X-Usuario-Id` en todas las
-rutas (ausente → `null`, sin validación — la validación de JWT es HU-106).
+"<ruta>" no existe en el relay.`), 405 (método incorrecto), 401 (token de
+sesión inválido — ver la matriz abajo) y 500 con el mensaje de la DB (p. ej.
+`violates check constraint`). `OPTIONS` responde 204. La identidad viaja como
+header opcional `Authorization: Bearer <JWT>` en todas las rutas: ausente →
+modo anónimo (`user_id = null`, sin validación — el caso normal de una sola
+persona); presente → validación HS256 con el secreto del `.env` y acotado por
+el `sub` del claim.
+
+## Matriz de identidad (HU-106)
+
+| Caso | Resultado |
+|------|-----------|
+| Sin header `Authorization` | Anónimo: `user_id = null`, ve todo, escribe sin stamp (exactamente HU-105) |
+| JWT válido con `sub` | Se acota todo al `sub`: solo ve/escribe sus filas |
+| JWT con firma inválida o malformado | 401: "El token de sesión no es válido. Vuelve a iniciar sesión." |
+| JWT expirado | 401: "Tu sesión expiró. Vuelve a iniciar sesión." |
+| JWT válido sin `sub` | 401: "El token de sesión no contiene la identidad del usuario." |
+| Token con secreto no configurado | 401 señalando `SUPABASE_JWT_SECRET` del `.env` (el modo anónimo sigue operando) |
+
+El rechazo siempre ocurre **antes de tocar el almacenamiento**: tras un 401 no
+hay escrituras parciales (verificado por `tests/auth.rs`).
 
 ## Reglas
 
@@ -105,8 +146,12 @@ rutas (ausente → `null`, sin validación — la validación de JWT es HU-106).
   al match del `resolver` en `src/registro.rs` — nada más. La selección de
   motor es ortogonal a la cadena HU-106 a HU-108 (auth, corte de la web y
   mobile online no tocan el adapter de DB ni cambian el código del backend).
-- Sin auth: es self-hosted de una sola persona y el sistema asume que toda la
-  DB es de esa misma persona. El auth (JWT de Supabase) llega con HU-106.
+- El auth es **opcional por JWT de Supabase (HU-106)**: el defecto sigue siendo
+  self-hosted de una sola persona y sin auth el sistema asume que toda la DB es
+  de esa misma persona (modo anónimo intacto). Con el secreto compartido en el
+  `.env`, los JWT de Supabase (HS256) acotan los datos por `sub`; el membership
+  y los libros compartidos (Modo Pareja) son trabajo futuro con pedido
+  explícito, y JWKS/ES256 tampoco (el secreto HS256 es el camino inicial).
 - Dinero entero en minor units por moneda (BIGINT en Postgres); el deserializer
   de enteros seguros rechaza decimales y fuera de rango con el mensaje del
   contrato antes de tocar la DB.
@@ -115,9 +160,9 @@ rutas (ausente → `null`, sin validación — la validación de JWT es HU-106).
 ## Comandos
 
 - Build (funciona con la DB apagada): `cargo build`.
-- Tests (requieren la DB de desarrollo, ver abajo): `cargo test` — 37
-  condiciones (17 unitarios del lib + 20 de conformidad).
-- Solo los unitarios puros (sin DB): `cargo test --lib`.
+- Tests (requieren la DB de desarrollo, ver abajo): `cargo test` — **56**
+  condiciones (27 unitarios del lib + 20 de conformidad + 9 de auth).
+- Solo los unitarios puros (sin DB): `cargo test --lib` — 27 condiciones.
 - Ejecutar: `cargo run` (lee el `.env` y `backend.config.json` desde la
   carpeta; `BACKEND_PORT` defecto 3002).
 
@@ -138,7 +183,25 @@ Y en `backend/.env`:
 ```
 POSTGRES_URL=postgres://postgres:dev@localhost:5434/sd_backend
 BACKEND_PORT=3002
+SUPABASE_JWT_SECRET=<valor>
 ```
+
+`SUPABASE_JWT_SECRET` es opcional: sin él el backend arranca en modo anónimo
+(sin auth) y cualquier token se rechaza con el mensaje que señala la variable.
+
+## Secreto del stack Supabase local (paso local del autor, no commiteado)
+
+Para que los JWT que emite el stack local de Supabase validen contra el
+backend, el secreto debe ser **el mismo** en las dos partes (procedimiento
+confirmado por búsqueda web; issue supabase/cli#4726 para el contexto de JWKS):
+
+1. En la sección `[auth]` de `supabase/config.toml` (gitignoreado): fijar
+   `jwt_secret = "env(SUPABASE_JWT_SECRET)"`.
+2. En `supabase/.env` del stack: agregar `SUPABASE_JWT_SECRET=<valor>` con el
+   **mismo valor** que el `backend/.env`.
+
+Los dos archivos están gitignoreados y no se commitean; el repo solo versiona
+la plantilla `backend/.env.example` con el nombre de la variable.
 
 ## Notas
 
@@ -148,9 +211,10 @@ BACKEND_PORT=3002
   la suite de conformidad del adapter SQLite en `AGENTS.md`). Caveat aceptado:
   la suite TS no se corre literalmente contra el backend (eso exigiría un
   adapter cliente HTTP de TS, que es trabajo de HU-108).
-- La sustitución del relay se cierra con HU-106 (auth), HU-107 (corte de la
-  web y jubilación del relay) y HU-108 (mobile online opcional); el seam de
-  adapter de DB que las precede ya está entregado (HU-109) y ninguna toca el
-  adapter ni el código del servidor.
+- La sustitución del relay se cierra con HU-107 (corte de la web y jubilación
+  del relay) y HU-108 (mobile online opcional); el auth por JWT ya está
+  entregado (HU-106) y el seam de adapter de DB que las precede también (HU-109):
+  ninguna toca el adapter ni el código del servidor más allá de la superficie
+  HTTP.
 - TLS queda fuera de alcance (hoy HTTP en localhost; responsabilidad del
   autor al desplegar).
