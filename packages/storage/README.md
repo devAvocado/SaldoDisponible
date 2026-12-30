@@ -244,9 +244,11 @@ cada sección lleva el nombre del adapter y opciones no sensibles.
   cambios de protocolo (el backend espeja ruta por ruta y mensaje por mensaje al
   relay). Los adapters de driver `mongo` y `mssql` quedan diferidos como opción
   futura de conexión directa self-hosted con sus caveats — en la web es imposible
-  desde un navegador. El config raíz del repo lleva `online: postgres`, pero
-  mobile aún no lo consume: sigue 100% offline (la opción online de mobile es
-  HU-108).
+  desde un navegador. El config raíz del repo lleva `online.adapter: "backend"`
+  (renombrado de `postgres` con HU-108, corte 4): mobile lo consume desde HU-108,
+  opt-in por `EXPO_PUBLIC_BACKEND_URL` del `.env` (sin la URL queda 100% offline
+  sin crashear, AC1 de HU-101 y de HU-108); la web habla con el backend vía su
+  propio `BACKEND_URL` y no pasa por este config.
 - **Cero secretos**: la validación rechaza cualquier clave que no sea `adapter`
   u `opciones`, ni al nivel del config ni dentro de una sección. Las
   credenciales de las DB las lee el adapter del `.env`; la plantilla sin valores

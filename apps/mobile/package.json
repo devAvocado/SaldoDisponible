@@ -8,6 +8,7 @@
     "@saldo-disponible/design-tokens": "workspace:*",
     "@saldo-disponible/domain": "workspace:*",
     "@saldo-disponible/storage": "workspace:*",
+    "@saldo-disponible/storage-adapter-backend": "workspace:*",
     "@saldo-disponible/storage-adapter-sqlite": "workspace:*",
     "@supabase/supabase-js": "2.120.1",
     "expo": "58.1.4",

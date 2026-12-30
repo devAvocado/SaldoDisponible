@@ -202,6 +202,9 @@ importers:
       '@saldo-disponible/storage':
         specifier: workspace:*
         version: link:../../packages/storage
+      '@saldo-disponible/storage-adapter-backend':
+        specifier: workspace:*
+        version: link:../../packages/storage/adapters/backend
       '@saldo-disponible/storage-adapter-sqlite':
         specifier: workspace:*
         version: link:../../packages/storage/adapters/sqlite

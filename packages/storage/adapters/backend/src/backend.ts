@@ -330,7 +330,17 @@ class BackendOnlineAdapter implements OnlineAdapter {
   }
 
   async push(registros: readonly Registro[]): Promise<ResultadoPush[]> {
-    const respuesta = await this.pedir('POST', '/registros', {}, registros.map(aRegistro), TEXTO_PUSH);
+    const primero = registros[0];
+    if (primero === undefined) {
+      return [];
+    }
+    const respuesta = await this.pedir(
+      'POST',
+      '/registros',
+      { libroId: primero.libroId },
+      registros.map(aRegistro),
+      TEXTO_PUSH,
+    );
     const filas = respuesta.cuerpo as readonly { readonly registroId: string; readonly aplicado: boolean }[];
     return filas.map((fila) => ({ registroId: fila.registroId, aplicado: fila.aplicado }));
   }
@@ -351,7 +361,7 @@ class BackendOnlineAdapter implements OnlineAdapter {
   }
 
   async guardarCuenta(cuenta: Cuenta): Promise<void> {
-    await this.pedir('POST', '/cuentas', {}, aCuenta(cuenta), textoGuardar('la cuenta'));
+    await this.pedir('POST', '/cuentas', { libroId: cuenta.libroId }, aCuenta(cuenta), textoGuardar('la cuenta'));
   }
 
   async obtenerCuentasPorLibro(libroId: string): Promise<Cuenta[]> {
@@ -365,7 +375,7 @@ class BackendOnlineAdapter implements OnlineAdapter {
   }
 
   async guardarTarjeta(tarjeta: Tarjeta): Promise<void> {
-    await this.pedir('POST', '/tarjetas', {}, aTarjeta(tarjeta), textoGuardar('la tarjeta'));
+    await this.pedir('POST', '/tarjetas', { libroId: tarjeta.libroId }, aTarjeta(tarjeta), textoGuardar('la tarjeta'));
   }
 
   async obtenerTarjetasPorLibro(libroId: string): Promise<Tarjeta[]> {
@@ -379,7 +389,13 @@ class BackendOnlineAdapter implements OnlineAdapter {
   }
 
   async guardarIngresoRecurrente(serie: IngresoRecurrente): Promise<void> {
-    await this.pedir('POST', '/ingresos-recurrentes', {}, aIngresoRecurrente(serie), textoGuardar('el ingreso recurrente'));
+    await this.pedir(
+      'POST',
+      '/ingresos-recurrentes',
+      { libroId: serie.libroId },
+      aIngresoRecurrente(serie),
+      textoGuardar('el ingreso recurrente'),
+    );
   }
 
   async obtenerIngresosRecurrentesPorLibro(libroId: string): Promise<IngresoRecurrente[]> {
@@ -393,7 +409,7 @@ class BackendOnlineAdapter implements OnlineAdapter {
   }
 
   async guardarCategoria(categoria: Categoria): Promise<void> {
-    await this.pedir('POST', '/categorias', {}, aCategoria(categoria), textoGuardar('la categoría'));
+    await this.pedir('POST', '/categorias', { libroId: categoria.libroId }, aCategoria(categoria), textoGuardar('la categoría'));
   }
 
   async obtenerCategoriasPorLibro(libroId: string): Promise<Categoria[]> {
@@ -407,7 +423,13 @@ class BackendOnlineAdapter implements OnlineAdapter {
   }
 
   async guardarSubcategoria(subcategoria: Subcategoria): Promise<void> {
-    await this.pedir('POST', '/subcategorias', {}, aSubcategoria(subcategoria), textoGuardar('la subcategoría'));
+    await this.pedir(
+      'POST',
+      '/subcategorias',
+      { libroId: subcategoria.libroId },
+      aSubcategoria(subcategoria),
+      textoGuardar('la subcategoría'),
+    );
   }
 
   async obtenerSubcategoriasPorLibro(libroId: string): Promise<Subcategoria[]> {

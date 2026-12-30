@@ -1,19 +1,23 @@
 # mobile
 
-App Expo (React Native). Híbrida offline-first: las escrituras van a SQLite
-local y se pushea al server cuando hay conexión; pull al abrir/entrar a primer
-plano. Hoy mobile es 100% offline por construcción: resuelve solo el adapter
-local (config hardcodeado sin sección `online` y única fábrica SQLite
-registrada). El config raíz del repo lleva `online: postgres` pero mobile aún
-no lo consume (AC6 de HU-101 pendiente, documentada en el backlog): el camino
-online del móvil vía el API del backend Rust es trabajo futuro (HU-108). El
-relay delgado (`services/relay/`) ya jubiló y se eliminó outright (HU-107).
+App Expo (React Native). Híbrida offline-first: las escrituras van siempre a
+SQLite local y, con señal, se sincronizan con el API del backend Rust (push de
+la cola de cambios / pull desde `last_synced_at` al abrir/entrar a primer
+plano). El camino online es **opt-in** (HU-108, cerrada dic 30 2026): el config
+raíz del repo lleva una sección `online` (`online.adapter: "backend"`), pero
+mobile solo resuelve el adapter del backend si el `.env` tiene
+`EXPO_PUBLIC_BACKEND_URL`; sin la URL, mobile queda 100% offline (la sección se
+ignora, sin crashear). El camino online de las dos apps es el backend Rust (la
+web lo habla desde HU-107); el relay delgado (`services/relay/`) ya jubiló y se
+eliminó outright (HU-107). El sync es de una sola persona entre sus dispositivos;
+el Modo Pareja (UI por zonas, avisos de conflicto) es futuro (HU-76+).
 
 ## Qué contiene
 
 - `src/app/` — rutas de **expo-router** (la navegación de toda la app):
-  `_layout.tsx` (Stack con las pantallas, restauración de sesión al entrar a
-  primer plano y `userInterfaceStyle: "automatic"`), `index.tsx` (lista de
+  `_layout.tsx` (Stack con las pantallas, restauración de sesión y el ciclo de
+  sync al entrar a primer plano — HU-108 — y `userInterfaceStyle: "automatic"`),
+  `index.tsx` (lista de
   cuentas con totales por moneda del dominio y estimación anual como texto de
   apoyo, ⚠️ informativa; cada tarjeta es tappable y abre la edición de su cuenta
   con `/cuenta?id=…` — HU-103; al entrar a primer plano corre el generador de
@@ -77,15 +81,35 @@ relay delgado (`services/relay/`) ya jubiló y se eliminó outright (HU-107).
   sesión en SQLite.
 - `types/globales.d.ts` — declaración de `process.env` y del módulo del polyfill
   (su exports map no trae tipos).
-- `.env.example` — nombres de las variables de Supabase (URL + anon key); el
-  `.env` real está gitignoreado y nunca se commitea.
-- `src/storage.ts` — wiring del storage del móvil: resuelve el adapter vía el
-  registry del dominio con la fábrica `crearSqliteLocalStore` del subpath `/expo`
-  del adapter SQLite (libro fijo `personal`, ids nuevos generados con
-  `nuevaId()`). El config que valida es hardcodeado y solo lleva `local` (sin
-  sección `online`), así que la app es 100% offline sin importar el config raíz
-  del repo (que sí lleva `online: postgres`; mobile no lo consume aún, AC6 de
-  HU-101 pendiente en el backlog).
+- `.env.example` — nombres de las variables de Supabase (URL + anon key) y de
+  `EXPO_PUBLIC_BACKEND_URL`; el `.env` real está gitignoreado y nunca se
+  commitea.
+- `src/storage.ts` — wiring del storage del móvil: lee el `storage.config.json`
+  raíz del repo (Metro lo empaca vía `watchFolders` de `metro.config.js`) y
+  resuelve los adapters vía el registry del dominio. El local es siempre
+  `crearSqliteLocalStore` del subpath `/expo` del adapter SQLite (libro fijo
+  `personal`, ids nuevos generados con `nuevaId()`). El online es **opt-in**
+  (HU-108): la fábrica `crearBackendAdapter` de
+  `@saldo-disponible/storage-adapter-backend` se registra solo si el `.env`
+  tiene `EXPO_PUBLIC_BACKEND_URL` — sin la URL, `resolverAdapters` resuelve solo
+  `local` y mobile queda 100% offline (AC1 de HU-101 y de HU-108, sin crashear).
+  La fábrica recibe `urlBase` y `obtenerToken` del servicio de auth (sin sesión
+  el token es `null` y el backend opera como `user_id = null`, el caso normal de
+  una sola persona).
+- `src/sync.ts` — ciclo de sync con el backend (HU-108): fire-and-forget desde
+  el listener de AppState en `_layout.tsx`, sin bloquear ninguna escritura
+  personal (regla ⚠️ §11.5). Guard `cicloEnCurso` contra solapamientos y
+  no-op puro si no hay adapter online (sin `EXPO_PUBLIC_BACKEND_URL`). Orden del
+  ciclo: generador de ingresos vencidos → push de la cola derivada del store
+  (`obtenerCambiosDesde` contra la marca del libro) → `ultimoCambioEn` del
+  servidor (valor autoritativo de la marca, §11.5) → pull desde la marca y
+  guardado LWW registro por registro → la marca se actualiza **solo tras el
+  ciclo exitoso**. La marca `last_synced_at` por libro vive en la clave
+  `sd:lastSyncedAt:<libroId>` del `localStorage` del polyfill
+  `expo-sqlite/localStorage/install`: sin tocar el store ni el contrato
+  (condición 7 de conformidad, el manejo de sync es del lado del cliente). Los
+  fallos se muestran con `Alert.alert` con el mensaje del adapter cliente
+  (texto de apoyo por familia) y se reintentan en el siguiente primer plano.
 - `src/dinero.ts` — `formatearDinero(monto)` (presentación de `Money` en ₡/$ sin
   lógica de negocio) y `parsearMonto(texto, moneda)` (texto del usuario a entero
   de minor units: colones enteros, dólares en centavos; rechazo de decimales en
@@ -103,7 +127,14 @@ relay delgado (`services/relay/`) ya jubiló y se eliminó outright (HU-107).
   los registros del libro una vez y **salta las instancias ya persistidas**,
   así editar una serie solo afecta las instancias futuras y las ya generadas
   conservan sus datos tal como se guardaron. Se corre al entrar a primer plano
-  (sin scheduler en background, mismo patrón que los aportes automáticos).
+  y desde HU-108 también dentro del ciclo de sync (`src/sync.ts`), antes del
+  push: las instancias nuevas entran en la cola del ciclo y las llamadas
+  directas de las pantallas quedan como no-ops por idempotencia (ids
+  deterministas + LWW). Sin scheduler en background, mismo patrón que los
+  aportes automáticos.
+- `metro.config.js` — appendea la raíz del monorepo a `watchFolders` de la
+  config por defecto de Expo: ahí viven el `storage.config.json` que lee
+  `src/storage.ts` y los paquetes workspace que consumes (HU-108).
 - `eslint.config.js` — config flat de ESLint de Expo (`eslint-config-expo`) con
   `dist/` ignorado; deps exactas en `devDependencies`. Corre con
   `npx expo lint` (script `pnpm lint`), parte del gate de mobile junto con el
@@ -186,11 +217,47 @@ alcanza con una dirección de la red, no con loopback:
 - El web se queda con `127.0.0.1` (el navegador vive en la misma máquina y esa
   dirección es más estable que la IP DHCP).
 
+## Probar el camino online en dispositivo real con el backend
+
+El backend corre en la máquina de desarrollo y el teléfono solo lo alcanza con
+una dirección de la LAN, no con loopback (mismo problema que el stack de
+Supabase de la sección anterior, misma solución):
+
+- Levantar la DB de desarrollo si está detenida (`docker start sd-backend-dev`;
+  para crearla desde cero: `docker run -d --name sd-backend-dev -e
+  POSTGRES_PASSWORD=dev -p 5434:5432 postgres:17-alpine`). El `.env` del
+  backend ya apunta a ella
+  (`POSTGRES_URL=postgres://postgres:dev@localhost:5434/sd_backend`) y el
+  puerto es `BACKEND_PORT` (defecto 3002).
+- Correr el backend con `cargo run` desde `backend/` (lee `.env` y
+  `backend.config.json` del CWD). Sin `SUPABASE_JWT_SECRET` en el `.env` el
+  backend opera como `user_id = null` (modo anónimo, una sola persona): es el
+  caso normal del smoke y no requiere auth.
+- En el `.env` de mobile fijar `EXPO_PUBLIC_BACKEND_URL=http://<IP-LAN>:3002`
+  (la IP se obtiene con `hostname -I`, ignorando los bridges `172.x` de Docker;
+  la IP es DHCP y puede cambiar). **Reiniciar el dev server tras editar el
+  `.env`** (Ctrl+C y `pnpm start`): las variables `EXPO_PUBLIC_*` se inlinean
+  en el bundle al arrancar Metro y el hot reload solo no las toma.
+- Flujo del smoke: registrar un gasto **sin señal** (queda escrito en SQLite
+  local y en la cola del ciclo) → reconectar la señal y entrar a primer plano
+  → el ciclo pushea la cola; el dato aparece en el backend y lo pullan los
+  demás dispositivos de la misma persona (verificar con un segundo Expo Go o
+  consultando la DB). El aviso de conflicto de datos conjuntos de Modo Pareja
+  (§11.6) no existe todavía: es futuro (HU-76+) y el sync actual es de una sola
+  persona entre sus dispositivos, con LWW por registro sin aviso de
+  sobreescritura.
+- Smoke negativo (AC1): sin `EXPO_PUBLIC_BACKEND_URL` en el `.env` de mobile la
+  app corre 100% offline sin crashear y el ciclo de sync es un no-op puro.
+
 ## Contrato / interfaz pública
 
 - Consume el dominio con `@saldo-disponible/domain`, el auth con
-  `@saldo-disponible/auth` y la línea gráfica con `@saldo-disponible/design-tokens`
-  (todos workspace `workspace:*`).
+  `@saldo-disponible/auth`, la línea gráfica con `@saldo-disponible/design-tokens`
+  y el storage con `@saldo-disponible/storage`,
+  `@saldo-disponible/storage-adapter-sqlite` y
+  `@saldo-disponible/storage-adapter-backend` (todos workspace `workspace:*`).
+  La dep del adapter backend es la única que entró con HU-108: cero deps de
+  runtime nuevas de npm y cero libs con código nativo que rompan Expo Go.
 - Correr la app: `npx expo start` (o `pnpm start`).
 
 ## Qué NO va aquí

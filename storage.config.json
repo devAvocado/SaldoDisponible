@@ -3,6 +3,6 @@
     "adapter": "sqlite"
   },
   "online": {
-    "adapter": "postgres"
+    "adapter": "backend"
   }
 }

@@ -58,6 +58,13 @@ El adapter espeja el wire del backend (`backend/src/modelos.rs`, autoritativo):
   camelCase `{ registroId, aplicado }`. `guardar`: `PUT /registros/<id>` con el
   objeto único (respuesta 204). `pull`: siempre envía `desde` (incluso
   `desde=0`); `obtenerPorLibro` no lo envía.
+- Query `libroId`: todas las rutas de una sola sección (`/registros`,
+  `/ultimo-cambio` y las 5 familias) lo llevan en el query, porque el backend
+  (`backend/src/api.rs`) lo exige antes de despachar el método. En los POST el
+  valor es el `libroId` de la entidad guardada (el upsert usa el `libroId` de
+  cada registro del body, no el del query) o el del primer registro del lote
+  en `push`; un lote vacío no hace ninguna solicitud y devuelve `[]`. Las rutas
+  con id (`/registros/<id>`, `/familia/<id>`) no lo llevan.
 
 ## Mapeo de errores
 

@@ -681,7 +681,9 @@ eliminó outright** (`services/relay/` completo y el glob `services/*` de
 **backend Rust** (`backend/`, HU-105 + auth de HU-106), que expone la misma superficie
 HTTP ruta por ruta y mensaje por mensaje (cero cambios de protocolo, AC1 de HU-107); la
 web habla con él vía `BACKEND_URL` del `.env`. La AC6 de esta HU (mobile no consume la
-sección `online`) queda abierta y la cubre **HU-108**.
+sección `online`) se cerró con **HU-108** (entregada dic 30 2026): mobile consume la sección
+vía el adapter cliente del backend, opt-in por `EXPO_PUBLIC_BACKEND_URL` del `.env` (sin la
+URL queda 100% offline sin crashear).
 
 **Criterios de aceptación**
 - [x] La web persiste vía el API HTTP del relay a través de `ServicioDatos`: el cliente habla HTTP y el relay envuelve el puerto `OnlineAdapter` (pull "desde timestamp" y push idempotente por registro sin transacciones multi-registro, condición 6 del contrato).
@@ -689,7 +691,7 @@ sección `online`) queda abierta y la cubre **HU-108**.
 - [x] La suite de conformidad online (20 condiciones, `conformidadOnlineAdapter`) pasa contra Postgres real en `pnpm test:integration` (33/33: 9 de SQLite + 24 online), incluido el guard LWW por `actualizadoEn` y la allow-list de columnas de `tarjetas` (nunca números de tarjeta ni CVV).
 - [x] Sin sesión de Supabase el cliente opera como `user_id = null`: la web se usa online sin login (contrato ya cubierto por la suite y por HU-08). El relay no tenía autenticación (self-hosted); la validación de JWT ya llegó con el backend Rust (HU-106, entregada dic 28 2026: JWT opcional vía `SUPABASE_JWT_SECRET`; sin header el backend opera como anónimo `user_id = null`).
 - [x] Las cuentas de la web pasan de estado en memoria a persistencia: `estado-memoria.ts` eliminado y la nota transicional del `apps/web/README.md` y la de reworkabilidad de los specs de `apps/web/e2e/README.md` se resuelven en la misma edición.
-- [ ] La sección `online` (opcional) del `storage.config.json` del móvil apunta al mismo adapter cliente del API (push/pull de sync); sin la sección el móvil sigue 100% offline sin cambios. *Pendiente (documentado en el cierre): la sección `online: postgres` existe en el config raíz pero mobile no la consume — `apps/mobile/src/storage.ts` inyecta solo `local: sqlite`. El adapter cliente de mobile (cola de cambios + push/pull contra el API) es trabajo propio del futuro — lo cubre **HU-108** (Sprint 3, máxima prioridad por pedido del autor).*
+- [x] La sección `online` (opcional) del `storage.config.json` del móvil apunta al mismo adapter cliente del API (push/pull de sync); sin la sección el móvil sigue 100% offline sin cambios. *Cerrada con **HU-108** (entregada dic 30 2026): la sección del config raíz es `online.adapter: "backend"` y mobile la consume opt-in por `EXPO_PUBLIC_BACKEND_URL` del `.env` — sin la URL, `apps/mobile/src/storage.ts` valida un config **sin** la sección `online` y la app queda 100% offline sin crashear (AC1 de HU-108); el ciclo de sync corre al entrar a primer plano.*
 
 *Traza: AGENTS.md "Arquitectura de almacenamiento" y "OnlineAdapter: multi-DB + auth" y "Dinero" (enteros por moneda); decisión del autor (dic 2026, opción C: etapar): el adapter postgres + relay fue el camino online en su momento y el backend Rust (HU-105 a HU-107, ya entregados) lo sustituyó con su auth — el relay jubiló y se eliminó en HU-107 (dic 28 2026).*
 
@@ -1962,7 +1964,8 @@ README de auth: HttpOnly requiere intermediario servidor, no existe en la arquit
 > postgres (HU-101, entregada); el backend Rust lo sustituye con su propio auth.**
 > **Actualización (dic 28 2026, HU-107 entregada): el corte ya ocurrió — el camino online
 > de las apps es el backend Rust (`backend/`, con el auth de HU-106 y el seam de HU-109) y
-> el relay se eliminó outright; de la cadena solo queda HU-108 (mobile online opcional).**
+> el relay se eliminó outright; de la cadena solo queda HU-108 (mobile online opcional,
+> entregada dic 30 2026: cadena completa, AC6 de HU-101 cerrada).**
 > **Pedido del autor (dic 2026): la HU-105 original se partió en 4 historias por INVEST y
 > entran al Sprint 3 con máxima prioridad**, en el orden de dependencias: HU-105 (backend
 > tonto sin auth) → HU-106 (auth Supabase) → HU-107 (corte de la web y jubilación del
@@ -2181,8 +2184,9 @@ entregada).*
 > `pnpm test:integration` (33/33), `pnpm test:ui` (30/30 en 8 specs) y `cargo test` en
 > `backend/` (**56/56**: 27 del lib, 9 de auth de HU-106 y 20 de conformidad). Los counts
 > de las suites TS no cambian (esta HU no toca dominio, storage ni adapters). Pendiente:
-> la opción online de mobile es **HU-108** (la AC6 de HU-101 queda abierta) y la
-> divergencia de HU-103 (web borra cuentas sin confirmación) se redacta como vigente.
+> la divergencia de HU-103 (web borra cuentas sin confirmación) se redacta como vigente. La
+> opción online de mobile se cerró con **HU-108** (entregada dic 30 2026, que cierra la AC6
+> de HU-101): la cadena de sustitución del relay quedó completa.
 
 ---
 
@@ -2192,37 +2196,39 @@ entregada).*
 sincronización de mis datos con el backend, **para** sincronizar entre mis dispositivos y
 más adelante compartir, sin que lo local-first dependa nunca de la conexión.
 
-Depende de HU-105 (y de HU-106 para datos con identidad). **Cierra la AC6 de HU-101**
-(hoy mobile no consume la sección `online`).
+Dependía de HU-105 (y de HU-106 para datos con identidad). **Cerró la AC6 de HU-101**
+(mobile ya consume la sección `online` desde esta HU, opt-in por URL del backend).
 
 **Criterios de aceptación**
-- [ ] Mobile sigue local-first: sin la sección `online` en `storage.config.json` la app
+- [x] Mobile sigue local-first: sin la sección `online` en `storage.config.json` la app
   funciona 100% offline (comportamiento de hoy, intacto); con la sección, consume la API
   del backend.
-- [ ] Adapter cliente de sync: pull "desde timestamp" al abrir/entrar a primer plano
+- [x] Adapter cliente de sync: pull "desde timestamp" al abrir/entrar a primer plano
   (contra el `last_synced_at` del cliente) y push de la cola de cambios derivada con
   `obtenerCambiosDesde`, idempotente por registro.
-- [ ] El adapter cliente pasa la suite del contrato del lado del cliente (las mismas
+- [x] El adapter cliente pasa la suite del contrato del lado del cliente (las mismas
   condiciones de conformidad sobre el camino HTTP del cliente).
-- [ ] Las escrituras offline no bloquean el flujo personal: se encolan y se push al
+- [x] Las escrituras offline no bloquean el flujo personal: se encolan y se push al
   reconectar; el manejo de sync (cola, `last_synced_at`, avisos) vive en el adapter
   cliente, no en el store (regla del contrato).
-- [ ] Scope acotado: es el sync de **una sola persona entre sus dispositivos**. El Modo
+- [x] Scope acotado: es el sync de **una sola persona entre sus dispositivos**. El Modo
   Pareja (estados de sync por scope, banner y avisos de conflicto) es futuro (HU-76+) y
   **no es AC de esta HU** — la cola y el `last_synced_at` son la base que reutilizará.
 
 **Split de implementación (aprobado por el autor dic 29 2026):** 4 cortes en orden, cada
 uno verde y commiteable por separado (el autor commitea; la IA entrega el comando listo por
 corte con la convención `ADD/UPDATE/DELETE/CREATE + objetivo`). El detalle completo está en
-`planhu108.md` y `historiahu108.md` (standalone, sin tocar este archivo a mitad de fase;
-la actualización de estado de esta entrada ocurre solo en el cierre):
+`planhu108parte3.md`, `planhu108parte4.md` y `historiahu108.md` (standalone, sin tocar este
+archivo a mitad de fase; la actualización de estado de esta entrada ocurre solo en el
+cierre):
 
 1. **Corte 1 · Auth (`packages/auth`)** — accessor `obtenerToken(): Promise<string | null>`
    en el servicio de auth: el `access_token` de la sesión activa para el header
    `Authorization: Bearer <JWT>` del adapter cliente; sin sesión activa devuelve `null` y el
    backend opera como `user_id = null` (modo anónimo, el caso normal de una sola persona).
-   Prerequisito del camino con identidad. *Estado: aplicado sin commitear (ver `avance.md`);
-   su verificación queda bloqueada por el draft del adapter que rompe `pnpm -r build`.*
+   Prerequisito del camino con identidad. *Estado: cerrado — aplicado y commiteado en
+   `925dd93` (junto al corte 2); su verificación quedó desbloqueada con el corte 2 y verde
+   en el gate completo del cierre.*
 2. **Corte 2 · Adapter cliente (`packages/storage/adapters/backend/`)** — workspace
    `@saldo-disponible/storage-adapter-backend` con el adapter `OnlineAdapter` sobre HTTP con
    `fetch` nativo de Expo Go (**cero deps nuevas**) contra el API del backend Rust: mapeo 1:1
@@ -2259,8 +2265,64 @@ Fuera de alcance del split (no son cortes): Modo Pareja (HU-76+, decisiones ya t
 con el backend desde HU-107) y **cero cambios de código en `backend/`** (la HU solo lo
 ejecuta con `cargo test` y lo consume por primera vez desde TS).
 
-*Traza: AC6 pendiente de HU-101; AGENTS.md "Arquitectura de almacenamiento" (mobile
-híbrido offline-first, push/pull cuando hay conexión).*
+> **Cierre (dic 30 2026): las 5 AC cumplidas y el gate completo en verde.** Los cortes 1 y
+> 2 commiteados en `925dd93`; los cortes 3 y 4 aplicados y verdes, pendientes del commit del
+> autor (un commit por corte). Gate en el orden obligatorio: `pnpm -r build` ✓,
+> `pnpm -r test` **168/168** (dominio 36, design-tokens 8, storage/registry 12, SQLite 35,
+> postgres 28, adapter backend 11, auth 36, web 2), `pnpm check:secretos` ✓, `npx expo lint`
+> ✓, `npx tsc --noEmit` ✓ en mobile, integration **61/61** (9 SQLite + 24 PG + 28
+> backend-http) y `pnpm test:ui` **30/30** en 8 specs. Caveats del gate en esta máquina: la
+> integration corre los 3 archivos en paralelo y bajo carga falla por carreras de
+> port-publish de Docker — **entornamental, no una regresión**; la evidencia válida es la
+> ejecución secuencial de los 3 archivos (61/61, exit 0). El `globalSetup` del E2E levanta el
+> stack Supabase local (solo el spec de auth lo requiere). `cargo test` en `backend/`
+> **56/56** en verde.
+>
+> **Verificación por mutación con evidencia rojo/verde y restauración:** (a) corte 3 — la
+> mutación sobre el fix del pull (`desde: desdeTimestamp` del adapter cliente) deja rojo el
+> test unitario 5 del adapter backend (`packages/storage/adapters/backend/test/backend.test.ts`),
+> capturada y restaurada. (b) Desviación documentada del plan: la mutación sobre el mismo fix
+> **no** la detecta la integration porque sus pulls usan `desde: 0` en todas las condiciones;
+> el detector real es el test unitario del adapter. La mutación se ejecutó sobre el detector
+> real y se restauró (la integration re-verificada verde tras la restauración).
+>
+> **Qué se entregó por corte:** corte 1 — `obtenerToken()` del servicio de auth (el
+> `access_token` de la sesión para el header `Authorization: Bearer`; sin sesión `null` y el
+> backend opera como `user_id = null`). Corte 2 — `@saldo-disponible/storage-adapter-backend`:
+> adapter `OnlineAdapter` sobre `fetch` nativo de Expo Go (cero deps de runtime nuevas en
+> mobile), mapeo 1:1 de las rutas del contrato, fábrica `crearBackendAdapter` con firma de
+> registry, transporte falso inyectable y errores HTTP mapeados a texto de apoyo (verbatim
+> solo con `/entero/` y `/check constraint/i`). Corte 3 — `test/backend-http.test.ts`: las 20
+> condiciones de conformidad del contrato del lado TS **corridas literalmente contra el
+> backend real** en Docker + las 8 del camino HTTP (AC3). Corte 4 — cableado de mobile:
+> `storage.config.json` raíz con `online.adapter: "backend"` (renombrado de `postgres`),
+> Metro `watchFolders` con la raíz del monorepo, guard de AC1 (sin `EXPO_PUBLIC_BACKEND_URL`
+> el config se valida **sin** la sección `online` y la app queda 100% offline sin crashear),
+> `src/sync.ts` con el ciclo generador de ingresos vencidos → push de la cola → pull desde
+> `last_synced_at` → marca solo tras ciclo exitoso (trigger en AppState `active`,
+> fire-and-forget; fallos con `Alert.alert` de texto de apoyo por familia y reintento en el
+> siguiente primer plano), `last_synced_at` por libro con la clave `sd:lastSyncedAt:<libroId>`
+> respaldada por el polyfill `expo-sqlite/localStorage/install`, y cero cambios de esquema
+> del store SQLite (sin migración v6): el manejo de sync vive en el adapter cliente y
+> `sync.ts`, **no en el store** (AC4).
+>
+> **Reglas ⚠️ preservadas:** el dinero sigue entero en minor units por moneda ₡/$ en todo el
+> camino (round-trip de montos mayores a 2³¹ verificado por la integration del corte 3); el
+> aviso de conflicto de datos conjuntos de `Features.md` §11.6 (Modo Pareja) **no se
+> implementa** — es futuro (HU-76+) con las decisiones ya tomadas en `AGENTS.md`; el LWW por
+> registro del contrato se mantiene tal cual y la cola de cambios es la base que reutilizará
+> el Modo Pareja. El fetch de rates de cambio y la web quedan fuera de alcance (cero cambios).
+>
+> **Pendiente del autor:** el smoke manual del camino online en dispositivo real con el
+> backend (procedimiento completo en `apps/mobile/README.md`: DB `sd-backend-dev` en puerto
+> 5434, `POSTGRES_URL` del `backend/.env`, `EXPO_PUBLIC_BACKEND_URL` a la IP de la LAN,
+> reiniciar el dev server tras editar el `.env`, y el smoke negativo sin URL = no-op offline).
+
+*Traza: cierra la AC6 de HU-101 (entregada); `AGENTS.md` "Arquitectura de almacenamiento"
+(mobile híbrido offline-first, push/pull cuando hay conexión), "OnlineAdapter: multi-DB +
+auth" y "Dinero" (enteros por moneda). Documentación al día en la misma edición:
+`apps/mobile/README.md`, `README.md` raíz, `packages/storage/README.md`,
+`packages/integration-tests/README.md`, `backend/README.md` y esta entrada.*
 
 ---
 
@@ -2368,7 +2430,7 @@ el código del backend.*
 | HU-07 (auth Supabase): edge case de sesión sin sesión activa en el login | HU-94 (⏳ futuro). El fix del adapter y su cobertura de tests ya están aplicados en el repo; la historia queda para el registro formal |
 | Pedido del autor (dic 2026): el error de credenciales sugiere crear una cuenta nueva (fomenta duplicar cuentas) | HU-97 (fix, inmediato): el mensaje muestra solo el título. El camino de recuperación es HU-98 (⏳ futuro) |
 | No existía HU para "Olvidé contraseña" (Supabase `resetPasswordForEmail` sin cablear) | HU-98 (⏳ futuro). `correoYaRegistrado` hoy promete "recupera tu contraseña desde la app"; la promesa se vuelve cierta con HU-98 |
-| Decisión del autor (dic 2026): la web de cuentas era en memoria (transicional) y el camino online se rediseñó — backend tonto en Rust con API HTTP como defecto (las apps hablan con el API y no tocan la DB; los adapters de driver `mongo`/`mssql` quedan diferidos como conexión directa self-hosted futura con sus caveats) | HU-101 (persistencia de la web, entregada dic 2026 con la decisión C del autor: el adapter `postgres` + el relay delgado `services/relay/` fueron el camino online en su momento) + el split del backend Rust en HU-105 y HU-109 a HU-108 (Sprint 3 con máxima prioridad por pedido del autor): HU-105 (backend tonto sin auth, entregada), HU-109 (seam de adapter de DB en Rust + selección por config propio del backend, al frente de la cadena por pedido del autor dic 27 2026, entregada), HU-106 (auth Supabase, entregada), HU-107 (corte de la web y jubilación del relay, entregada dic 28 2026) y HU-108 (mobile online opcional, cierra la AC6 de HU-101, pendiente). La UI de cuentas de la web ya persiste vía el backend Rust y su README lo documenta |
+| Decisión del autor (dic 2026): la web de cuentas era en memoria (transicional) y el camino online se rediseñó — backend tonto en Rust con API HTTP como defecto (las apps hablan con el API y no tocan la DB; los adapters de driver `mongo`/`mssql` quedan diferidos como conexión directa self-hosted futura con sus caveats) | HU-101 (persistencia de la web, entregada dic 2026 con la decisión C del autor: el adapter `postgres` + el relay delgado `services/relay/` fueron el camino online en su momento) + el split del backend Rust en HU-105 y HU-109 a HU-108 (Sprint 3 con máxima prioridad por pedido del autor): HU-105 (backend tonto sin auth, entregada), HU-109 (seam de adapter de DB en Rust + selección por config propio del backend, al frente de la cadena por pedido del autor dic 27 2026, entregada), HU-106 (auth Supabase, entregada), HU-107 (corte de la web y jubilación del relay, entregada dic 28 2026) y HU-108 (mobile online opcional, cierra la AC6 de HU-101, entregada dic 30 2026). La UI de cuentas de la web ya persiste vía el backend Rust y su README lo documenta |
 | Pedido del autor (dic 2026): expandir el E2E de web con los flujos de É1 sin cobertura (ingresos, corrección de gastos, comercio, cuentas, categorías, monedas y tasa) y el flujo de auth contra el stack local | HU-104 (Sprint 2). Al entregarse verificaba el comportamiento de la UI en memoria; desde la persistencia de HU-101 (dic 2026; desde HU-107, entregada dic 28 2026, el camino es el backend Rust) los specs corren contra la DB real del harness (el `globalSetup` levanta Postgres, el backend y el stack local de Supabase de forma idempotente), y la verificación del saldo contra la persistencia real es HU-102 (desbloqueada con la persistencia). El banner offline queda fuera de alcance (Modo Pareja es futuro) |
 
 ### Reglas ⚠️ → criterios de aceptación

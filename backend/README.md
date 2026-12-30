@@ -149,8 +149,9 @@ hay escrituras parciales (verificado por `tests/auth.rs`).
   driver y tipo de dinero por motor). Agregar un motor nuevo es agregar su
   archivo en `src/adapters/`, su nombre a `ADAPTERS_REGISTRADOS` y su factory
   al match del `resolver` en `src/registro.rs` — nada más. La selección de
-  motor es ortogonal a la cadena HU-106 a HU-108 (auth, corte de la web y
-  mobile online no tocan el adapter de DB ni cambian el código del backend).
+  motor es ortogonal a la cadena de sustitución del relay (HU-106 auth, HU-107
+  corte de la web y HU-108 mobile online, todas entregadas): ninguna tocó el
+  adapter de DB ni cambió el código del backend.
 - El auth es **opcional por JWT de Supabase (HU-106)**: el defecto sigue siendo
   self-hosted de una sola persona y sin auth el sistema asume que toda la DB es
   de esa misma persona (modo anónimo intacto). Con el secreto compartido en el
@@ -213,14 +214,21 @@ la plantilla `backend/.env.example` con el nombre de la variable.
 - El port a Rust de las 20 condiciones espeja la suite TS
   (`packages/storage/src/conformance-tests.ts`, suite online): se mantiene al
   día en la misma edición que cambie el contrato (mismo patrón que la regla de
-  la suite de conformidad del adapter SQLite en `AGENTS.md`). Caveat aceptado:
-  la suite TS no se corre literalmente contra el backend (eso exigiría un
-  adapter cliente HTTP de TS, que es trabajo de HU-108).
+  la suite de conformidad del adapter SQLite en `AGENTS.md`). La suite TS ahora
+  sí se corre literalmente contra el backend: desde HU-108 existe el adapter
+  cliente HTTP de TS (`@saldo-disponible/storage-adapter-backend`, corte 2) y la
+  integration (`packages/integration-tests/test/backend-http.test.ts`) corre las
+  20 condiciones de conformidad más las 8 del camino HTTP contra el backend real
+  en Docker.
 - El corte de la web al backend y la jubilación del relay se cerraron con
   HU-107 (entregada: la web habla con el backend vía `BACKEND_URL` del `.env`
-  y `services/relay/` se eliminó outright); queda HU-108 (opción online de
-  mobile). El auth por JWT está entregado (HU-106) y el seam de adapter de DB
-  que las precede también (HU-109): ninguna toca el adapter ni el código del
-  servidor más allá de la superficie HTTP.
+  y `services/relay/` se eliminó outright). La opción online de mobile se
+  cerró con HU-108 (entregada dic 30 2026): mobile resuelve el adapter cliente
+  del backend por config raíz (`online.adapter: "backend"`) +
+  `EXPO_PUBLIC_BACKEND_URL` del `.env` — sin la URL queda 100% offline sin
+  crashear — y el ciclo de sync corre al entrar a primer plano. El auth por JWT
+  está entregado (HU-106) y el seam de adapter de DB que las precede también
+  (HU-109): ninguna toca el adapter ni el código del servidor más allá de la
+  superficie HTTP (HU-108 tampoco: cero cambios de código en `backend/`).
 - TLS queda fuera de alcance (hoy HTTP en localhost; responsabilidad del
   autor al desplegar).

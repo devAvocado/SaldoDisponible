@@ -183,6 +183,8 @@ test('3. round-trip exacto de Cuenta con montoMinimo y tasaAnualPorCiento en amb
   const cuerpoSin = transporte.solicitudes[1].cuerpo as Cuenta;
   assert.equal('tasaAnualPorCiento' in cuerpoSin, false);
   assert.equal('montoMinimo' in cuerpoSin, false);
+  assert.equal(transporte.solicitudes[0].query.libroId, 'libro-1');
+  assert.equal(transporte.solicitudes[1].query.libroId, 'libro-1');
 
   const traidas = await adapter.obtenerCuentasPorLibro('libro-1');
   assert.deepEqual(traidas, [conOpcionales, sinOpcionales]);
@@ -220,6 +222,8 @@ test('4. round-trip exacto de Tarjeta con limite y las claves nullable siempre p
   assert.equal(cuerpoDebito.limite, null);
   assert.equal(cuerpoDebito.diasDeGracia, null);
   assert.equal(cuerpoDebito.cuentaId, 'cuenta-2');
+  assert.equal(transporte.solicitudes[0].query.libroId, 'libro-1');
+  assert.equal(transporte.solicitudes[1].query.libroId, 'libro-1');
 
   const traidas = await adapter.obtenerTarjetasPorLibro('libro-1');
   assert.deepEqual(traidas, [credito, debito]);
@@ -294,9 +298,11 @@ test('6. push envía la lista con las claves camelCase correctas y mapea el resu
   ]);
   assert.equal(transporte.solicitudes[0].metodo, 'POST');
   assert.equal(transporte.solicitudes[0].ruta, '/registros');
+  assert.equal(transporte.solicitudes[0].query.libroId, 'libro-1');
 
   const vacio = await adapter.push([]);
   assert.equal(vacio.length, 0);
+  assert.equal(transporte.solicitudes.length, 1);
   vacio.push({ registroId: 'reg-3', aplicado: false });
   assert.equal(vacio.length, 1);
 });
@@ -450,6 +456,9 @@ test('8. las 12 escrituras propagan el error del servidor en vez de descartar la
       },
     );
   }
+  const postDeFamilia = transporte.solicitudes.filter((solicitud) => solicitud.metodo === 'POST');
+  assert.equal(postDeFamilia.length, 5);
+  assert.ok(postDeFamilia.every((solicitud) => solicitud.query.libroId === 'libro-1'));
 });
 
 test('9. el token se resuelve con el getter asíncrono antes de cada solicitud', async () => {

@@ -248,10 +248,10 @@ Repo: `github.com/devAvocado/SaldoDisponible` · Licencia **MIT** · Hash del re
   `Authorization`); readiness a
   `http://127.0.0.1:3002/ultimo-cambio?libroId=e2e`; cada test de datos
   TRUNCATEa las 6 tablas vía `resetearBaseDeDatos()`
-  (`apps/web/e2e/aislamiento.ts`) y `workers: 1`. ⚠️ Mobile sigue 100% offline
-  (el config raíz lleva `online: postgres` pero mobile no lo consume — AC6 de
-  HU-101 pendiente, documentada en el backlog; la opción online de mobile es
-  HU-108). La divergencia de HU-103 (web borra cuentas sin confirmación)
+  (`apps/web/e2e/aislamiento.ts`) y `workers: 1`. ⚠️ Mobile seguía 100% offline
+  (snapshot de esta HU: el config raíz entonces llevaba `online: postgres` y
+  mobile no lo consumía — AC6 de HU-101; la opción online de mobile se cerró
+  después con HU-108, entregada dic 30 2026 — ver su entrada abajo). La divergencia de HU-103 (web borra cuentas sin confirmación)
   persiste y se redacta como **vigente**. HU-102 (verificación de saldo en la
   UI web al Build) queda desbloqueada por la persistencia y se implementa
   después. Gate completo en verde: `pnpm -r build`, `pnpm -r test` (**155**
@@ -286,7 +286,9 @@ Repo: `github.com/devAvocado/SaldoDisponible` · Licencia **MIT** · Hash del re
   condiciones de la suite de conformidad online portadas a Rust** con reqwest
   sobre el servidor real en puerto efímero (ids únicos por condición — la DB de
   desarrollo es persistente y re-corrible sin reset; caveat aceptado: la suite
-  TS no se corre literalmente contra el backend) más 6 tests unitarios del lib:
+  TS no se corre literalmente contra el backend — **sustado por
+  HU-108**, entregada dic 30 2026: la integration `backend-http.test.ts` la corre
+  literalmente contra el backend real vía el adapter cliente TS) más 6 tests unitarios del lib:
   `cargo test` = 26/26 en verde. Sin `POSTGRES_URL` o DB caída, falla con
   mensaje claro de ayuda del `.env` (sin verde silencioso). **Cero cambios TS:**
   los counts de las suites quedan intactos (155 rápidos, 33 integration, 30 UI)
@@ -331,6 +333,59 @@ Repo: `github.com/devAvocado/SaldoDisponible` · Licencia **MIT** · Hash del re
   en `src/adapters/` con el mismo patrón). La sustitución del relay se cerró con
   HU-106 (auth), HU-107 (corte de la web y jubilación del relay, ya entregada) y
   queda HU-108 (opción online de mobile); la selección de motor es ortogonal a esa cadena.
+- **Mobile online opcional: sync push/pull con el backend (HU-108, dic 30 2026,
+  cerrado — cierra la AC6 de HU-101):** mobile opta a online por config y URL: el
+  config raíz lleva `online.adapter: "backend"` (renombrado de `postgres`) y
+  `apps/mobile` lo consume vía el adapter cliente
+  `@saldo-disponible/storage-adapter-backend`
+  (`packages/storage/adapters/backend/`: `OnlineAdapter` sobre `fetch` nativo de
+  Expo Go, **cero deps de runtime nuevas** en mobile; fábrica `crearBackendAdapter`
+  con firma de registry, transporte falso inyectable y errores HTTP mapeados a
+  texto de apoyo — verbatim solo con `/entero/` y `/check constraint/i`). Guard
+  de AC1: sin `EXPO_PUBLIC_BACKEND_URL` en el `.env` de mobile, `src/storage.ts`
+  valida un config **sin** la sección `online` y la app queda 100% offline sin
+  crashear; con la URL el push/pull habla con el API del backend Rust (mismo
+  camino que la web). El ciclo de sync vive en `src/sync.ts` (trigger en AppState
+  `active`, fire-and-forget): generador de ingresos vencidos → push de la cola
+  derivada de `obtenerCambiosDesde` → pull desde `last_synced_at` → la marca se
+  actualiza solo tras ciclo exitoso; los fallos muestran `Alert.alert` con texto
+  de apoyo por familia y reintentan en el siguiente primer plano. El manejo de
+  sync vive en el adapter cliente y `sync.ts`, **no en el store** (AC4): cero
+  cambios de esquema del store SQLite (sin migración v6). `last_synced_at` por
+  libro con la clave `sd:lastSyncedAt:<libroId>` respaldada por el polyfill
+  `expo-sqlite/localStorage/install`, y el valor autoritativo de la marca es
+  `ultimoCambioEn` del adapter (Features.md §11.5). Metro `watchFolders` appendea
+  la raíz del monorepo para leer el config raíz. Cortes del split (4, cada uno
+  verde y commiteable por separado): corte 1 — `obtenerToken()` del servicio de
+  auth (el `access_token` de la sesión para el header `Authorization: Bearer`;
+  sin sesión `null` y el backend opera como `user_id = null`, modo anónimo — el
+  caso normal de una sola persona); corte 2 — el adapter cliente; corte 3 — la
+  suite del contrato del lado TS **corrida literalmente contra el backend real**
+  (`packages/integration-tests/test/backend-http.test.ts`: 20 condiciones de
+  conformidad + 8 del camino HTTP sobre contenedor efímero y backend con secreto
+  JWT de pruebas — susta el caveat de la entrada de HU-105); corte 4 — cableado
+  de mobile y documentación. El fix del pull con `desde` del adapter cliente
+  (`desde: desdeTimestamp`) lo detecta el test unitario 5 del adapter (la
+  integration usa `desde: 0` y no lo cubre — desviación documentada en el
+  backlog). El aviso de conflicto de datos conjuntos de Features.md §11.6 (Modo
+  Pareja) **no se implementa**: es futuro (HU-76+) con las decisiones ya tomadas
+  en este archivo; el LWW por registro del contrato se mantiene tal cual y la
+  cola de cambios es la base que reutilizará el Modo Pareja. **Cero cambios de
+  código en `backend/`** (solo se ejecuta con `cargo test` y se consume por
+  primera vez desde TS). Cortes 1-2 commiteados en `925dd93`; cortes 3-4
+  aplicados y verdes pendientes del commit del autor (un commit por corte). Gate
+  completo en verde: `pnpm -r build`, `pnpm -r test` (**168** tests rápidos:
+  dominio 36, design-tokens 8, storage/registry 12, SQLite 35, postgres 28,
+  adapter backend 11, auth 36 y web 2), `pnpm check:secretos`, `npx expo lint`,
+  `npx tsc --noEmit` en mobile, integration **61/61** (9 SQLite + 24 PG + 28
+  backend-http; caveat de máquina: el runner paralelo de los 3 archivos falla
+  bajo carga por carreras de port-publish de Docker — entornamental, no una
+  regresión; la evidencia válida del gate es la ejecución secuencial) y
+  `pnpm test:ui` (**30/30** en 8 specs). `cargo test` en `backend/` **56/56**.
+  Verificación por mutación con evidencia rojo/verde y restauración sobre el fix
+  del pull (detector real: el test unitario 5 del adapter). Pendiente del autor:
+  el smoke manual del camino online en dispositivo real con el backend
+  (procedimiento completo en `apps/mobile/README.md`).
 
 ## Fuente de verdad: `Features.md`
 
@@ -460,8 +515,10 @@ conoce identidad ni usuarios.
   auth JWT de Supabase de HU-106 es opcional y solo se requiere para compartir,
   decisión 16 actualizada). El móvil sigue local-first sin cambios:
   SQLite local es el defecto y el API se usa para sync/compartir, no para el
-  camino crítico (hoy mobile no consume la sección `online`; AC6 de HU-101
-  queda pendiente y documentada; la opción online de mobile es HU-108). El
+  camino crítico. Mobile es local-first y opta a online por
+  `EXPO_PUBLIC_BACKEND_URL` del `.env` (desde HU-108, entregada dic 30 2026,
+  que cierra la AC6 de HU-101: sin la URL queda 100% offline sin crashear; con
+  la URL el push/pull habla con el API del backend vía el adapter cliente). El
   backend lo corre el autor en su propio hardware (self-hosted); el repo no
   asume dónde ni en qué máquina corre. El relay delgado
   (`services/relay/`, HU-101, decisión C del autor dic 26 2026) fue la medida
@@ -475,7 +532,7 @@ conoce identidad ni usuarios.
   config propio del backend y el único adapter registrado hoy es postgres). El
   detalle de auth está en "OnlineAdapter: multi-DB + auth" abajo.
 - Dos contratos, no uno: `OnlineAdapter` (DBs en la nube) y `LocalStore` (store offline).
-- **Móvil (Expo):** híbrido offline-first. Escrituras siempre a SQLite local (expo-sqlite, defecto) → cola de cambios pendiente → push cuando hay conexión; pull al abrir/entrar a primer plano. Con `storage.config.json` sin sección `online`, el móvil funciona 100% offline. Con la sección, el push/pull habla con el API del backend Rust (mismo camino que la web); hoy mobile no consume la sección y sigue 100% offline (AC6 de HU-101 pendiente, documentada en el backlog; la opción online de mobile es HU-108).
+- **Móvil (Expo):** híbrido offline-first. Escrituras siempre a SQLite local (expo-sqlite, defecto) → cola de cambios pendiente → push cuando hay conexión; pull al abrir/entrar a primer plano. Con `storage.config.json` sin sección `online` (o sin `EXPO_PUBLIC_BACKEND_URL` en el `.env` de mobile), el móvil funciona 100% offline sin crashear. Con la sección y la URL, el push/pull habla con el API del backend Rust (mismo camino que la web) vía el adapter cliente `@saldo-disponible/storage-adapter-backend` y el ciclo de `src/sync.ts` (generador de ingresos vencidos → push de la cola → pull desde `last_synced_at` → marca solo tras ciclo exitoso; el manejo de sync vive en el adapter cliente, no en el store). Desde HU-108 (entregada dic 30 2026) mobile consume la sección: cierra la AC6 de HU-101.
 - **Web (Angular):** solo online, vía el API del backend Rust. Sin store local; sin conexión la app lo comunica (no hay fallback).
 - Adapters se agregan en `packages/storage/adapters/<nombre>/`; el nombre se selecciona en `storage.config.json` vía `registry.ts`.
 - **Suite de conformidad única** (`conformance-tests.ts`): todo adapter debe pasarla. Mantenerla al día cuando el contrato cambie.
@@ -551,8 +608,9 @@ Dos concerns separados, ambos infraestructura (fuera del dominio):
   del adapter del backend; las credenciales de la DB nunca salen de él. Las apps solo llaman la
   interfaz HTTP del backend.
 - **Quién consume la DB:** el backend Rust, vía su adapter postgres (nunca las apps). La web
-  consume el API del backend; el móvil aún no lo consume (AC6 de HU-101 pendiente,
-  documentada en el backlog; la opción online de mobile es HU-108). Supabase **no consume adapters**:
+  consume el API del backend; el móvil también lo consume desde HU-108 (entregada dic 30
+  2026: opt-in por `EXPO_PUBLIC_BACKEND_URL` del `.env`, que cierra la AC6 de HU-101; sin
+  la URL queda 100% offline sin crashear). Supabase **no consume adapters**:
   es solo la capa de auth — la sesión se maneja client-side con supabase-js como hoy. Si algún día se
   quiere Supabase como DB de datos (no solo auth), sería un adapter dedicado vía PostgREST — no el
   `postgres` genérico — y es una decisión aparte, no el defecto.
@@ -668,7 +726,7 @@ Dos concerns separados, ambos infraestructura (fuera del dominio):
   2. `pnpm -r test` (o `pnpm test`) — runner nativo de Node sobre `.ts`, cero deps
      de test: dominio (36), design-tokens (8), storage/registry (12), adapter
      SQLite (35: conformidad + migraciones + CRUDs), adapter postgres (28: driver
-     falso), auth (34) y web (2) — **155** en total.
+     falso), adapter backend (11: driver falso), auth (36) y web (2) — **168** en total.
      `packages/integration-tests` lo salta (no tiene script `test`). Si un test de
      regla ⚠️ o de moneda se rompe, el comando falla aquí: no hay forma de mergear
      con una regla ⚠️ rota sin pasar por este paso.
@@ -682,9 +740,13 @@ Dos concerns separados, ambos infraestructura (fuera del dominio):
   5. Typecheck de mobile: `npx tsc --noEmit` en `apps/mobile` (obligatorio antes de
      dar cualquier tarea mobile por terminada, según su AGENTS.md local).
   6. `pnpm test:integration` — suite de integration del cableado app + dominio +
-     storage: 9 condiciones sobre el adapter SQLite headless y 24 online sobre el
-     adapter postgres contra una DB real en Docker (`packages/integration-tests`,
-     sin navegador; requiere el paso 1 porque los imports resuelven de `dist/`).
+      storage: 9 condiciones sobre el adapter SQLite headless, 24 online sobre el
+      adapter postgres y 28 del camino HTTP del adapter cliente TS contra el
+      backend real (`backend-http.test.ts`, HU-108) en Docker
+      (`packages/integration-tests`, sin navegador; requiere el paso 1 porque los
+      imports resuelven de `dist/`; caveat de máquina: el runner de los 3 archivos
+      en paralelo falla bajo carga por carreras de port-publish de Docker — la
+      evidencia del gate es la ejecución secuencial).
   7. `pnpm test:ui` — E2E de web con Playwright sobre Chromium (8 specs: los dos
      de HU-88 — smoke de Fase 1 y flujo dorado de Fase 2 —, los cinco de HU-104:
      ingresos, correcciones de gastos, cuentas y categorías, validaciones y auth,

@@ -16,13 +16,16 @@ funcional es `Features.md`; todo el código se deriva de él.
 - `backend/` — el backend en Rust (HU-105 + HU-106): API HTTP sobre la semántica
   del contrato `OnlineAdapter` con su driver propio (`sqlx`), cero lógica de
   negocio y auth por JWT opcional (sin token opera como `user_id = null`, una
-  sola persona). Es el camino online actual de la web desde HU-107 (el relay de
-  sync se jubiló); mobile sigue offline hasta la opción online de HU-108. Fuera
-  de los workspaces pnpm: su verificación es `cargo build`/`cargo test`.
+  sola persona). Es el camino online de las dos apps desde HU-107 (la web, vía
+  `BACKEND_URL` del `.env`) y HU-108 (mobile, opt-in por
+  `EXPO_PUBLIC_BACKEND_URL`; sin la URL queda 100% offline); el relay de sync se
+  jubiló y se eliminó. Fuera de los workspaces pnpm: su verificación es
+  `cargo build`/`cargo test`.
 - `storage.config.json` — selección de los adapters de storage del repo:
-  sección `local` obligatoria y `online` opcional (sin ella el móvil opera
-  100% offline; la sección la reservan el camino online de mobile — HU-108 — y
-  la integration). Solo selección, cero secretos.
+  sección `local` obligatoria y `online` opcional (hoy `online.adapter:
+  "backend"`, el camino online de mobile desde HU-108 — opt-in por
+  `EXPO_PUBLIC_BACKEND_URL` del `.env`, sin la URL el móvil opera 100% offline
+  sin crashear). Solo selección, cero secretos.
 - `.env.example` — plantilla de las variables de credenciales que leen los
   adapters (solo nombres, sin valores). Los `.env` reales los ignora
   `.gitignore` en todo el monorepo.

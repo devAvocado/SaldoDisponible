@@ -53,6 +53,34 @@ del dominio sean correctas (eso lo hacen los tests de `packages/domain`).
    `actualizadoEn` mayor (guard `>=` del upsert).
   4. La tabla `tarjetas` solo tiene las columnas del allow-list (sin número de
    tarjeta ni CVV): la verificación contra `information_schema.columns`.
+- `test/backend-http.test.ts` (HU-108, corte 3) — la suite del contrato
+  `OnlineAdapter` del lado TS **corrida literalmente contra el backend real**
+  vía el adapter cliente HTTP de TS
+  (`@saldo-disponible/storage-adapter-backend`, corte 2): levanta
+  `postgres:17-alpine` en un contenedor efímero (puerto 5434, libre del 5433 de
+  la suite PG), compila el backend con `cargo build` y hace spawn de
+  `backend/target/debug/backend` con su config propio (puerto 3005 y secreto
+  `SUPABASE_JWT_SECRET` de pruebas). Corre las **20 condiciones** de
+  `conformidadOnlineAdapter` más las 8 del camino HTTP:
+  1. Round-trip exacto de montos mayores a 2³¹ por push y pull del camino HTTP
+     (₡ 5 000 000 000 y $ 3 000 000 000 sobreviven el camino
+     HTTP → JSON → Rust → `BIGINT` de Postgres y se leen exactos).
+  2. Los CHECKs del esquema llegan verbatim por el camino HTTP: una tarjeta con
+     `diaDeCorte` 29 y otra con límite negativo fallan con el error de
+     constraint del contrato y no se persiste nada.
+  3. LWW por el camino HTTP: un push más viejo no sobrescribe.
+  4. El push doble es idempotente por el camino HTTP.
+  5. El CRUD de las 5 familias (registros, cuentas, series de ingresos,
+     categorías/subcategorías y tarjetas) viaja por el camino HTTP.
+  6. `usuarioId` null sin header es el caso normal por el camino HTTP (modo
+     anónimo) y un JWT con `sub` (HS256 mintado por el test con el secreto de
+     pruebas, sin stack Supabase) acota los datos: otro usuario no ve el libro
+     anónimo.
+  7. OPTIONS responde 204 por el camino HTTP (el protocolo no cambió con el
+     corte al backend).
+  8. Los fallos por HTTP se mapean a texto de apoyo o verbatim restringido:
+     red muerta → «No pudimos conectar con el backend de datos»; JWT firmado
+     con otro secreto → texto de apoyo (cero detalles internos).
 
 ## Decisiones y reglas
 
@@ -63,14 +91,19 @@ del dominio sean correctas (eso lo hacen los tests de `packages/domain`).
   el registry resuelve por nombre con la fábrica que inyecta la app; aquí la
   fábrica es headless (`new SqliteLocalStore(abrirSqliteMemoria())` del subpath
   `@saldo-disponible/storage-adapter-sqlite/node-driver`).
-- **Prerequisito de la suite PG: Docker** con la imagen `postgres:17-alpine`
-  (el `globalSetup` del E2E de web la levanta igual que esta suite). Sin Docker
-  la suite falla con un mensaje de apoyo claro. El contenedor es efímero y se
-  borra al terminar (teardown en el `after` del runner): cada corrida arranca
-  con una DB fresh, como el contrato exige.
-- La suite PG usa el puerto **5433** para no colisionar con el stack de
-  Supabase local (54321/54323). Conecta con `usuarioId = null` (el caso normal
-  del contrato: sin autenticación, toda la DB es de esa misma persona).
+- **Prerequisitos de las suites que tocan DB: Docker** con la imagen
+  `postgres:17-alpine` (el `globalSetup` del E2E de web la levanta igual que
+  estas suites). Sin Docker fallan con un mensaje de apoyo claro. La suite del
+  backend además requiere el toolchain Rust (`cargo`): compila el backend antes
+  de correr (mismo mensaje de apoyo si falta). Los contenedores son efímeros y
+  se borran al terminar (teardown en el `after` del runner): cada corrida
+  arranca con una DB fresh, como el contrato exige.
+- Las suites usan puertos libres del stack de Supabase local (54321/54323): la
+  PG usa **5433** y la del backend **5434** (DB) + **3005** (HTTP del backend).
+  Conecta con `usuarioId = null` (el caso normal del contrato: sin
+  autenticación, toda la DB es de esa misma persona); el JWT de la suite del
+  backend lo mintea el propio test con el secreto de pruebas (sin stack
+  Supabase).
 - Cero lógica de negocio nueva: los tests solo componen funciones del dominio
   existentes y pasan la suite única de conformidad. El dinero sigue entero en
   minor units por moneda y los totales nunca mezclan monedas (las condiciones
@@ -116,4 +149,5 @@ del dominio sean correctas (eso lo hacen los tests de `packages/domain`).
 - Pruebas de UI (E2E de web con Playwright y de Android con Maestro): cada una
   con su comando propio en el gate del pre-commit (HU-88/HU-89 de É1).
 - La suite de conformidad del contrato de storage (`packages/storage`): el
-  contrato no cambia en HU-88; la suite PG de HU-101 la consume, no la define.
+  contrato no cambia en HU-88; la suite PG de HU-101 y la del backend de HU-108
+  la consumen, no la define.
