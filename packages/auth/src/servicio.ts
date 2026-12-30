@@ -54,6 +54,7 @@ export function crearServicioAuth(opciones: OpcionesAuth): ServicioAutenticacion
     iniciarSesion: (correo, contrasena) => autenticar('iniciarSesion', correo, contrasena),
     cerrarSesion: () => cliente.cerrarSesion(),
     obtenerEstado,
+    obtenerToken: () => cliente.obtenerToken(),
     observarSesion: (observador) =>
       cliente.observarCambios((sesion) => observador(sesion ? 'logueado' : 'sinSesion')),
     iniciarRefrescoAutomatico: () => cliente.iniciarRefrescoAutomatico(),

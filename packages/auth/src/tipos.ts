@@ -48,6 +48,7 @@ export interface ClienteAutenticacion {
   iniciarSesion(correo: string, contrasena: string): Promise<RespuestaAutenticacion>;
   cerrarSesion(): Promise<void>;
   obtenerSesionActual(): Promise<SesionActual | null>;
+  obtenerToken(): Promise<string | null>;
   observarCambios(observador: (sesion: SesionActual | null) => void): () => void;
   iniciarRefrescoAutomatico(): void;
   detenerRefrescoAutomatico(): void;
@@ -64,6 +65,7 @@ export interface ServicioAutenticacion {
   iniciarSesion(correo: string, contrasena: string): Promise<ResultadoAutenticacion>;
   cerrarSesion(): Promise<void>;
   obtenerEstado(): Promise<EstadoSesion>;
+  obtenerToken(): Promise<string | null>;
   observarSesion(observador: (estado: EstadoSesion) => void): () => void;
   iniciarRefrescoAutomatico(): void;
   detenerRefrescoAutomatico(): void;

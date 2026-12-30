@@ -352,6 +352,9 @@ importers:
       '@saldo-disponible/storage':
         specifier: workspace:*
         version: link:../storage
+      '@saldo-disponible/storage-adapter-backend':
+        specifier: workspace:*
+        version: link:../storage/adapters/backend
       '@saldo-disponible/storage-adapter-postgres':
         specifier: workspace:*
         version: link:../storage/adapters/postgres
@@ -377,6 +380,22 @@ importers:
       '@saldo-disponible/domain':
         specifier: workspace:*
         version: link:../domain
+    devDependencies:
+      '@types/node':
+        specifier: 24.19.5
+        version: 24.19.5
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+
+  packages/storage/adapters/backend:
+    dependencies:
+      '@saldo-disponible/domain':
+        specifier: workspace:*
+        version: link:../../../domain
+      '@saldo-disponible/storage':
+        specifier: workspace:*
+        version: link:../..
     devDependencies:
       '@types/node':
         specifier: 24.19.5

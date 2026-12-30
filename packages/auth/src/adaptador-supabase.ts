@@ -93,6 +93,16 @@ export function crearClienteSupabase(opciones: OpcionesCrearCliente): ClienteAut
     }
   }
 
+  async function obtenerToken(): Promise<string | null> {
+    try {
+      const respuesta = await cliente.auth.getSession();
+      const sesion = respuesta.data.session;
+      return sesion ? sesion.access_token : null;
+    } catch {
+      return null;
+    }
+  }
+
   function observarCambios(observador: (sesion: { correo: string } | null) => void): () => void {
     const { data } = cliente.auth.onAuthStateChange((_evento, sesion) => {
       const correo = correoDeSesion(sesion);
@@ -116,6 +126,7 @@ export function crearClienteSupabase(opciones: OpcionesCrearCliente): ClienteAut
     iniciarSesion,
     cerrarSesion,
     obtenerSesionActual,
+    obtenerToken,
     observarCambios,
     iniciarRefrescoAutomatico,
     detenerRefrescoAutomatico,

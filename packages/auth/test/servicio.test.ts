@@ -18,6 +18,7 @@ function crearClienteFalso(opciones: {
   registro?: RespuestaAutenticacion;
   inicio?: RespuestaAutenticacion;
   sesionInicial?: SesionActual | null;
+  tokenInicial?: string | null;
 } = {}): ClienteFalso {
   const llamadas: string[] = [];
   const observadores: Array<(sesion: SesionActual | null) => void> = [];
@@ -37,6 +38,10 @@ function crearClienteFalso(opciones: {
     },
     async obtenerSesionActual() {
       return opciones.sesionInicial ?? null;
+    },
+    async obtenerToken() {
+      llamadas.push('obtenerToken');
+      return opciones.tokenInicial ?? null;
     },
     observarCambios(observador) {
       observadores.push(observador);
@@ -206,6 +211,18 @@ describe('estado de sesión', () => {
     servicio.iniciarRefrescoAutomatico();
     servicio.detenerRefrescoAutomatico();
     assert.deepEqual(falso.llamadas, ['iniciarRefresco', 'detenerRefresco']);
+  });
+
+  it('con sesión el servicio devuelve el token de acceso', async () => {
+    const falso = crearClienteFalso({ tokenInicial: 'jwt-de-sesion' });
+    const servicio = crearServicioAuth({ url: 'https://ejemplo.com', anonKey: 'clave', crearCliente: () => falso.cliente });
+    assert.equal(await servicio.obtenerToken(), 'jwt-de-sesion');
+  });
+
+  it('sin sesión el servicio devuelve null (modo anónimo)', async () => {
+    const falso = crearClienteFalso();
+    const servicio = crearServicioAuth({ url: 'https://ejemplo.com', anonKey: 'clave', crearCliente: () => falso.cliente });
+    assert.equal(await servicio.obtenerToken(), null);
   });
 });
 

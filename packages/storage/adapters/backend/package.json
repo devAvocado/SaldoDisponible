@@ -1,0 +1,29 @@
+{
+  "name": "@saldo-disponible/storage-adapter-backend",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./fake-transport": {
+      "types": "./dist/fake-transport.d.ts",
+      "default": "./dist/fake-transport.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --test test/*.test.ts"
+  },
+  "dependencies": {
+    "@saldo-disponible/domain": "workspace:*",
+    "@saldo-disponible/storage": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "typescript": "5.9.3"
+  }
+}

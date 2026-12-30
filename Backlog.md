@@ -2211,6 +2211,54 @@ Depende de HU-105 (y de HU-106 para datos con identidad). **Cierra la AC6 de HU-
   Pareja (estados de sync por scope, banner y avisos de conflicto) es futuro (HU-76+) y
   **no es AC de esta HU** — la cola y el `last_synced_at` son la base que reutilizará.
 
+**Split de implementación (aprobado por el autor dic 29 2026):** 4 cortes en orden, cada
+uno verde y commiteable por separado (el autor commitea; la IA entrega el comando listo por
+corte con la convención `ADD/UPDATE/DELETE/CREATE + objetivo`). El detalle completo está en
+`planhu108.md` y `historiahu108.md` (standalone, sin tocar este archivo a mitad de fase;
+la actualización de estado de esta entrada ocurre solo en el cierre):
+
+1. **Corte 1 · Auth (`packages/auth`)** — accessor `obtenerToken(): Promise<string | null>`
+   en el servicio de auth: el `access_token` de la sesión activa para el header
+   `Authorization: Bearer <JWT>` del adapter cliente; sin sesión activa devuelve `null` y el
+   backend opera como `user_id = null` (modo anónimo, el caso normal de una sola persona).
+   Prerequisito del camino con identidad. *Estado: aplicado sin commitear (ver `avance.md`);
+   su verificación queda bloqueada por el draft del adapter que rompe `pnpm -r build`.*
+2. **Corte 2 · Adapter cliente (`packages/storage/adapters/backend/`)** — workspace
+   `@saldo-disponible/storage-adapter-backend` con el adapter `OnlineAdapter` sobre HTTP con
+   `fetch` nativo de Expo Go (**cero deps nuevas**) contra el API del backend Rust: mapeo 1:1
+   de las rutas del contrato (`/ultimo-cambio`, `/registros` GET con/sin `desde` y POST,
+   `PUT|DELETE /registros/<id>` y las 5 familias), fábrica `crearBackendAdapter` con firma de
+   registry (`urlBase` + `proveedorMetadatos` + `obtenerToken` opcionales), transporte falso
+   inyectable para los tests unitarios y errores HTTP mapeados a mensajes de apoyo (verbatim
+   solo para `/entero/` y `/check constraint/i`). Sync de **todo el contrato** (registros +
+   cuentas + tarjetas + ingresos recurrentes + categorías + subcategorías).
+3. **Corte 3 · Integration sobre HTTP real (`packages/integration-tests`)** —
+   `test/backend-http.test.ts` con harness Docker espejo de `pg.test.ts` (contenedor
+   Postgres propio + spawn del backend Rust con `SUPABASE_JWT_SECRET` de test para mintear
+   HS256 por usuario) que corre `conformidadOnlineAdapter` sobre el camino HTTP del cliente
+   (**AC3**) más condiciones dedicadas: round-trip exacto de dinero ₡/$ por moneda, pull con
+   `desde`, push idempotente por registro, CRUD de las 5 familias y el caso `usuarioId = null`
+   sin header. El runner rápido `pnpm -r test` queda intacto (el paquete no tiene script
+   `test`).
+4. **Corte 4 · Cableado de mobile + cierre** — `apps/mobile` lee el `storage.config.json`
+   raíz vía Metro `watchFolders` y registra la fábrica online **solo si existe la sección**
+   (sin ella, `resolverAdapters` resuelve solo `local` y el comportamiento de hoy queda
+   intacto — **AC1**); `src/sync.ts` orquesta el flujo autor-stated al entrar a primer plano
+   (generador de ingresos vencidos → **push de la cola** derivada de `obtenerCambiosDesde`
+   contra el `last_synced_at` del cliente → **pull desde `last_synced_at`** → actualizar la
+   marca; el manejo de sync vive en el adapter cliente, **no en el store** — **AC4**, sin tocar
+   el schema SQLite ni el contrato); `.env.example` con solo el nombre
+   `EXPO_PUBLIC_BACKEND_URL`; rename de `online.adapter` en el config raíz de `postgres` a
+   `backend`; y el gate completo en el orden obligatorio con la verificación por mutación
+   (a)/(b) con evidencia rojo/verde y restauración. El cierre de la HU (entrada de estado
+   aquí, AC6 de HU-101, counts de suites en `AGENTS.md` y reporte con el skill `cierre-hu`)
+   va con este corte.
+
+Fuera de alcance del split (no son cortes): Modo Pareja (HU-76+, decisiones ya tomadas en
+`AGENTS.md` y `Features.md` §11), fetch de rates de cambio, la web (cero cambios: ya habla
+con el backend desde HU-107) y **cero cambios de código en `backend/`** (la HU solo lo
+ejecuta con `cargo test` y lo consume por primera vez desde TS).
+
 *Traza: AC6 pendiente de HU-101; AGENTS.md "Arquitectura de almacenamiento" (mobile
 híbrido offline-first, push/pull cuando hay conexión).*
 
