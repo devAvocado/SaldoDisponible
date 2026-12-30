@@ -66,7 +66,22 @@
           "defaultConfiguration": "development"
         },
         "test": {
-          "builder": "@angular/build:unit-test"
+          "builder": "@angular/build:unit-test",
+          "configurations": {
+            "coverage": {
+              "coverage": true,
+              "coverageInclude": [
+                "src/app/app.ts",
+                "src/app/servicio-auth.ts",
+                "src/app/servicio-datos.ts"
+              ],
+              "coverageReporters": ["text"],
+              "coverageThresholds": {
+                "perFile": true,
+                "lines": 12
+              }
+            }
+          }
         }
       }
     }

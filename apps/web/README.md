@@ -189,6 +189,21 @@ hay fallback).
   Playwright sobre Chromium; prerequisito único en máquina nueva
   `pnpm exec playwright install chromium`. No corre dentro de `pnpm -r test`:
   las suites de UI viven en el gate del pre-commit (HU-88/HU-89 de É1).
+- Cobertura unitaria (HU-110): `pnpm test:coverage` (raíz, alias de `pnpm
+  --filter web test:coverage`; en esta carpeta `ng test --configuration=coverage`)
+  con `@vitest/coverage-v8` (devDep exacta 5.1.2, misma serie que el `vitest`)
+  cableada vía el bloque `configurations.coverage` del target `test` de
+  `angular.json` — no toca el `ng test` normal ni el runner rápido. Umbral
+  vigente: **12% de líneas por archivo** (`coverageThresholds: { perFile: true,
+  lines: 12 }`); el builder sale con exit ≠ 0 si algún archivo queda bajo el
+  umbral (verificado por mutación con evidencia rojo/verde). El `coverageInclude`
+  es una lista explícita que crece cuando se escriban tests: hoy
+  `src/app/app.ts` (50% líneas), `src/app/servicio-auth.ts` (100%) y
+  `src/app/servicio-datos.ts` (12.42%), medidos en dic 2026 con la config
+  definitiva; el piso es el mínimo de los tres redondeado hacia abajo (absorbe
+  ruido del provider). Regla del ratchet: el umbral solo se sube cuando suban
+  los tests, nunca al revés. No corre dentro de `pnpm -r test` ni entra al gate
+  del pre-commit hasta HU-89.
 
 ## Qué NO va aquí
 

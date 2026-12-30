@@ -2397,6 +2397,130 @@ el código del backend.*
 
 ---
 
+## Enablers de verificación y medición 🆕 · Sprint 3 (máxima prioridad)
+
+> Pedido del autor (dic 30 2026) tras medir la cobertura de unit tests por paquete:
+> cuatro enablers que se ejecutan **primero** en el Sprint 3 y no cambian comportamiento
+> del producto (solo deps de dev, config de test y tests nuevos). Se numeran al final del
+> backlog sin renumerar el existente (mismo patrón que HU-88/HU-89 y la cadena
+> HU-105→HU-109). La HU-112 original se partió en dos por INVEST (una por paquete):
+> **HU-112** (adapter de auth Supabase) y **HU-113** (adapter cliente HTTP del backend).
+>
+> Medición realizada (dic 30 2026): los runners TS ya exponen cobertura con el flag
+> nativo de Node (`node --test --experimental-test-coverage`); los puntos débiles
+> medidos son `packages/auth/src/adaptador-supabase.ts` (**55.97%**),
+> `packages/storage/adapters/backend/src/backend.ts` (**82.18%**), la web sin medición
+> configurada (`@vitest/coverage-v8` falta; el único spec unitario es `app.spec.ts` con
+> 2 tests) y el backend Rust sin medición (`cargo-llvm-cov` no instalado; `cargo test`
+> = 56/56 en verde pero sin cobertura reportada). Los umbrales iniciales de las cuatro
+> se fijan con la cobertura medida y solo se suben cuando suban los tests (nunca al
+> revés).
+
+### HU-110 · Medición de cobertura de unit tests en la web (S · enabler · Sprint 3 · máxima prioridad)
+
+**Como** autor del proyecto **quiero** que la web tenga cobertura de unit tests
+configurable con umbral que falle el gate **para** que el hueco de sus unit tests (hoy
+solo `app.spec.ts`, 2 tests y sin medición) sea visible y medido en cada commit en vez
+de invisible.
+
+El hueco está medido (dic 30 2026): `apps/web` tiene `vitest` 5.1.2 en devDeps pero no
+el provider de coverage, así que `ng test --coverage` falla y la cobertura no se reporta.
+
+**Criterios de aceptación**
+- [x] `@vitest/coverage-v8` **5.1.2** (versión exacta, sin `^` ni rangos — misma serie que el `vitest` 5.1.2 ya instalado en `apps/web`; convención de versiones exactas del monorepo) agregada como devDep de `apps/web`.
+- [x] Comando de coverage configurado para la web con **umbral mínimo por archivo** sobre los fuentes de `src/app/`; el umbral inicial se fija con la cobertura actual medida y solo se sube cuando suban los tests (nunca al revés). *Acotado por decisión del autor (D2 del plan) a los 3 archivos con tests en un `coverageInclude` explícito que crece cuando se escriban tests; el schema del builder no admite override por archivo (un solo objeto `coverageThresholds` con `perFile: true` y un valor por métrica), así que el valor es un piso uniforme para los 3.*
+- [x] El comando de coverage **falla (exit ≠ 0)** si algún archivo de `src/app/` queda por debajo del umbral (verificado por mutación: romper un test deja rojo el gate). *La mutación usada es más fuerte que el ejemplo del plan (quitar el test del saludo): con el piso 12 ese ejemplo NO queda rojo porque los dos tests instancian `App` y `app.ts` se queda ≥ 12%; se reemplazó `app.spec.ts` por un placeholder trivial y los 3 archivos quedaron en 0% < 12 → exit 1 con errores por archivo; restaurado → exit 0.*
+- [x] Cero lógica de negocio nueva y cero cambios de comportamiento del producto: solo deps de dev y config de test. El runner rápido `pnpm -r test` queda intacto (sus 168 tests no cambian; la coverage corre con su comando propio).
+- [x] `apps/web/README.md` documenta el comando de coverage y el umbral vigente.
+
+*Traza: medición de cobertura del 30 dic 2026 (pedido del autor); HU-88 y HU-104 (el patrón de pruebas de la web y su regla de cero lógica de negocio en los specs); convención de versiones exactas del monorepo.*
+
+> Estado (dic 30 2026): **entregada** — dep `@vitest/coverage-v8@5.1.2` exacta en
+> `apps/web` (devDep, mismo importador y lockfile con solo la dep y sus transitivas) y
+> bloque `configurations.coverage` del target `test` de `angular.json` con el include
+> explícito de los 3 archivos con tests (`app.ts`, `servicio-auth.ts`, `servicio-datos.ts`),
+> `coverageReporters: ["text"]` y `coverageThresholds: { perFile: true, lines: 12 }`.
+> Comando `pnpm test:coverage` (raíz, alias de `pnpm --filter web test:coverage`; en la
+> carpeta `ng test --configuration=coverage`), patrón del alias `test:ui`. Medición
+> autoritativa con la config definitiva (estable entre dos corridas): `app.ts` 50% líneas,
+> `servicio-auth.ts` 100%, `servicio-datos.ts` 12.42% — el piso del ratchet es el mínimo
+> redondeado hacia abajo (12; absorbe ruido del provider). El ~21% provisional era del
+> include por glob y queda descartado (D6). Gate del umbral verificado por mutación con
+> evidencia rojo/verde y restauración: spec placeholder (ningún fuente ejercitado) → los
+> 3 archivos en 0% < 12 → exit 1 con `ERROR: Coverage for lines (0%) does not meet global
+> threshold (12%)` por archivo; `ng test` normal queda sin coverage (AC4). Gates completos
+> en verde: `pnpm -r build`, `pnpm -r test` (**168** sin cambios), `pnpm check:secretos`,
+> `npx expo lint`, `npx tsc --noEmit` en mobile, integration **61/61** (evidencia
+> secuencial válida; el contenedor residual `sd-backend-dev` ocupaba el puerto 5434 del
+> test `backend-http` y se paró/restartó para la corrida) y E2E web **30/30** en 8 specs.
+> No entra a ningún gate hasta HU-89. Los 6 archivos restantes de `src/app/` (en 0%)
+> entran al include cuando se escriban sus tests y el piso se alza entonces (ratchet).
+
+### HU-111 · Medición de cobertura de unit tests del backend Rust (S · enabler · Sprint 3 · máxima prioridad)
+
+**Como** autor del proyecto **quiero** que el backend Rust tenga cobertura de unit tests
+configurable con umbral que falle el gate **para** que el hueco de sus unit tests (hoy
+`cargo test` = 56/56 en verde pero sin cobertura reportada) sea visible y medido en cada
+commit en vez de invisible.
+
+El hueco está medido (dic 30 2026): la herramienta de coverage del toolchain Rust no está
+instalada en la máquina del autor y el crate no la configura; los 56 tests existen pero
+ningún comando reporta qué porcentaje cubren.
+
+**Criterios de aceptación**
+- [ ] Herramienta de coverage del backend instalada y documentada (`cargo-llvm-cov` con su prerequisite `rustup component add llvm-tools`, o el equivalente que prefiera el autor al implementar): prerequisito de máquina, **no** dep del crate.
+- [ ] Comando de coverage del backend configurado con **umbral mínimo por módulo** sobre los fuentes de `backend/src/`; el umbral inicial se fija con la cobertura actual medida y solo se sube cuando suban los tests (nunca al revés).
+- [ ] El comando de coverage **falla (exit ≠ 0)** si algún módulo de `backend/src/` queda por debajo del umbral (verificado por mutación: romper un test deja rojo el gate).
+- [ ] Cero cambios de código del servidor y cero cambios de comportamiento del producto: solo toolchain de medición y config del crate. El gate del backend (`cargo build`/`cargo test` en la carpeta, fuera de los gates de `pnpm -r`) se extiende con el comando de coverage documentado; los 56 tests de `cargo test` siguen en verde sin cambiar los mensajes.
+- [ ] `backend/README.md` documenta el comando de coverage, su prerequisite y el umbral vigente.
+
+*Traza: medición de cobertura del 30 dic 2026 (pedido del autor); cadena HU-105→HU-109 (el backend y su seam, ya entregados dic 28 2026); convención de README por carpeta y cero comentarios en el código.*
+
+### HU-112 · Cobertura de unit tests del adapter de auth Supabase (S · enabler · Sprint 3 · máxima prioridad)
+
+**Como** autor del proyecto **quiero** que el adapter de auth Supabase (`packages/auth`)
+suba su cobertura de unit tests hasta un umbral mínimo y verificable **para** que el
+hueco de sus unit tests (actualmente **55.97%** en `adaptador-supabase.ts`) se cierre y
+el auth quede cubierto de punta a punta en cada commit en vez de parcialmente.
+
+El hueco está medido (dic 30 2026): los 36 tests del paquete auth están en verde pero
+dejan sin cobertura los métodos del adapter que envuelven al cliente de Supabase. Esta
+HU es la mitad auth del split de la HU-112 original por INVEST (la otra mitad es HU-113,
+el adapter cliente del backend).
+
+**Criterios de aceptación**
+- [ ] Tests nuevos para los huecos de `packages/auth/src/adaptador-supabase.ts`: los métodos sin cobertura actual (registrar, iniciarSesion, cerrarSesion, obtenerSesionActual, obtenerToken, observarCambios, el refresco de tokens y el error de credenciales faltantes del `.env`). Cada test usa el **cliente falso inyectable** ya existente (cero deps de test nuevas; runner nativo de Node sobre `.ts`).
+- [ ] Los tests cubren los ramos de error mapeados del adapter (errores de Supabase → `MensajeApoyo` sin exponer detalles internos, incluido el estado de proyecto en pausa del free tier) y los ramos de éxito.
+- [ ] Umbral de cobertura mínimo del paquete auth fijado con la cobertura actual (55.97%) y solo subible cuando suban los tests (nunca al revés); el runner de tests del paquete lo reporta con el flag nativo de Node sobre `.ts`.
+- [ ] Cero cambios de código del adapter y cero cambios de comportamiento del producto: solo tests. Los 36 tests del paquete auth siguen en verde.
+- [ ] `packages/auth/README.md` documenta el umbral vigente.
+
+*Traza: medición de cobertura del 30 dic 2026 (pedido del autor); HU-07 y HU-08 (la cadena de auth, ya entregada) y HU-94 (el fix del mapeo de respuesta del login, ya aplicado y cubierto); HU-06 (el runner nativo de Node sobre `.ts`).*
+
+### HU-113 · Cobertura de unit tests del adapter cliente HTTP del backend (S · enabler · Sprint 3 · máxima prioridad)
+
+**Como** autor del proyecto **quiero** que el adapter cliente del backend
+(`packages/storage/adapters/backend`) suba su cobertura de unit tests hasta un umbral
+mínimo y verificable **para** que el hueco de sus unit tests (actualmente **82.18%** en
+`backend.ts`) se cierre y el camino online de mobile quede cubierto de punta a punta en
+cada commit en vez de parcialmente.
+
+El hueco está medido (dic 30 2026): los 11 tests del paquete adapter están en verde pero
+dejan sin cobertura los ramos de error del transporte real de requests y los métodos sin
+cobertura del adapter. Esta HU es la mitad backend del split de la HU-112 original por
+INVEST (la otra mitad es HU-112, el adapter de auth Supabase).
+
+**Criterios de aceptación**
+- [ ] Tests nuevos para los huecos de `packages/storage/adapters/backend/src/backend.ts`: los ramos de error del transporte de requests HTTP que hoy no se ejercitan con el **seam de transporte inyectable** ya existente (cero deps de test nuevas; runner nativo de Node sobre `.ts`) y los ramos de éxito de los métodos sin cobertura actual.
+- [ ] Los tests cubren el mapeo de errores HTTP del adapter a texto de apoyo (verbatim solo con `/entero/` y `/check constraint/i`) y los ramos de éxito del push/pull del ciclo de sync de HU-108.
+- [ ] Umbral de cobertura mínimo del paquete fijado con la cobertura actual (82.18%) y solo subible cuando suban los tests (nunca al revés); el runner de tests del paquete lo reporta con el flag nativo de Node sobre `.ts`.
+- [ ] Cero cambios de código del adapter y cero cambios de comportamiento del producto: solo tests. Los 11 tests del paquete adapter siguen en verde.
+- [ ] El README del adapter documenta el umbral vigente.
+
+*Traza: medición de cobertura del 30 dic 2026 (pedido del autor); HU-108 (el adapter cliente y el ciclo de sync de mobile online opcional, entregada dic 30 2026) y la cadena HU-105→HU-109 (el backend al que habla el adapter); HU-06 (el runner nativo de Node sobre `.ts`).*
+
+---
+
 ## Verificación de cobertura (paso 6 de la skill)
 
 ### Funcionalidad de Features.md → historias
@@ -2432,6 +2556,7 @@ el código del backend.*
 | No existía HU para "Olvidé contraseña" (Supabase `resetPasswordForEmail` sin cablear) | HU-98 (⏳ futuro). `correoYaRegistrado` hoy promete "recupera tu contraseña desde la app"; la promesa se vuelve cierta con HU-98 |
 | Decisión del autor (dic 2026): la web de cuentas era en memoria (transicional) y el camino online se rediseñó — backend tonto en Rust con API HTTP como defecto (las apps hablan con el API y no tocan la DB; los adapters de driver `mongo`/`mssql` quedan diferidos como conexión directa self-hosted futura con sus caveats) | HU-101 (persistencia de la web, entregada dic 2026 con la decisión C del autor: el adapter `postgres` + el relay delgado `services/relay/` fueron el camino online en su momento) + el split del backend Rust en HU-105 y HU-109 a HU-108 (Sprint 3 con máxima prioridad por pedido del autor): HU-105 (backend tonto sin auth, entregada), HU-109 (seam de adapter de DB en Rust + selección por config propio del backend, al frente de la cadena por pedido del autor dic 27 2026, entregada), HU-106 (auth Supabase, entregada), HU-107 (corte de la web y jubilación del relay, entregada dic 28 2026) y HU-108 (mobile online opcional, cierra la AC6 de HU-101, entregada dic 30 2026). La UI de cuentas de la web ya persiste vía el backend Rust y su README lo documenta |
 | Pedido del autor (dic 2026): expandir el E2E de web con los flujos de É1 sin cobertura (ingresos, corrección de gastos, comercio, cuentas, categorías, monedas y tasa) y el flujo de auth contra el stack local | HU-104 (Sprint 2). Al entregarse verificaba el comportamiento de la UI en memoria; desde la persistencia de HU-101 (dic 2026; desde HU-107, entregada dic 28 2026, el camino es el backend Rust) los specs corren contra la DB real del harness (el `globalSetup` levanta Postgres, el backend y el stack local de Supabase de forma idempotente), y la verificación del saldo contra la persistencia real es HU-102 (desbloqueada con la persistencia). El banner offline queda fuera de alcance (Modo Pareja es futuro) |
+| Pedido del autor (dic 30 2026): tras medir la cobertura de unit tests por paquete, cerrar los puntos débiles con enablers medibles y con umbral que falle el gate | HU-110 (cobertura de la web con `@vitest/coverage-v8` 5.1.2 + umbral por archivo), HU-111 (cobertura del backend Rust con `cargo-llvm-cov` + umbral por módulo), HU-112 (cobertura del adapter de auth Supabase, 55.97% → umbral; traza a HU-07/HU-08 y HU-94) y HU-113 (cobertura del adapter cliente HTTP del backend, 82.18% → umbral; traza a HU-108) — enablers del Sprint 3 con máxima prioridad que se ejecutan primero; cero cambios de comportamiento del producto y los umbrales se fijan con la cobertura medida (solo se suben) |
 
 ### Reglas ⚠️ → criterios de aceptación
 
