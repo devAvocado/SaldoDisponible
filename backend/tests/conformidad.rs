@@ -159,13 +159,24 @@ fn cuenta(
     objeto
 }
 
+fn pool(id: &str, libro: &str, nombre: &str, moneda: &str, limite: i64, actualizado_en: i64) -> Value {
+    json!({
+        "id": id,
+        "libroId": libro,
+        "nombre": nombre,
+        "moneda": moneda,
+        "limite": limite,
+        "actualizadoEn": actualizado_en,
+    })
+}
+
 fn tarjeta(
     id: &str,
     libro: &str,
     nombre: &str,
     tipo: &str,
     corte: i32,
-    limite: Option<i64>,
+    pool_id: Option<&str>,
     gracia: Option<i64>,
     cuenta_id: Option<&str>,
     actualizado_en: i64,
@@ -179,7 +190,7 @@ fn tarjeta(
         "diaDeCorte": corte,
         "actualizadoEn": actualizado_en,
     });
-    objeto["limite"] = match limite {
+    objeto["poolId"] = match pool_id {
         Some(valor) => json!(valor),
         None => Value::Null,
     };
@@ -513,51 +524,144 @@ async fn condicion_12_cuenta_con_last_write_wins_por_actualizado_en() {
 }
 
 #[tokio::test]
-async fn condicion_13_crud_de_tarjeta_crear_leer_por_libro_y_eliminar() {
+async fn condicion_13_crud_de_pool_crear_leer_por_libro_y_eliminar() {
     let env = entorno().await;
-    let t = tarjeta("c13-tarjeta", "c13-libro", "Banco Nacional", "credito", 15, Some(500_000), Some(10), None, 1_000);
-    guardar_familia(&env, "tarjetas", "c13-libro", &t, None).await;
-    let por_libro = obtener_familia(&env, "tarjetas", "c13-libro", None).await;
+    let p = pool("c13-pool", "c13-libro", "Línea principal", "CRC", 2_000_000, 1_000);
+    guardar_familia(&env, "pools", "c13-libro", &p, None).await;
+    let por_libro = obtener_familia(&env, "pools", "c13-libro", None).await;
     assert_eq!(por_libro.len(), 1);
-    assert!(iguales(&por_libro[0], &t), "la tarjeta viaja sin transformación");
-    eliminar_familia(&env, "tarjetas", "c13-tarjeta", None).await;
-    assert_eq!(obtener_familia(&env, "tarjetas", "c13-libro", None).await.len(), 0);
+    assert!(iguales(&por_libro[0], &p), "el pool viaja sin transformación");
+    eliminar_familia(&env, "pools", "c13-pool", None).await;
+    assert_eq!(obtener_familia(&env, "pools", "c13-libro", None).await.len(), 0);
 }
 
 #[tokio::test]
-async fn condicion_14_tarjeta_rechaza_no_enteros_y_el_dia_de_corte_queda_entre_1_y_28() {
+async fn condicion_14_pool_rechaza_limite_no_entero_y_negativo() {
     let env = entorno().await;
-    guardar_familia(
-        &env,
-        "tarjetas",
-        "c14-libro",
-        &tarjeta("c14-2", "c14-libro", "Débito Nómina", "debito", 1, None, None, Some("cuenta-1"), 1_000),
-        None,
-    )
-    .await;
-    let limite_roto = roto_campo(&tarjeta("c14-3", "c14-libro", "Rotas", "credito", 15, Some(500_000), Some(10), None, 1_000), "limite");
+    guardar_familia(&env, "pools", "c14-libro", &pool("c14-pool-2", "c14-libro", "Línea sana", "USD", 50_000, 1_000), None).await;
+    let limite_roto = roto_campo(&pool("c14-pool-3", "c14-libro", "Rotas", "CRC", 2_000_000, 1_000), "limite");
     let (estado, valor) = env
-        .pedir(Method::POST, "/tarjetas", "libroId=c14-libro", Some(limite_roto), None)
+        .pedir(Method::POST, "/pools", "libroId=c14-libro", Some(limite_roto), None)
         .await;
     assert_eq!(estado, StatusCode::BAD_REQUEST);
     let mensaje = mensaje_de(&valor);
     assert!(mensaje.contains("entero"), "el límite roto se rechaza hablando de enteros: {mensaje}");
     assert!(mensaje.contains("limite"), "el rechazo nombra el campo limite: {mensaje}");
-    let gracia_rota = roto_campo(&tarjeta("c14-4", "c14-libro", "Rotas", "credito", 15, Some(500_000), Some(10), None, 1_000), "diasDeGracia");
+    let limite_negativo = pool("c14-pool-4", "c14-libro", "Rotas", "CRC", -1, 1_000);
     let (estado, valor) = env
-        .pedir(Method::POST, "/tarjetas", "libroId=c14-libro", Some(gracia_rota), None)
+        .pedir(Method::POST, "/pools", "libroId=c14-libro", Some(limite_negativo), None)
+        .await;
+    let mensaje = mensaje_de(&valor).to_lowercase();
+    assert!(
+        mensaje.contains("check constraint"),
+        "el límite negativo lo rechaza el CHECK de la DB: {mensaje} (estado {estado})"
+    );
+    let por_libro = obtener_familia(&env, "pools", "c14-libro", None).await;
+    assert_eq!(por_libro.len(), 1, "los pools rotos no se persisten");
+    assert_eq!(por_libro[0]["id"].as_str(), Some("c14-pool-2"));
+    eliminar_familia(&env, "pools", "c14-pool-2", None).await;
+}
+
+#[tokio::test]
+async fn condicion_15_pool_con_last_write_wins_y_guardado_idempotente() {
+    let env = entorno().await;
+    let nueva = pool("c15-pool", "c15-libro", "Línea nueva", "USD", 100_000, 2_000);
+    guardar_familia(&env, "pools", "c15-libro", &nueva, None).await;
+    guardar_familia(&env, "pools", "c15-libro", &nueva, None).await;
+    let por_libro = obtener_familia(&env, "pools", "c15-libro", None).await;
+    assert_eq!(por_libro.len(), 1, "el guardado doble deja un solo pool");
+    assert!(iguales(&por_libro[0], &nueva), "el pool guardado es el mismo, sin transformación");
+    guardar_familia(
+        &env,
+        "pools",
+        "c15-libro",
+        &pool("c15-pool", "c15-libro", "Línea vieja", "CRC", 50_000, 1_500),
+        None,
+    )
+    .await;
+    let tras = obtener_familia(&env, "pools", "c15-libro", None).await;
+    assert_eq!(tras[0]["limite"].as_i64(), Some(100_000), "el write más viejo no toca el límite");
+    assert_eq!(tras[0]["actualizadoEn"].as_i64(), Some(2_000), "el write más viejo no toca el timestamp");
+}
+
+#[tokio::test]
+async fn condicion_16_varias_tarjetas_de_credito_comparten_el_mismo_pool() {
+    let env = entorno().await;
+    guardar_familia(&env, "pools", "c16-libro", &pool("c16-pool", "c16-libro", "Línea común", "CRC", 3_000_000, 1_000), None).await;
+    guardar_familia(
+        &env,
+        "tarjetas",
+        "c16-libro",
+        &tarjeta("c16-tarjeta-c1", "c16-libro", "Crédito A", "credito", 15, Some("c16-pool"), Some(10), None, 1_000),
+        None,
+    )
+    .await;
+    guardar_familia(
+        &env,
+        "tarjetas",
+        "c16-libro",
+        &tarjeta("c16-tarjeta-c2", "c16-libro", "Crédito B", "credito", 20, Some("c16-pool"), Some(5), None, 1_000),
+        None,
+    )
+    .await;
+    let tarjetas = obtener_familia(&env, "tarjetas", "c16-libro", None).await;
+    assert_eq!(tarjetas.len(), 2, "las dos tarjetas de crédito se guardan");
+    assert_eq!(
+        tarjetas[0]["poolId"].as_str(),
+        tarjetas[1]["poolId"].as_str(),
+        "las dos tarjetas ligan el mismo pool"
+    );
+    let pools = obtener_familia(&env, "pools", "c16-libro", None).await;
+    assert_eq!(pools.len(), 1, "el pool es una sola línea de crédito");
+}
+
+#[tokio::test]
+async fn condicion_17_crud_de_tarjeta_crear_leer_por_libro_y_eliminar() {
+    let env = entorno().await;
+    let t = tarjeta("c17-tarjeta", "c17-libro", "Banco Nacional", "credito", 15, Some("c17-pool"), Some(10), None, 1_000);
+    guardar_familia(&env, "tarjetas", "c17-libro", &t, None).await;
+    let por_libro = obtener_familia(&env, "tarjetas", "c17-libro", None).await;
+    assert_eq!(por_libro.len(), 1);
+    assert!(iguales(&por_libro[0], &t), "la tarjeta viaja sin transformación");
+    eliminar_familia(&env, "tarjetas", "c17-tarjeta", None).await;
+    assert_eq!(obtener_familia(&env, "tarjetas", "c17-libro", None).await.len(), 0);
+}
+
+#[tokio::test]
+async fn condicion_18_tarjeta_rechaza_no_enteros_y_el_dia_de_corte_queda_entre_1_y_28() {
+    let env = entorno().await;
+    guardar_familia(
+        &env,
+        "tarjetas",
+        "c18-libro",
+        &tarjeta("c18-2", "c18-libro", "Débito Nómina", "debito", 1, None, None, Some("cuenta-1"), 1_000),
+        None,
+    )
+    .await;
+    let gracia_rota = roto_campo(&tarjeta("c18-3", "c18-libro", "Rotas", "credito", 15, Some("c18-pool"), Some(10), None, 1_000), "diasDeGracia");
+    let (estado, valor) = env
+        .pedir(Method::POST, "/tarjetas", "libroId=c18-libro", Some(gracia_rota), None)
         .await;
     assert_eq!(estado, StatusCode::BAD_REQUEST);
     let mensaje = mensaje_de(&valor);
     assert!(mensaje.contains("entero"), "la gracia rota se rechaza hablando de enteros: {mensaje}");
     assert!(mensaje.contains("diasDeGracia"), "el rechazo nombra el campo diasDeGracia: {mensaje}");
+    let gracia_negativa = tarjeta("c18-4", "c18-libro", "Rotas", "credito", 15, Some("c18-pool"), Some(-5), None, 1_000);
+    let (estado, valor) = env
+        .pedir(Method::POST, "/tarjetas", "libroId=c18-libro", Some(gracia_negativa), None)
+        .await;
+    let mensaje = mensaje_de(&valor).to_lowercase();
+    assert!(
+        mensaje.contains("check constraint"),
+        "la gracia negativa la rechaza el CHECK de la DB: {mensaje} (estado {estado})"
+    );
     for corte in [0, 29, -1] {
         let (estado, valor) = env
             .pedir(
                 Method::POST,
                 "/tarjetas",
-                "libroId=c14-libro",
-                Some(tarjeta("c14-rot", "c14-libro", "Rotas", "credito", corte, Some(500_000), Some(10), None, 1_000)),
+                "libroId=c18-libro",
+                Some(tarjeta("c18-rot", "c18-libro", "Rotas", "credito", corte, Some("c18-pool"), Some(10), None, 1_000)),
                 None,
             )
             .await;
@@ -567,53 +671,95 @@ async fn condicion_14_tarjeta_rechaza_no_enteros_y_el_dia_de_corte_queda_entre_1
             "el día de corte {corte} lo rechaza el CHECK de la DB: {mensaje} (estado {estado})"
         );
     }
-    let por_libro = obtener_familia(&env, "tarjetas", "c14-libro", None).await;
+    let por_libro = obtener_familia(&env, "tarjetas", "c18-libro", None).await;
     assert_eq!(por_libro.len(), 1, "las tarjetas rotas no se persisten");
-    assert_eq!(por_libro[0]["id"].as_str(), Some("c14-2"));
-    eliminar_familia(&env, "tarjetas", "c14-2", None).await;
+    assert_eq!(por_libro[0]["id"].as_str(), Some("c18-2"));
+    eliminar_familia(&env, "tarjetas", "c18-2", None).await;
 }
 
 #[tokio::test]
-async fn condicion_15_tarjeta_con_last_write_wins_y_guardado_idempotente() {
+async fn condicion_19_tarjeta_con_last_write_wins_y_guardado_idempotente() {
     let env = entorno().await;
-    let nueva = tarjeta("c15-8", "c15-libro", "Banco", "credito", 20, Some(200_000), Some(10), None, 2_000);
-    guardar_familia(&env, "tarjetas", "c15-libro", &nueva, None).await;
-    guardar_familia(&env, "tarjetas", "c15-libro", &nueva, None).await;
-    let por_libro = obtener_familia(&env, "tarjetas", "c15-libro", None).await;
+    let nueva = tarjeta("c19-8", "c19-libro", "Banco", "credito", 20, Some("c19-pool"), Some(10), None, 2_000);
+    guardar_familia(&env, "tarjetas", "c19-libro", &nueva, None).await;
+    guardar_familia(&env, "tarjetas", "c19-libro", &nueva, None).await;
+    let por_libro = obtener_familia(&env, "tarjetas", "c19-libro", None).await;
     assert_eq!(por_libro.len(), 1, "el guardado doble deja una sola tarjeta");
     assert!(iguales(&por_libro[0], &nueva), "la tarjeta guardada es la misma, sin transformación");
     guardar_familia(
         &env,
         "tarjetas",
-        "c15-libro",
-        &tarjeta("c15-8", "c15-libro", "Banco", "credito", 5, Some(50_000), Some(0), None, 1_500),
+        "c19-libro",
+        &tarjeta("c19-8", "c19-libro", "Banco", "credito", 5, Some("c19-pool"), Some(0), None, 1_500),
         None,
     )
     .await;
-    let tras = obtener_familia(&env, "tarjetas", "c15-libro", None).await;
+    let tras = obtener_familia(&env, "tarjetas", "c19-libro", None).await;
     assert_eq!(tras[0]["diaDeCorte"].as_i64(), Some(20), "el write más viejo no toca el día de corte");
-    assert_eq!(tras[0]["limite"].as_i64(), Some(200_000), "el write más viejo no toca el límite");
+    assert_eq!(tras[0]["poolId"].as_str(), Some("c19-pool"), "el write más viejo no toca el pool");
 }
 
 #[tokio::test]
-async fn condicion_16_los_campos_por_tipo_viajan_con_separacion_estricta() {
+async fn condicion_20_los_campos_por_tipo_viajan_con_separacion_estricta() {
     let env = entorno().await;
-    let credito = tarjeta("c16-9", "c16-libro", "Crédito", "credito", 15, Some(500_000), Some(10), None, 1_000);
-    let debito = tarjeta("c16-10", "c16-libro", "Débito", "debito", 1, None, None, Some("cuenta-1"), 1_000);
-    guardar_familia(&env, "tarjetas", "c16-libro", &credito, None).await;
-    guardar_familia(&env, "tarjetas", "c16-libro", &debito, None).await;
-    let por_libro = obtener_familia(&env, "tarjetas", "c16-libro", None).await;
-    let por_credito = buscar_por_id(&por_libro, "c16-9").expect("la tarjeta de crédito debe estar");
+    let credito = tarjeta("c20-9", "c20-libro", "Crédito", "credito", 15, Some("c20-pool"), Some(10), None, 1_000);
+    let debito = tarjeta("c20-10", "c20-libro", "Débito", "debito", 1, None, None, Some("cuenta-1"), 1_000);
+    guardar_familia(&env, "tarjetas", "c20-libro", &credito, None).await;
+    guardar_familia(&env, "tarjetas", "c20-libro", &debito, None).await;
+    let por_libro = obtener_familia(&env, "tarjetas", "c20-libro", None).await;
+    let por_credito = buscar_por_id(&por_libro, "c20-9").expect("la tarjeta de crédito debe estar");
     assert!(iguales(por_credito, &credito), "la tarjeta de crédito viaja sin transformación");
     assert_eq!(por_credito["cuentaId"], Value::Null, "crédito no lleva cuenta");
-    let por_debito = buscar_por_id(&por_libro, "c16-10").expect("la tarjeta de débito debe estar");
+    assert_eq!(por_credito["poolId"].as_str(), Some("c20-pool"), "crédito lleva su pool");
+    let por_debito = buscar_por_id(&por_libro, "c20-10").expect("la tarjeta de débito debe estar");
     assert!(iguales(por_debito, &debito), "la tarjeta de débito viaja sin transformación");
-    assert_eq!(por_debito["limite"], Value::Null, "débito no lleva límite");
+    assert_eq!(por_debito["poolId"], Value::Null, "débito no lleva pool");
     assert_eq!(por_debito["diasDeGracia"], Value::Null, "débito no lleva gracia");
 }
 
 #[tokio::test]
-async fn condicion_17_crud_de_ingreso_recurrente_con_enteros_y_last_write_wins() {
+async fn condicion_21_el_check_tipo_pool_rechaza_credito_sin_pool_y_debito_con_pool() {
+    let env = entorno().await;
+    guardar_familia(
+        &env,
+        "tarjetas",
+        "c21-libro",
+        &tarjeta("c21-1", "c21-libro", "Crédito con línea", "credito", 15, Some("c21-pool"), Some(10), None, 1_000),
+        None,
+    )
+    .await;
+    guardar_familia(
+        &env,
+        "tarjetas",
+        "c21-libro",
+        &tarjeta("c21-2", "c21-libro", "Débito con cuenta", "debito", 1, None, None, Some("cuenta-1"), 1_000),
+        None,
+    )
+    .await;
+    let credito_sin_pool = tarjeta("c21-3", "c21-libro", "Crédito sin línea", "credito", 15, None, Some(10), None, 1_000);
+    let (estado, valor) = env
+        .pedir(Method::POST, "/tarjetas", "libroId=c21-libro", Some(credito_sin_pool), None)
+        .await;
+    let mensaje = mensaje_de(&valor).to_lowercase();
+    assert!(
+        mensaje.contains("check constraint"),
+        "crédito sin pool lo rechaza el CHECK tipo↔pool de la DB: {mensaje} (estado {estado})"
+    );
+    let debito_con_pool = tarjeta("c21-4", "c21-libro", "Débito con línea", "debito", 1, Some("c21-pool"), None, None, 1_000);
+    let (estado, valor) = env
+        .pedir(Method::POST, "/tarjetas", "libroId=c21-libro", Some(debito_con_pool), None)
+        .await;
+    let mensaje = mensaje_de(&valor).to_lowercase();
+    assert!(
+        mensaje.contains("check constraint"),
+        "débito con pool lo rechaza el CHECK tipo↔pool de la DB: {mensaje} (estado {estado})"
+    );
+    let por_libro = obtener_familia(&env, "tarjetas", "c21-libro", None).await;
+    assert_eq!(por_libro.len(), 2, "las tarjetas rotas no se persisten");
+}
+
+#[tokio::test]
+async fn condicion_22_crud_de_ingreso_recurrente_con_enteros_y_last_write_wins() {
     let env = entorno().await;
     let s = serie("c17-1", "c17-libro", "cuenta-1", 5000, "quincenal", 20_000, 1_000);
     guardar_familia(&env, "ingresos-recurrentes", "c17-libro", &s, None).await;
@@ -644,7 +790,7 @@ async fn condicion_17_crud_de_ingreso_recurrente_con_enteros_y_last_write_wins()
 }
 
 #[tokio::test]
-async fn condicion_18_crud_de_categoria_con_last_write_wins() {
+async fn condicion_23_crud_de_categoria_con_last_write_wins() {
     let env = entorno().await;
     guardar_familia(&env, "categorias", "c18-libro", &categoria("c18-1", "c18-libro", "Comestible", 1_000), None).await;
     guardar_familia(&env, "categorias", "c18-libro", &categoria("c18-1", "c18-libro", "Alimentos", 2_000), None).await;
@@ -660,7 +806,7 @@ async fn condicion_18_crud_de_categoria_con_last_write_wins() {
 }
 
 #[tokio::test]
-async fn condicion_19_crud_de_subcategoria_con_last_write_wins() {
+async fn condicion_24_crud_de_subcategoria_con_last_write_wins() {
     let env = entorno().await;
     guardar_familia(&env, "categorias", "c19-libro", &categoria("c19-2", "c19-libro", "Comestible", 1_000), None).await;
     guardar_familia(&env, "subcategorias", "c19-libro", &subcategoria("c19-1", "c19-libro", "c19-2", "Café", 1_000), None).await;
@@ -676,7 +822,7 @@ async fn condicion_19_crud_de_subcategoria_con_last_write_wins() {
 }
 
 #[tokio::test]
-async fn condicion_20_user_id_acota_los_datos_dos_usuarios_no_se_ven_entre_si_y_null_ve_todo() {
+async fn condicion_25_user_id_acota_los_datos_dos_usuarios_no_se_ven_entre_si_y_null_ve_todo() {
     let env = entorno().await;
     guardar(&env, &registro("c20-acotado-a", "c20-libro", "CRC", 100, 1_000), Some("usuario-a")).await;
     guardar(&env, &registro("c20-acotado-b", "c20-libro", "CRC", 200, 1_000), Some("usuario-b")).await;

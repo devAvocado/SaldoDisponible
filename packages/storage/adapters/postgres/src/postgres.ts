@@ -4,6 +4,7 @@ import type {
   Cuenta,
   IngresoRecurrente,
   OnlineAdapter,
+  Pool,
   Registro,
   ResultadoPush,
   Subcategoria,
@@ -12,7 +13,7 @@ import type {
 } from '@saldo-disponible/storage';
 import type { DriverPostgres, Fila, Parametro } from './driver.ts';
 
-const VERSION_ESQUEMA = 1;
+const VERSION_ESQUEMA = 2;
 
 const ESQUEMA = `CREATE TABLE IF NOT EXISTS sd_esquema (
   version INTEGER PRIMARY KEY NOT NULL
@@ -74,6 +75,16 @@ CREATE TABLE IF NOT EXISTS subcategorias (
   user_id TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_subcategorias_libro ON subcategorias ("libroId");
+CREATE TABLE IF NOT EXISTS pools (
+  id TEXT PRIMARY KEY NOT NULL,
+  "libroId" TEXT NOT NULL,
+  nombre TEXT NOT NULL,
+  moneda TEXT NOT NULL CHECK (moneda IN ('CRC', 'USD')),
+  limite BIGINT NOT NULL CHECK (limite >= 0),
+  "actualizadoEn" BIGINT NOT NULL,
+  user_id TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_pools_libro ON pools ("libroId");
 CREATE TABLE IF NOT EXISTS tarjetas (
   id TEXT PRIMARY KEY NOT NULL,
   "libroId" TEXT NOT NULL,
@@ -81,7 +92,7 @@ CREATE TABLE IF NOT EXISTS tarjetas (
   tipo TEXT NOT NULL CHECK (tipo IN ('credito', 'debito')),
   moneda TEXT NOT NULL CHECK (moneda IN ('CRC', 'USD')),
   "diaDeCorte" INTEGER NOT NULL CHECK ("diaDeCorte" BETWEEN 1 AND 28),
-  limite BIGINT CHECK (limite IS NULL OR limite >= 0),
+  "poolId" TEXT,
   "diasDeGracia" BIGINT CHECK ("diasDeGracia" IS NULL OR "diasDeGracia" >= 0),
   "cuentaId" TEXT,
   "actualizadoEn" BIGINT NOT NULL,
@@ -90,6 +101,33 @@ CREATE TABLE IF NOT EXISTS tarjetas (
 CREATE INDEX IF NOT EXISTS idx_tarjetas_libro ON tarjetas ("libroId");`;
 
 const INSERTAR_VERSION_SQL = `INSERT INTO sd_esquema (version) VALUES (${VERSION_ESQUEMA}) ON CONFLICT DO NOTHING`;
+
+const MIGRACION_V1_A_V2 = `ALTER TABLE tarjetas ADD COLUMN IF NOT EXISTS "poolId" TEXT;
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = current_schema() AND table_name = 'tarjetas' AND column_name = 'limite'
+  ) THEN
+    INSERT INTO pools (id, "libroId", nombre, moneda, limite, "actualizadoEn", user_id)
+    SELECT id, "libroId", nombre, moneda, limite, "actualizadoEn", user_id
+    FROM tarjetas
+    WHERE tipo = 'credito' AND limite IS NOT NULL
+      AND id NOT IN (SELECT id FROM pools);
+    UPDATE tarjetas SET "poolId" = id
+    WHERE tipo = 'credito' AND "poolId" IS NULL;
+    ALTER TABLE tarjetas DROP COLUMN IF EXISTS limite;
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'tarjetas'::regclass AND contype = 'c'
+      AND pg_get_constraintdef(oid) LIKE '%poolId%'
+  ) THEN
+    ALTER TABLE tarjetas ADD CONSTRAINT tarjetas_tipo_pool_check
+      CHECK ((tipo = 'credito' AND "poolId" IS NOT NULL) OR (tipo = 'debito' AND "poolId" IS NULL));
+  END IF;
+END
+$$;`;
 
 function construirUpsert(tabla: string, columnas: readonly string[]): string {
   const insertar = columnas.map((_, indice) => `$${indice + 1}`).join(', ');
@@ -169,7 +207,7 @@ ORDER BY nombre, id`;
 
 const ELIMINAR_SUBCATEGORIA_SQL = `DELETE FROM subcategorias WHERE id = $1 AND ($2::text IS NULL OR user_id = $2)`;
 
-const COLUMNAS_TARJETA = `id, "libroId", nombre, tipo, moneda, "diaDeCorte", limite, "diasDeGracia", "cuentaId", "actualizadoEn"`;
+const COLUMNAS_TARJETA = `id, "libroId", nombre, tipo, moneda, "diaDeCorte", "poolId", "diasDeGracia", "cuentaId", "actualizadoEn"`;
 
 const POR_LIBRO_TARJETA_SQL = `SELECT ${COLUMNAS_TARJETA}
 FROM tarjetas
@@ -177,6 +215,15 @@ WHERE "libroId" = $1 AND ($2::text IS NULL OR user_id = $2)
 ORDER BY nombre, id`;
 
 const ELIMINAR_TARJETA_SQL = `DELETE FROM tarjetas WHERE id = $1 AND ($2::text IS NULL OR user_id = $2)`;
+
+const COLUMNAS_POOL = `id, "libroId", nombre, moneda, limite, "actualizadoEn"`;
+
+const POR_LIBRO_POOL_SQL = `SELECT ${COLUMNAS_POOL}
+FROM pools
+WHERE "libroId" = $1 AND ($2::text IS NULL OR user_id = $2)
+ORDER BY nombre, id`;
+
+const ELIMINAR_POOL_SQL = `DELETE FROM pools WHERE id = $1 AND ($2::text IS NULL OR user_id = $2)`;
 
 const GUARDAR_CUENTA_SQL = construirUpsert('cuentas', [
   'id',
@@ -226,9 +273,19 @@ const GUARDAR_TARJETA_SQL = construirUpsert('tarjetas', [
   'tipo',
   'moneda',
   'diaDeCorte',
-  'limite',
+  'poolId',
   'diasDeGracia',
   'cuentaId',
+  'actualizadoEn',
+  'user_id',
+]);
+
+const GUARDAR_POOL_SQL = construirUpsert('pools', [
+  'id',
+  'libroId',
+  'nombre',
+  'moneda',
+  'limite',
   'actualizadoEn',
   'user_id',
 ]);
@@ -298,9 +355,20 @@ function filaATarjeta(fila: Fila): Tarjeta {
     tipo: fila['tipo'] as TipoDeTarjeta,
     moneda: fila['moneda'] as Currency,
     diaDeCorte: fila['diaDeCorte'] as number,
-    limite: fila['limite'] as number | null,
+    poolId: fila['poolId'] as string | null,
     diasDeGracia: fila['diasDeGracia'] as number | null,
     cuentaId: fila['cuentaId'] as string | null,
+    actualizadoEn: fila['actualizadoEn'] as number,
+  });
+}
+
+function filaAPool(fila: Fila): Pool {
+  return Object.freeze({
+    id: fila['id'] as string,
+    libroId: fila['libroId'] as string,
+    nombre: fila['nombre'] as string,
+    moneda: fila['moneda'] as Currency,
+    limite: fila['limite'] as number,
     actualizadoEn: fila['actualizadoEn'] as number,
   });
 }
@@ -335,6 +403,7 @@ export class PostgresOnlineAdapter implements OnlineAdapter {
   async conectar(usuarioId: UsuarioId): Promise<void> {
     this.usuarioId = usuarioId;
     await this.driver.ejecuta(ESQUEMA);
+    await this.driver.ejecuta(MIGRACION_V1_A_V2);
     await this.driver.ejecuta(INSERTAR_VERSION_SQL);
   }
 
@@ -440,9 +509,6 @@ export class PostgresOnlineAdapter implements OnlineAdapter {
 
   async guardarTarjeta(tarjeta: Tarjeta): Promise<void> {
     validarEnteroSeguro('actualizadoEn', tarjeta.actualizadoEn);
-    if (tarjeta.limite !== null) {
-      validarEnteroSeguro('limite', tarjeta.limite);
-    }
     if (tarjeta.diasDeGracia !== null) {
       validarEnteroSeguro('diasDeGracia', tarjeta.diasDeGracia);
     }
@@ -453,7 +519,7 @@ export class PostgresOnlineAdapter implements OnlineAdapter {
       tarjeta.tipo,
       tarjeta.moneda,
       tarjeta.diaDeCorte,
-      tarjeta.limite,
+      tarjeta.poolId,
       tarjeta.diasDeGracia,
       tarjeta.cuentaId,
       tarjeta.actualizadoEn,
@@ -468,6 +534,29 @@ export class PostgresOnlineAdapter implements OnlineAdapter {
 
   async eliminarTarjeta(tarjetaId: string): Promise<void> {
     await this.driver.escribe(ELIMINAR_TARJETA_SQL, [tarjetaId, this.usuarioId]);
+  }
+
+  async guardarPool(pool: Pool): Promise<void> {
+    validarEnteroSeguro('limite', pool.limite);
+    validarEnteroSeguro('actualizadoEn', pool.actualizadoEn);
+    await this.driver.escribe(GUARDAR_POOL_SQL, [
+      pool.id,
+      pool.libroId,
+      pool.nombre,
+      pool.moneda,
+      pool.limite,
+      pool.actualizadoEn,
+      this.usuarioId,
+    ]);
+  }
+
+  async obtenerPoolsPorLibro(libroId: string): Promise<Pool[]> {
+    const filas = await this.driver.lee(POR_LIBRO_POOL_SQL, [libroId, this.usuarioId]);
+    return filas.map(filaAPool);
+  }
+
+  async eliminarPool(poolId: string): Promise<void> {
+    await this.driver.escribe(ELIMINAR_POOL_SQL, [poolId, this.usuarioId]);
   }
 
   async guardarIngresoRecurrente(serie: IngresoRecurrente): Promise<void> {

@@ -97,10 +97,10 @@ function columnasDe(baseDatos: DatabaseSync, tabla: string): string[] {
     .map((columna) => (columna as { name: string }).name);
 }
 
-test('instalación nueva queda en la versión 5 del esquema', () => {
+test('instalación nueva queda en la versión 6 del esquema', () => {
   const baseDatos = new DatabaseSync(':memory:');
   new SqliteLocalStore(driverDe(baseDatos));
-  assert.equal(versionDe(baseDatos), 5);
+  assert.equal(versionDe(baseDatos), 6);
   const columnas = columnasDe(baseDatos, 'registros');
   assert.ok(columnas.includes('categoria'));
   assert.ok(columnas.includes('subcategoria'));
@@ -108,17 +108,19 @@ test('instalación nueva queda en la versión 5 del esquema', () => {
   assert.ok(columnas.includes('comercio'));
   assert.ok(columnasDe(baseDatos, 'categorias').includes('nombre'));
   assert.ok(columnasDe(baseDatos, 'subcategorias').includes('categoriaId'));
+  assert.ok(columnasDe(baseDatos, 'pools').includes('limite'));
   assert.ok(columnasDe(baseDatos, 'tarjetas').includes('diaDeCorte'));
+  assert.ok(columnasDe(baseDatos, 'tarjetas').includes('poolId'));
 });
 
-test('una BD v1 migra a v5 con los defaults de la migración y campos nuevos sin valor inventado', async () => {
+test('una BD v1 migra a v6 con los defaults de la migración y campos nuevos sin valor inventado', async () => {
   const baseDatos = new DatabaseSync(':memory:');
   baseDatos.exec(ESQUEMA_V1);
   baseDatos
     .prepare('INSERT INTO registros (id, libroId, moneda, monto, actualizadoEn) VALUES (?, ?, ?, ?, ?)')
     .run('viejo', 'personal', 'CRC', 700, 500);
   const store = new SqliteLocalStore(driverDe(baseDatos));
-  assert.equal(versionDe(baseDatos), 5);
+  assert.equal(versionDe(baseDatos), 6);
   const todos = await store.obtenerPorLibro('personal');
   assert.equal(todos.length, 1);
   assert.equal(todos[0]?.monto, 700);
@@ -146,7 +148,7 @@ test('una BD v1 migra a v5 con los defaults de la migración y campos nuevos sin
   assert.equal('detalle' in (porId.get('nuevo') as object), false);
 });
 
-test('una BD v2 migra a v5 solo con las columnas nuevas', async () => {
+test('una BD v2 migra a v6 solo con las columnas nuevas', async () => {
   const baseDatos = new DatabaseSync(':memory:');
   baseDatos.exec(ESQUEMA_V2);
   baseDatos
@@ -156,14 +158,14 @@ test('una BD v2 migra a v5 solo con las columnas nuevas', async () => {
     .run('viejo', 'personal', 'CRC', 700, 'ingreso', 5_000, 'cuenta-1', 500);
   baseDatos.exec('PRAGMA user_version = 2');
   const store = new SqliteLocalStore(driverDe(baseDatos));
-  assert.equal(versionDe(baseDatos), 5);
+  assert.equal(versionDe(baseDatos), 6);
   const todos = await store.obtenerPorLibro('personal');
   assert.equal(todos.length, 1);
   assert.equal(todos[0]?.monto, 700);
   assert.equal('categoria' in (todos[0] as object), false);
 });
 
-test('una BD v3 migra a v5 creando las tablas del catálogo y conservando el historial', async () => {
+test('una BD v3 migra a v6 creando las tablas del catálogo y conservando el historial', async () => {
   const baseDatos = new DatabaseSync(':memory:');
   baseDatos.exec(ESQUEMA_V3);
   baseDatos
@@ -173,7 +175,7 @@ test('una BD v3 migra a v5 creando las tablas del catálogo y conservando el his
     .run('viejo', 'personal', 'CRC', 700, 'gasto', 5_000, 'cuenta-1', 500, 'Comestible');
   baseDatos.exec('PRAGMA user_version = 3');
   const store = new SqliteLocalStore(driverDe(baseDatos));
-  assert.equal(versionDe(baseDatos), 5);
+  assert.equal(versionDe(baseDatos), 6);
   const todos = await store.obtenerPorLibro('personal');
   assert.equal(todos.length, 1);
   assert.equal(todos[0]?.categoria, 'Comestible');
@@ -183,7 +185,7 @@ test('una BD v3 migra a v5 creando las tablas del catálogo y conservando el his
   assert.equal(tras[0]?.categoria, 'Comestible');
 });
 
-test('una BD v4 migra a v5 creando la tabla tarjetas y conservando datos', async () => {
+test('una BD v4 migra a v6 creando la tabla tarjetas y conservando datos', async () => {
   const baseDatos = new DatabaseSync(':memory:');
   baseDatos.exec(ESQUEMA_V4);
   baseDatos
@@ -198,7 +200,7 @@ test('una BD v4 migra a v5 creando la tabla tarjetas y conservando datos', async
     .run('cuenta-1', 'personal', 'Banco', 'CRC', 1500, 5, null, 500);
   baseDatos.exec('PRAGMA user_version = 4');
   const store = new SqliteLocalStore(driverDe(baseDatos));
-  assert.equal(versionDe(baseDatos), 5);
+  assert.equal(versionDe(baseDatos), 6);
   const todos = await store.obtenerPorLibro('personal');
   assert.equal(todos.length, 1);
   assert.equal(todos[0]?.monto, 700);
@@ -206,6 +208,8 @@ test('una BD v4 migra a v5 creando la tabla tarjetas y conservando datos', async
   assert.equal(cuentas.length, 1);
   assert.equal(cuentas[0]?.saldoInicial, 1500);
   assert.ok(columnasDe(baseDatos, 'tarjetas').includes('diaDeCorte'));
+  assert.ok(columnasDe(baseDatos, 'pools').includes('limite'));
+  await store.guardarPool({ id: 'pool-1', libroId: 'personal', nombre: 'Línea crédito', moneda: 'CRC', limite: 500_000, actualizadoEn: 1_500 });
   await store.guardarTarjeta({
     id: 'tarjeta-1',
     libroId: 'personal',
@@ -213,17 +217,60 @@ test('una BD v4 migra a v5 creando la tabla tarjetas y conservando datos', async
     tipo: 'credito',
     moneda: 'CRC',
     diaDeCorte: 15,
-    limite: 500_000,
+    poolId: 'pool-1',
     diasDeGracia: 10,
     cuentaId: null,
     actualizadoEn: 2_000,
   });
   const tarjetas = await store.obtenerTarjetasPorLibro('personal');
   assert.equal(tarjetas.length, 1);
-  assert.equal(tarjetas[0]?.limite, 500_000);
+  assert.equal(tarjetas[0]?.poolId, 'pool-1');
+  const pools = await store.obtenerPoolsPorLibro('personal');
+  assert.equal(pools[0]?.limite, 500_000);
 });
 
-test('la tabla tarjetas tiene exactamente las columnas del allow-list: nunca número de tarjeta ni CVV', () => {
+test('una BD v5 migra a v6: cada tarjeta de crédito existente se lleva a un pool solo con su nombre y límite viejo', async () => {
+  const baseDatos = new DatabaseSync(':memory:');
+  baseDatos.exec(`CREATE TABLE tarjetas (
+  id TEXT PRIMARY KEY NOT NULL,
+  libroId TEXT NOT NULL,
+  nombre TEXT NOT NULL,
+  tipo TEXT NOT NULL CHECK (tipo IN ('credito', 'debito')),
+  moneda TEXT NOT NULL,
+  diaDeCorte INTEGER NOT NULL CHECK (typeof(diaDeCorte) = 'integer' AND diaDeCorte BETWEEN 1 AND 28),
+  limite INTEGER CHECK (limite IS NULL OR (typeof(limite) = 'integer' AND limite >= 0)),
+  diasDeGracia INTEGER CHECK (diasDeGracia IS NULL OR (typeof(diasDeGracia) = 'integer' AND diasDeGracia >= 0)),
+  cuentaId TEXT,
+  actualizadoEn INTEGER NOT NULL CHECK (typeof(actualizadoEn) = 'integer')
+);
+PRAGMA user_version = 5;`);
+  baseDatos
+    .prepare(
+      'INSERT INTO tarjetas (id, libroId, nombre, tipo, moneda, diaDeCorte, limite, diasDeGracia, cuentaId, actualizadoEn) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    )
+    .run('tarjeta-credito', 'personal', 'Banco Nacional', 'credito', 'CRC', 15, 500_000, 10, null, 2_000);
+  baseDatos
+    .prepare(
+      'INSERT INTO tarjetas (id, libroId, nombre, tipo, moneda, diaDeCorte, limite, diasDeGracia, cuentaId, actualizadoEn) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    )
+    .run('tarjeta-debito', 'personal', 'Banco Nacional', 'debito', 'CRC', 15, null, null, 'cuenta-1', 2_000);
+  const store = new SqliteLocalStore(driverDe(baseDatos));
+  assert.equal(versionDe(baseDatos), 6);
+  const pools = await store.obtenerPoolsPorLibro('personal');
+  assert.equal(pools.length, 1);
+  assert.equal(pools[0]?.id, 'tarjeta-credito');
+  assert.equal(pools[0]?.nombre, 'Banco Nacional');
+  assert.equal(pools[0]?.limite, 500_000);
+  assert.equal(pools[0]?.moneda, 'CRC');
+  const tarjetas = await store.obtenerTarjetasPorLibro('personal');
+  assert.equal(tarjetas.length, 2);
+  const porId = new Map(tarjetas.map((t) => [t.id, t]));
+  assert.equal(porId.get('tarjeta-credito')?.poolId, 'tarjeta-credito');
+  assert.equal(porId.get('tarjeta-debito')?.poolId, null);
+  assert.equal(porId.get('tarjeta-debito')?.cuentaId, 'cuenta-1');
+});
+
+test('la tabla tarjetas y la tabla pools tienen exactamente las columnas del allow-list: nunca número de tarjeta ni CVV', () => {
   const baseDatos = new DatabaseSync(':memory:');
   new SqliteLocalStore(driverDe(baseDatos));
   const columnas = columnasDe(baseDatos, 'tarjetas');
@@ -234,22 +281,25 @@ test('la tabla tarjetas tiene exactamente las columnas del allow-list: nunca nú
     'tipo',
     'moneda',
     'diaDeCorte',
-    'limite',
+    'poolId',
     'diasDeGracia',
     'cuentaId',
     'actualizadoEn',
   ]);
+  const columnasPools = columnasDe(baseDatos, 'pools');
+  assert.deepEqual(columnasPools, ['id', 'libroId', 'nombre', 'moneda', 'limite', 'actualizadoEn']);
   for (const prohibido of ['numero', 'numeroTarjeta', 'cvv', 'clave', 'secretos']) {
     assert.ok(!columnas.includes(prohibido), `la columna ${prohibido} no debe existir en tarjetas`);
+    assert.ok(!columnasPools.includes(prohibido), `la columna ${prohibido} no debe existir en pools`);
   }
 });
 
-test('una BD ya en v5 no re-migra', () => {
+test('una BD ya en v6 no re-migra', () => {
   const baseDatos = new DatabaseSync(':memory:');
   const store = new SqliteLocalStore(driverDe(baseDatos));
-  assert.equal(versionDe(baseDatos), 5);
+  assert.equal(versionDe(baseDatos), 6);
   const segundo = new SqliteLocalStore(driverDe(baseDatos));
-  assert.equal(versionDe(baseDatos), 5);
+  assert.equal(versionDe(baseDatos), 6);
   void store;
   void segundo;
 });

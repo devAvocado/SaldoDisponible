@@ -1,9 +1,15 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { crearCuenta, crearMoneda, crearTarjeta } from '@saldo-disponible/domain';
+import {
+  crearCuenta,
+  crearMoneda,
+  crearPool,
+  crearTarjeta,
+  validarLigaduraTarjetaPool,
+} from '@saldo-disponible/domain';
 import type { Currency, Money, TipoDeTarjeta } from '@saldo-disponible/domain';
 import { ServicioDatos } from './servicio-datos';
-import type { ResultadoEscritura, TarjetaMemoria } from './servicio-datos';
+import type { PoolMemoria, ResultadoEscritura, TarjetaMemoria } from './servicio-datos';
 
 function formatearDinero(monto: Money): string {
   if (monto.currency === 'USD') {
@@ -60,6 +66,7 @@ const TEXTO_APOYO_CORTE =
 export class Tarjetas {
   protected readonly servicio = inject(ServicioDatos);
   protected readonly tarjetas = this.servicio.tarjetas;
+  protected readonly pools = this.servicio.pools;
   protected readonly cuentas = this.servicio.cuentas;
   protected readonly dias = DIAS_DE_CORTE;
   protected readonly textoApoyoCorte = TEXTO_APOYO_CORTE;
@@ -70,6 +77,7 @@ export class Tarjetas {
   protected readonly aviso = signal<string | null>(null);
 
   protected nombre = '';
+  protected textoNombrePool = '';
   protected textoLimite = '';
   protected textoGracia = '';
   protected textoDia = '15';
@@ -95,13 +103,26 @@ export class Tarjetas {
     return cuenta === undefined ? 'cuenta eliminada' : cuenta.nombre;
   }
 
+  protected poolDe(tarjeta: TarjetaMemoria): PoolMemoria | null {
+    if (tarjeta.poolId === null) {
+      return null;
+    }
+    return this.pools().find((pool) => pool.id === tarjeta.poolId) ?? null;
+  }
+
+  protected nombreDePool(tarjeta: TarjetaMemoria): string {
+    const pool = this.poolDe(tarjeta);
+    return pool === null ? 'pool eliminado' : pool.nombre;
+  }
+
   protected etiquetaDe(tarjeta: TarjetaMemoria): string {
     const partes = [
       tarjeta.tipo === 'credito' ? 'Crédito' : 'Débito',
       `corte el día ${tarjeta.diaDeCorte}`,
     ];
-    if (tarjeta.limite !== null) {
-      partes.push(`límite: ${formatearDinero(crearMoneda(tarjeta.moneda, tarjeta.limite))}`);
+    const pool = this.poolDe(tarjeta);
+    if (pool !== null) {
+      partes.push(`límite del pool: ${formatearDinero(crearMoneda(pool.moneda, pool.limite))}`);
     }
     if (tarjeta.diasDeGracia !== null) {
       partes.push(`${tarjeta.diasDeGracia} días de gracia`);
@@ -114,7 +135,9 @@ export class Tarjetas {
     this.nombre = tarjeta.nombre;
     this.tipo.set(tarjeta.tipo);
     this.moneda.set(tarjeta.moneda);
-    this.textoLimite = tarjeta.limite === null ? '' : textoDeLimite(tarjeta.limite, tarjeta.moneda);
+    const pool = this.poolDe(tarjeta);
+    this.textoNombrePool = pool === null ? '' : pool.nombre;
+    this.textoLimite = pool === null ? '' : textoDeLimite(pool.limite, pool.moneda);
     this.textoGracia = tarjeta.diasDeGracia === null ? '' : String(tarjeta.diasDeGracia);
     this.textoDia = String(tarjeta.diaDeCorte);
     this.cuentaId.set(tarjeta.cuentaId);
@@ -140,6 +163,10 @@ export class Tarjetas {
     const limite = this.textoLimite.trim() === '' ? null : parsearMonto(this.textoLimite, this.moneda());
     const gracia = this.textoGracia.trim() === '' ? null : parsearEnteroNoNegativo(this.textoGracia);
     if (this.tipo() === 'credito') {
+      if (this.textoNombrePool.trim() === '') {
+        this.aviso.set('El pool de crédito necesita un nombre.');
+        return;
+      }
       if (limite === null) {
         this.aviso.set(
           this.moneda() === 'CRC'
@@ -183,34 +210,56 @@ export class Tarjetas {
       }
     }
     const actualizadoEn = Date.now();
-    const tarjeta = crearTarjeta(
-      this.editandoId() ?? this.servicio.nuevaId('tarjeta'),
-      this.nombre.trim(),
-      this.tipo(),
-      this.moneda(),
-      Number(this.textoDia),
-      this.tipo() === 'credito' && limite !== null ? crearMoneda(this.moneda(), limite) : undefined,
-      this.tipo() === 'credito' && gracia !== null ? gracia : undefined,
-      cuentaIdFinal ?? undefined,
-      actualizadoEn,
-    );
-    let resultado: ResultadoEscritura;
+    const tarjetaId = this.editandoId() ?? this.servicio.nuevaId('tarjeta');
+    let poolId: string | null = null;
+    if (this.tipo() === 'credito') {
+      const existente = this.tarjetas().find((tarjeta) => tarjeta.id === tarjetaId);
+      const nombrePool = this.textoNombrePool.trim();
+      const poolCompartido = this.pools().find(
+        (pool) => pool.nombre === nombrePool && pool.moneda === this.moneda(),
+      );
+      poolId = existente?.poolId ?? poolCompartido?.id ?? this.servicio.nuevaId('pool');
+      const pool = crearPool(poolId, nombrePool, this.moneda(), crearMoneda(this.moneda(), limite as number), actualizadoEn);
+      const tarjeta = crearTarjeta(tarjetaId, this.nombre.trim(), 'credito', this.moneda(), Number(this.textoDia), poolId, gracia as number, undefined, actualizadoEn);
+      try {
+        validarLigaduraTarjetaPool(tarjeta, pool);
+      } catch {
+        this.aviso.set('El pool de crédito debe ser de la misma moneda que la tarjeta.');
+        return;
+      }
+      const resultadoPool = await this.servicio.guardarPool(pool);
+      if (resultadoPool.tipo === 'error') {
+        this.aviso.set(resultadoPool.mensaje);
+        return;
+      }
+      const resultado = await this.guardarFilaTarjeta(tarjeta);
+      this.aplicarResultado(resultado);
+      return;
+    }
+    const tarjeta = crearTarjeta(tarjetaId, this.nombre.trim(), 'debito', this.moneda(), Number(this.textoDia), undefined, undefined, cuentaIdFinal ?? undefined, actualizadoEn);
+    const resultado = await this.guardarFilaTarjeta(tarjeta);
+    this.aplicarResultado(resultado);
+  }
+
+  private async guardarFilaTarjeta(tarjeta: ReturnType<typeof crearTarjeta>): Promise<ResultadoEscritura> {
     try {
-      resultado = await this.servicio.guardarTarjeta({
+      return await this.servicio.guardarTarjeta({
         id: tarjeta.id,
         nombre: tarjeta.nombre,
         tipo: tarjeta.tipo,
         moneda: tarjeta.moneda,
         diaDeCorte: tarjeta.diaDeCorte,
-        limite: tarjeta.limiteCredito?.amount ?? null,
+        poolId: tarjeta.poolId ?? null,
         diasDeGracia: tarjeta.diasDeGracia ?? null,
         cuentaId: tarjeta.cuentaId ?? null,
         actualizadoEn: tarjeta.actualizadoEn,
       });
     } catch {
-      this.aviso.set('La tarjeta no se pudo guardar: revisa los campos.');
-      return;
+      return { tipo: 'error', mensaje: 'La tarjeta no se pudo guardar: revisa los campos.' };
     }
+  }
+
+  private aplicarResultado(resultado: ResultadoEscritura): void {
     if (resultado.tipo === 'exitoso') {
       this.resetearFormulario();
       this.aviso.set(null);
@@ -222,6 +271,7 @@ export class Tarjetas {
   private resetearFormulario(): void {
     this.editandoId.set(null);
     this.nombre = '';
+    this.textoNombrePool = '';
     this.textoLimite = '';
     this.textoGracia = '';
     this.textoDia = '15';

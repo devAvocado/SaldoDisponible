@@ -7,7 +7,7 @@ export interface Tarjeta {
   readonly tipo: TipoDeTarjeta;
   readonly moneda: Currency;
   readonly diaDeCorte: number;
-  readonly limite: number | null;
+  readonly poolId: string | null;
   readonly diasDeGracia: number | null;
   readonly cuentaId: string | null;
   readonly actualizadoEn: number;

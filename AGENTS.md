@@ -424,6 +424,53 @@ Repo: `github.com/devAvocado/SaldoDisponible` · Licencia **MIT** · Hash del re
   del pull (detector real: el test unitario 5 del adapter). Pendiente del autor:
   el smoke manual del camino online en dispositivo real con el backend
   (procedimiento completo en `apps/mobile/README.md`).
+- **Pool de crédito compartido (HU-15, ene 2027, cerrado — inicio del Sprint 3 de
+  tarjetas):** el dominio tiene `packages/domain/src/pools.ts` con `crearPool`,
+  `validarLigaduraTarjetaPool` y `limiteDisponibleDelPool` (funciones puras; el
+  pool es la entidad de la línea de crédito con límite y moneda propios — una
+  tarjeta sin límite individual queda como pool solo sin compartir).
+  `crearTarjeta` liga cada crédito con `poolId?` en la posición 6 (sustituye al
+  `limiteCredito?` opcional): el crédito exige pool no vacío y `diasDeGracia`, el
+  débito rechaza pool y gracia y exige cuenta. El contrato `LocalStore` creció con
+  el CRUD de pool y la suite de conformidad a **34 condiciones**; el
+  `OnlineAdapter` a **25**. ⚠️ La regla de Features.md §2 (nunca se guardan
+  números de tarjeta ni CVV) se extendió: la allow-list de columnas cubre ahora
+  `pools` y `tarjetas` y cualquier columna extra la rompe — verificado por
+  mutación (columna `numeroTarjeta` inventada → rojo en SQLite y postgres TS,
+  restaurada → verde). El CHECK estructural tipo↔poolId está codificado en los
+  **3 motores** (SQLite, postgres TS y backend Rust). Los adapters: SQLite al
+  esquema **v6** y postgres TS al **v2** (aditivos, vía migración), con la
+  migración de datos que crea un pool por cada crédito existente con límite
+  (nombre = nombre de la tarjeta, límite viejo, misma moneda); el backend Rust
+  espeja el esquema/migración y los 3 métodos de pool al trait `Almacenamiento`
+  (`Pool.limite` NOT NULL con `entero_con_campo!`). Ligado por nombre de pool: si
+  existe un pool con el mismo nombre (trim) y moneda se reutiliza su `poolId`; al
+  editar se conserva el pool propio de la tarjeta (mobile espeja el mismo
+  comportamiento). La UI mínima no crea pantalla dedicada: web y mobile crean/ligan
+  el pool, agrupan por pool y muestran «límite del pool» con fallback «pool
+  eliminado» (`sync.ts` de mobile sin cambios). El campo difiere entre capas a
+  propósito: dominio `Pool.limiteCredito` (`Money`) vs storage/backend `Pool.limite`
+  entero — los adapters y el backend mapean explícitamente. La integration creció a
+  **72 condiciones** (10 SQLite + 29 PG + 33 backend-http, ejecución secuencial) y
+  el E2E de web a **31 condiciones en 8 specs** (el spec de tarjetas cubre el pool
+  compartido entre dos tarjetas con el mismo nombre y moneda; el aislamiento TRUNCATEa
+  las 7 tablas incluyendo `pools`). Gate completo en verde: `pnpm -r build`,
+  `pnpm -r test` (**226** tests rápidos: dominio 43, design-tokens 8,
+  storage/registry 12, SQLite 42, postgres 33, adapter backend 27, auth 59 y web 2),
+  `pnpm test:coverage`, `pnpm check:secretos`, `npx expo lint` + `npx tsc --noEmit`
+  en mobile, `pnpm test:integration` (72/72), `pnpm test:ui` (31/31), `cargo test`
+  en `backend/` (**62/62**: 28 lib + 25 conformidad + 9 auth) y `cargo llvm-cov`
+  con piso 62 líneas (evidencia de mutación nueva: las condiciones 14/18/21
+  ejercitan el camino 500 de sqlx — desactivarlas deja `errores.rs` en 43.75% < 62
+  → exit 1; restaurado → exit 0). Verificación por mutación con evidencia
+  rojo/verde y restauración sobre las reglas nuevas: ignorar el gasto de una
+  tarjeta hermana en `limiteDisponibleDelPool` deja rojo dominio e integration.
+  **Caveat de AC2:** el descuento del límite disponible con el gasto se cerró solo
+  a nivel del dominio puro; el ligador gasto→tarjeta y el descuento en las apps
+  llegan con **HU-16** (ya registrado en el backlog con su AC propio).
+  `pnpm test:android` no es ejecutable en la máquina de la IA (sin SDK/emulador;
+  prerequisito del autor documentado en `apps/mobile/README.md`). Pendiente del
+  autor: el smoke manual del camino online en dispositivo real con el backend.
 
 ## Fuente de verdad: `Features.md`
 
@@ -762,10 +809,10 @@ Dos concerns separados, ambos infraestructura (fuera del dominio):
      del adapter se consumen de `dist/`
      (`@saldo-disponible/storage/conformance-tests`).
   2. `pnpm -r test` (o `pnpm test`) — runner nativo de Node sobre `.ts`, cero deps
-     de test: dominio (36), design-tokens (8), storage/registry (12), adapter
-     SQLite (35: conformidad + migraciones + CRUDs), adapter postgres (28: driver
-     falso), adapter backend (26: driver falso + transporte/lecturas), auth (59) y
-     web (2) — **206** en total. `packages/integration-tests` lo salta (no tiene
+     de test: dominio (43), design-tokens (8), storage/registry (12), adapter
+     SQLite (42: conformidad + migraciones + CRUDs), adapter postgres (33: driver
+     falso), adapter backend (27: driver falso + transporte/lecturas), auth (59) y
+     web (2) — **226** en total. `packages/integration-tests` lo salta (no tiene
      script `test`). Si un test de regla ⚠️ o de moneda se rompe, el comando falla
      aquí: no hay forma de mergear con una regla ⚠️ rota sin pasar por este paso.
   3. `pnpm test:coverage` — coverage de web (HU-110): umbral por archivo con piso 12;
@@ -780,8 +827,8 @@ Dos concerns separados, ambos infraestructura (fuera del dominio):
   6. Typecheck de mobile: `npx tsc --noEmit` en `apps/mobile` (obligatorio antes de
      dar cualquier tarea mobile por terminada, según su AGENTS.md local).
   7. `pnpm test:integration` — suite de integration del cableado app + dominio +
-     storage: 9 condiciones sobre el adapter SQLite headless, 24 online sobre el
-     adapter postgres y 28 del camino HTTP del adapter cliente TS contra el
+     storage: 10 condiciones sobre el adapter SQLite headless, 29 online sobre el
+     adapter postgres y 33 del camino HTTP del adapter cliente TS contra el
      backend real (`backend-http.test.ts`, HU-108) en Docker
      (`packages/integration-tests`, sin navegador; requiere el paso 1 porque los
      imports resuelven de `dist/`; caveat de máquina: el runner de los 3 archivos
@@ -790,7 +837,8 @@ Dos concerns separados, ambos infraestructura (fuera del dominio):
   8. `pnpm test:ui` — E2E de web con Playwright sobre Chromium (8 specs: los dos
      de HU-88 — smoke de Fase 1 y flujo dorado de Fase 2 —, los cinco de HU-104:
      ingresos, correcciones de gastos, cuentas y categorías, validaciones y auth,
-     y el de HU-14: tarjetas — alta de crédito y débito, corte 1–28, auto-creación
+     y el de HU-14: tarjetas — alta de crédito y débito con su pool de crédito
+     compartido (HU-15), corte 1–28, auto-creación
      de cuenta ligada en débito sin cuentas, edición, borrado, validaciones con
      mensajes de apoyo y multi-moneda ₡/$; desde HU-101 los specs de datos corren
      contra el servidor de datos con una DB real y reset por test, y desde HU-107

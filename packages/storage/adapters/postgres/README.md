@@ -17,15 +17,17 @@ ve el `user_id` ni el estado de sesión.
   expo-sqlite/node:sqlite): Postgres vive en otro proceso y el driver real es
   `pg.Pool`. Tipos `Parametro` (string | number | boolean | null) y `Fila`.
 - `src/postgres.ts` — `PostgresOnlineAdapter`: implementa el puerto
-  `OnlineAdapter` completo del contrato (23 métodos: los 6 CRUD de registros,
+  `OnlineAdapter` completo del contrato (26 métodos: los 6 CRUD de registros,
   cuentas, series de ingresos recurrentes y categorías/subcategorías, el de
-  tarjetas de HU-14 y el de sync `pull`/`push`/`ultimoCambioEn`) sobre el seam
-  del driver. El esquema espeja el v5 de SQLite en 6 tablas + la tabla de
-  control `sd_esquema`: dinero y timestamps `BIGINT`, `moneda`, `libroId`,
-  `user_id TEXT NULL` y `actualizadoEn` por registro en las seis tablas, con
-  los mismos CHECKs de entero y rango que el adapter SQLite. El bootstrap es
-  idempotente (`CREATE TABLE IF NOT EXISTS` + `INSERT INTO sd_esquema ... ON
-  CONFLICT DO NOTHING` en `conectar`).
+  tarjetas de HU-14, el de pools de HU-15 y el de sync `pull`/`push`/
+  `ultimoCambioEn`) sobre el seam del driver. El esquema espeja el v6 de SQLite
+  en 7 tablas + la tabla de control `sd_esquema`: dinero y timestamps `BIGINT`,
+  `moneda`, `libroId`, `user_id TEXT NULL` y `actualizadoEn` por registro en las
+  siete tablas, con los mismos CHECKs de entero y rango que el adapter SQLite.
+  La tabla `tarjetas` (HU-15) sustituye el límite individual de crédito por el
+  `poolId` con el CHECK estructural tipo↔poolId. El bootstrap es idempotente y
+  va en este orden: `ESQUEMA` → `MIGRACION_V1_A_V2` → `INSERTAR_VERSION_SQL`
+  (`VERSION_ESQUEMA = 2`).
 - `src/pg.ts` — el driver real sobre `pg.Pool`: registra type parsers de los
   OIDs 20 (`BIGINT`) y 1702 (`NUMERIC`) a `Number` (el driver de `pg` los
   devuelve como string por defecto y el contrato trabaja con números). Exporta
@@ -36,7 +38,7 @@ ve el `user_id` ni el estado de sesión.
 - `src/index.ts` — entrada principal: el adapter y los tipos del driver, sin
   `pg`.
 - `test/postgres.test.ts` — corre la suite de conformidad online
-  (`@saldo-disponible/storage/conformidadOnlineAdapter`, 20 condiciones) con
+  (`@saldo-disponible/storage/conformidadOnlineAdapter`, 25 condiciones) con
   un **driver falso** en memoria + las condiciones unitarias del adapter.
 
 ## El driver falso y las desviaciones documentadas
@@ -68,14 +70,20 @@ Desviaciones del seam conocidas y acceptadas:
 
 ## Decisiones y reglas
 
-- Esquema espejo del v5 de SQLite (aditivo en PG, versionado en `sd_esquema`
-  con `VERSION_ESQUEMA = 1`): las 6 tablas con sus CHECKs y ordenamientos,
-  columnas camelCase y `user_id` nullable en las seis. La tabla `tarjetas`
-  **nunca** lleva números de tarjeta ni CVV (regla ⚠️ de Features.md §2): el
-  test de allow-list deriva las columnas del texto del DDL registrado por
-  `ejecuta` y falla por mutación si alguien agrega una columna
-  `numero`/`numeroTarjeta`/`cvv`/similar (mismo patrón que el test de
-  migración del adapter SQLite).
+- Esquema espejo del v6 de SQLite (aditivo en PG, versionado en `sd_esquema`
+  con `VERSION_ESQUEMA = 2`): las 7 tablas con sus CHECKs y ordenamientos,
+  columnas camelCase y `user_id` nullable en las siete. La tabla `pools` (HU-15)
+  lleva `limite BIGINT` con CHECK de entero ≥ 0 y la tabla `tarjetas` sustituye
+  su límite individual por el `poolId` con el CHECK estructural tipo↔poolId
+  (crédito con pool, débito sin pool). La migración v1→v2 es idempotente y
+  re-corre en toda apertura: crea la columna `poolId`, inserta un pool por cada
+  tarjeta de crédito existente con límite (nombre de la tarjeta, límite viejo,
+  misma moneda), lleva todas las crédito a `poolId = id` y añade el CHECK
+  estructural si falta. Las tablas `tarjetas` y `pools` **nunca** llevan números
+  de tarjeta ni CVV (regla ⚠️ de Features.md §2): el test de allow-list deriva
+  las columnas del texto del DDL registrado por `ejecuta` y falla por mutación si
+  alguien agrega una columna `numero`/`numeroTarjeta`/`cvv`/similar (mismo
+  patrón que el test de migración del adapter SQLite).
 - El guard LWW es `>=` (timestamps iguales re-aplica; más viejo no aplica): es
   la regla de sync ya establecida en AGENTS.md aplicada en la capa de datos, en
   una sola sentencia por llamada (sin transacciones multi-registro, requisito
@@ -85,8 +93,10 @@ Desviaciones del seam conocidas y acceptadas:
   la DB con el filtro `($2::text IS NULL OR user_id = $2)` y las escrituras
   guardan `user_id = NULL`. Con usuario, las escrituras lo acotan y las lecturas
   filtran por él. El dominio nunca ve el `user_id`.
-- `guardarTarjeta` **no** valida `diaDeCorte` en el adapter: el CHECK del
-  esquema (1–28) es el guard, igual que los de límite y días de gracia.
+- `guardarTarjeta` y `guardarPool` **no** validan rangos de negocio en el
+  adapter: el CHECK del esquema (1–28 de corte, enteros ≥ 0 de límite y días de
+  gracia, CHECK estructural tipo↔poolId) son el guard. El adapter sí valida
+  enteros seguros antes de tocar la DB (mismo mensaje que el adapter SQLite).
 - Los rates de cambio son infraestructura de adapters, nunca del dominio: el
   adapter los cachea con su timestamp; el contrato no los calcula.
 - Cero lógica de negocio en el adapter (persistencia pura): el manejo de sync
@@ -111,4 +121,5 @@ Desviaciones del seam conocidas y acceptadas:
 - `pnpm --filter @saldo-disponible/storage-adapter-postgres test` — la suite
   con el driver falso (rápida, sin DB).
 - `pnpm test:integration` desde la raíz — la suite contra PostgreSQL real con
-  Docker (24 condiciones online; el gate completo la corre en su paso 6).
+  Docker (la suite de conformidad online con 25 condiciones + 4 condiciones
+  extra del archivo; el gate completo la corre en su paso 7).

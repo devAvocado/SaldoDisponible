@@ -10,6 +10,8 @@ export { crearCuenta, saldosPorMoneda, estimacionAnual } from './cuentas.ts';
 export type { Cuenta } from './cuentas.ts';
 export { crearTarjeta } from './tarjetas.ts';
 export type { TipoDeTarjeta, Tarjeta } from './tarjetas.ts';
+export { crearPool, validarLigaduraTarjetaPool, limiteDisponibleDelPool } from './pools.ts';
+export type { Pool, GastoDeTarjeta } from './pools.ts';
 export {
   crearIngresoPuntual,
   crearIngresoRecurrente,

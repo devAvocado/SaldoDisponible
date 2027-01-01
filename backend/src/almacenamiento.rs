@@ -2,7 +2,7 @@ use async_trait::async_trait;
 
 use crate::errores::ErrorPeticion;
 use crate::modelos::{
-    Categoria, Cuenta, EnteroSeguro, IngresoRecurrente, LIMITE_ENTERO_SEGURO, Registro,
+    Categoria, Cuenta, EnteroSeguro, IngresoRecurrente, LIMITE_ENTERO_SEGURO, Pool, Registro,
     ResultadoPush, Subcategoria, Tarjeta,
 };
 
@@ -49,6 +49,12 @@ pub trait Almacenamiento: Send + Sync {
     async fn obtener_tarjetas_por_libro(&self, libro_id: &str, usuario_id: Option<&str>) -> Result<Vec<Tarjeta>, ErrorPeticion>;
 
     async fn eliminar_tarjeta(&self, tarjeta_id: &str, usuario_id: Option<&str>) -> Result<(), ErrorPeticion>;
+
+    async fn guardar_pool(&self, pool: &Pool, usuario_id: Option<&str>) -> Result<(), ErrorPeticion>;
+
+    async fn obtener_pools_por_libro(&self, libro_id: &str, usuario_id: Option<&str>) -> Result<Vec<Pool>, ErrorPeticion>;
+
+    async fn eliminar_pool(&self, pool_id: &str, usuario_id: Option<&str>) -> Result<(), ErrorPeticion>;
 }
 
 pub fn validar_entero_seguro(campo: &str, valor: EnteroSeguro) -> Result<(), ErrorPeticion> {

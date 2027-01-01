@@ -24,13 +24,23 @@ Contratos de almacenamiento (puertos hexagonales) y adapters de datos.
   `Subcategoria`: espejo con `categoriaId` (n:1 con su categoría). El gasto
   sigue guardando `categoria`/`subcategoria` como texto libre sin FK: borrar una
   entrada del catálogo no toca el historial.
-- `src/tarjetas.ts` — el tipo `Tarjeta` del contrato (HU-14): datos de
-  referencia de tarjetas de crédito/débito por libro. `id`, `libroId`, `nombre`,
-  `tipo` (`'credito' | 'debito'`), `moneda`, `diaDeCorte` entero (1–28),
-  `limite` y `diasDeGracia` enteros nullable (solo crédito) y `cuentaId`
+- `src/pools.ts` — el tipo `Pool` del contrato (HU-15): la línea de crédito
+  compartida por libro con `id`, `libroId`, `nombre`, `moneda`, `limite` entero
+  (en la moneda del pool, sin conversión implícita) y `actualizadoEn` para LWW.
+  El pool es la entidad de la línea de crédito: una tarjeta de crédito se liga a
+  él con su `poolId` y una tarjeta sin límite individual queda como pool solo,
+  sin compartir. El campo difiere del dominio a propósito: el dominio usa
+  `limiteCredito: Money` y los adapters mapean explícitamente a entero.
+- `src/tarjetas.ts` — el tipo `Tarjeta` del contrato (HU-14, con el pool de
+  HU-15): datos de referencia de tarjetas de crédito/débito por libro. `id`,
+  `libroId`, `nombre`, `tipo` (`'credito' | 'debito'`), `moneda`, `diaDeCorte`
+  entero (1–28), `poolId` nullable (solo crédito: la tarjeta ligada al pool de
+  la línea de crédito desde HU-15, sustituyendo el límite individual de la
+  tarjeta), `diasDeGracia` entero nullable (solo crédito) y `cuentaId`
   nullable (solo débito) y `actualizadoEn` para LWW. El tipo no tiene campos
-  para números de tarjeta ni CVV: nunca se guardan (regla ⚠️ de HU-14,
-  verificada por el test de allow-list de columnas del adapter SQLite).
+  para números de tarjeta ni CVV: nunca se guardan (regla ⚠️, verificada por el
+  test de allow-list de columnas del adapter SQLite, extendida a `pools` y
+  `tarjetas`).
 - `src/contratos.ts` — los dos puertos: `OnlineAdapter` y `LocalStore`, más el
   tipo `ResultadoPush` del push por registro. El `LocalStore` incluye el CRUD de
   cuenta (`guardarCuenta`/`obtenerCuentasPorLibro`/`eliminarCuenta`), el de
@@ -40,7 +50,7 @@ Contratos de almacenamiento (puertos hexagonales) y adapters de datos.
   de HU-13 (`guardarCategoria`/`obtenerCategoriasPorLibro`/`eliminarCategoria`
   y `guardarSubcategoria`/`obtenerSubcategoriasPorLibro`/
   `eliminarSubcategoria`) y el de tarjetas de HU-14
-  (`guardarTarjeta`/`obtenerTarjetasPorLibro`/`eliminarTarjeta`).
+  (`guardarTarjeta`/`obtenerTarjetasPorLibro`/`eliminarTarjeta`) y el de pools de HU-15 (`guardarPool`/`obtenerPoolsPorLibro`/`eliminarPool`).
 - `src/index.ts` — re-exporta todo (la interfaz pública del paquete).
 - `src/registry.ts` — la selección de adapter: valida `storage.config.json` y
   resuelve las instancias por nombre desde fábricas que inyecta la app (el
@@ -62,7 +72,10 @@ Contratos de almacenamiento (puertos hexagonales) y adapters de datos.
   historial de gastos que conservan su etiqueta de texto, y las 7 de tarjetas de
   HU-14: roundtrip de los campos de crédito y débito con sus monedas, LWW con la
   escritura vieja que no sobrescribe, idempotencia del upsert y los CHECKs de
-  corte 1–28 y enteros ≥ 0 de límite y gracia). Se consume por el
+  corte 1–28 y enteros ≥ 0 de límite y gracia, y las de pool de HU-15: CRUD de pool por libro, límite no
+entero/negativo rechazado, LWW con idempotencia del guardado, varias tarjetas de
+crédito compartiendo un pool y el CHECK estructural tipo↔poolId en ambas
+direcciones (crédito sin pool y débito con pool). Se consume por el
   subpath `@saldo-disponible/storage/conformance-tests` y **nunca se
   re-exporta desde `src/index.ts`** (trae `node:test`, que rompería los bundles
   de Metro del móvil). Se mantiene al día en la misma edición que cambie el
@@ -138,19 +151,31 @@ con id determinista `${serieId}#${indice}`. El `OnlineAdapter` **no cambia**: el
 sync solo mueve `Registro`; la sincronización de la serie en modo pareja es una
 HU futura, fuera de alcance.
 
+## El tipo `Pool`
+
+El pool de crédito compartido (HU-15) es la entidad de la línea de crédito con
+mismo patrón de scope que `Registro`, `Cuenta`, `IngresoRecurrente` y `Tarjeta`:
+`id`, `libroId`, `nombre`, `moneda`, `limite` entero en minor units de la moneda
+del pool (sin conversión implícita) y `actualizadoEn` para LWW. Una tarjeta de
+crédito se liga al pool con su `poolId`; varias tarjetas pueden compartir el
+mismo pool y el límite disponible se calcula en el dominio (nunca en el
+contrato). El campo difiere del dominio a propósito: el dominio usa
+`limiteCredito: Money` y los adapters mapean explícitamente a entero plano.
+
 ## El tipo `Tarjeta`
 
-Las tarjetas de crédito y débito (HU-14) son un tipo propio del contrato con el
+Las tarjetas de crédito y débito (HU-14, con el pool de HU-15) son un tipo propio del contrato con el
 mismo patrón de scope que `Registro`, `Cuenta` y `IngresoRecurrente`: `id`,
 `libroId`, `nombre`, `tipo` (`'credito' | 'debito'`), `moneda`, `diaDeCorte`
 entero 1–28, `actualizadoEn` para LWW y los campos por tipo: crédito lleva
-`limite` y `diasDeGracia` enteros nullable (el límite en la moneda de la
-tarjeta, sin conversión implícita) y débito lleva `cuentaId` nullable (la
-cuenta ligada). El contrato solo guarda datos de referencia: **nunca** hay
-campos para números de tarjeta ni CVV (regla ⚠️ verificada por el test de
-allow-list de columnas del adapter). El tipo se construye y valida en el
-dominio (`crearTarjeta`); la validación de las UI (límite y gracia negativos,
-liga de débito sin cuenta) se mira contra este tipo plano.
+`poolId` nullable (la línea de crédito a la que liga, desde HU-15 sustituyendo
+el límite individual) y `diasDeGracia` entero nullable y débito lleva `cuentaId`
+nullable (la cuenta ligada). El contrato solo guarda datos de referencia:
+**nunca** hay campos para números de tarjeta ni CVV (regla ⚠️ verificada por el
+test de allow-list de columnas del adapter, extendido a `pools` y `tarjetas`).
+El tipo se construye y valida en el dominio (`crearTarjeta`); la validación de
+las UI (pool de otra moneda, gracia negativo, liga de débito sin cuenta) se mira
+contra este tipo plano.
 
 ## El catálogo de categorías (`Categoria`/`Subcategoria`)
 
@@ -198,6 +223,10 @@ catálogo no toca el historial de gastos.
   sola sentencia por llamada (mismo patrón que `guardar`; HU-14).
 - `obtenerTarjetasPorLibro(libroId)` — todas las tarjetas de un scope.
 - `eliminarTarjeta(tarjetaId)` — borra una tarjeta por `id`.
+- `guardarPool(pool)` — upsert por `id` con LWW de `actualizadoEn`, una sola
+   sentencia por llamada (mismo patrón que `guardar`; HU-15).
+- `obtenerPoolsPorLibro(libroId)` — todos los pools de un scope.
+- `eliminarPool(poolId)` — borra un pool por `id`.
 
 ### `OnlineAdapter` (DBs en la nube)
 
@@ -219,12 +248,12 @@ catálogo no toca el historial de gastos.
   y devuelve un `ResultadoPush` por registro (`registroId` + `aplicado`). Sin
   transacciones multi-registro (compatible con Mongo standalone, que no las
   tiene).
-- Y espeja el resto del CRUD del `LocalStore` (23 métodos en total):
+- Y espeja el resto del CRUD del `LocalStore` (26 métodos en total):
   `guardar`/`eliminar`/`obtenerPorLibro` para registros y el
   `guardar*`/`obtener*PorLibro`/`eliminar*` de cuentas, tarjetas, series de
   ingresos recurrentes, categorías y subcategorías. El adapter postgres
   (HU-101) implementa la misma semántica y se verifica con la suite de
-  conformidad online (`conformidadOnlineAdapter`, 20 condiciones) y con la
+  conformidad online (`conformidadOnlineAdapter`, 25 condiciones) y con la
   integration contra la DB real en Docker.
 
 ## Selección de adapter (storage.config.json + registry)

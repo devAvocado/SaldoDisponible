@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 use crate::almacenamiento::Almacenamiento;
 use crate::errores::ErrorPeticion;
 use crate::identidad::resolver_usuario;
-use crate::modelos::{Categoria, Cuenta, IngresoRecurrente, Registro, Subcategoria, Tarjeta};
+use crate::modelos::{Categoria, Cuenta, IngresoRecurrente, Pool, Registro, Subcategoria, Tarjeta};
 
 #[derive(Clone)]
 struct Estado {
@@ -133,7 +133,7 @@ async fn atender(
                 format!("La ruta \"{ruta}\" no existe en el relay."),
             ))
         }
-        Some(f) if matches!(f, "cuentas" | "tarjetas" | "ingresos-recurrentes" | "categorias" | "subcategorias") => f,
+        Some(f) if matches!(f, "cuentas" | "tarjetas" | "pools" | "ingresos-recurrentes" | "categorias" | "subcategorias") => f,
         Some(_) => {
             return Err(ErrorPeticion::nueva(
                 404,
@@ -262,6 +262,7 @@ async fn obtener_familia(
     match familia {
         "cuentas" => a_value(almacenamiento.obtener_cuentas_por_libro(libro_id, usuario_id).await?),
         "tarjetas" => a_value(almacenamiento.obtener_tarjetas_por_libro(libro_id, usuario_id).await?),
+        "pools" => a_value(almacenamiento.obtener_pools_por_libro(libro_id, usuario_id).await?),
         "ingresos-recurrentes" => a_value(almacenamiento.obtener_ingresos_recurrentes_por_libro(libro_id, usuario_id).await?),
         "categorias" => a_value(almacenamiento.obtener_categorias_por_libro(libro_id, usuario_id).await?),
         "subcategorias" => a_value(almacenamiento.obtener_subcategorias_por_libro(libro_id, usuario_id).await?),
@@ -288,6 +289,10 @@ async fn guardar_familia(
             let entidad: Tarjeta = deserializar(cuerpo)?;
             almacenamiento.guardar_tarjeta(&entidad, usuario_id).await
         }
+        "pools" => {
+            let entidad: Pool = deserializar(cuerpo)?;
+            almacenamiento.guardar_pool(&entidad, usuario_id).await
+        }
         "ingresos-recurrentes" => {
             let entidad: IngresoRecurrente = deserializar(cuerpo)?;
             almacenamiento.guardar_ingreso_recurrente(&entidad, usuario_id).await
@@ -313,6 +318,7 @@ async fn eliminar_familia(
     match familia {
         "cuentas" => almacenamiento.eliminar_cuenta(id, usuario_id).await,
         "tarjetas" => almacenamiento.eliminar_tarjeta(id, usuario_id).await,
+        "pools" => almacenamiento.eliminar_pool(id, usuario_id).await,
         "ingresos-recurrentes" => almacenamiento.eliminar_ingreso_recurrente(id, usuario_id).await,
         "categorias" => almacenamiento.eliminar_categoria(id, usuario_id).await,
         "subcategorias" => almacenamiento.eliminar_subcategoria(id, usuario_id).await,

@@ -10,6 +10,7 @@ import type {
   Cuenta,
   IngresoRecurrente,
   OnlineAdapter,
+  Pool,
   Registro,
   Subcategoria,
   Tarjeta,
@@ -261,26 +262,49 @@ test('los CHECKs del esquema llegan verbatim por el camino HTTP', async () => {
     tipo: 'credito',
     moneda: 'CRC',
     diaDeCorte: 29,
-    limite: 500_000,
+    poolId: null,
     diasDeGracia: 10,
     cuentaId: null,
     actualizadoEn: T0 + 1,
   });
   await assert.rejects(adapter.guardarTarjeta(conCorteInvalido), /check constraint/i);
-  const conLimiteNegativo: Tarjeta = Object.freeze({
-    id: 'http-check-limite',
+  const poolConLimiteNegativo: Pool = Object.freeze({
+    id: 'http-check-pool',
     libroId: 'libro-http-checks',
-    nombre: 'Rotas',
+    nombre: 'Línea rota',
+    moneda: 'CRC',
+    limite: -1,
+    actualizadoEn: T0 + 2,
+  });
+  await assert.rejects(adapter.guardarPool(poolConLimiteNegativo), /check constraint/i);
+  const creditoSinPool: Tarjeta = Object.freeze({
+    id: 'http-check-sin-pool',
+    libroId: 'libro-http-checks',
+    nombre: 'Sin línea',
     tipo: 'credito',
     moneda: 'CRC',
     diaDeCorte: 15,
-    limite: -1,
+    poolId: null,
     diasDeGracia: null,
     cuentaId: null,
-    actualizadoEn: T0 + 2,
+    actualizadoEn: T0 + 3,
   });
-  await assert.rejects(adapter.guardarTarjeta(conLimiteNegativo), /check constraint/i);
+  await assert.rejects(adapter.guardarTarjeta(creditoSinPool), /check constraint/i);
+  const debitoConPool: Tarjeta = Object.freeze({
+    id: 'http-check-debito-con-pool',
+    libroId: 'libro-http-checks',
+    nombre: 'Débito roto',
+    tipo: 'debito',
+    moneda: 'CRC',
+    diaDeCorte: 15,
+    poolId: 'http-check-pool',
+    diasDeGracia: null,
+    cuentaId: 'cuenta-1',
+    actualizadoEn: T0 + 4,
+  });
+  await assert.rejects(adapter.guardarTarjeta(debitoConPool), /check constraint/i);
   assert.equal((await adapter.obtenerTarjetasPorLibro('libro-http-checks')).length, 0);
+  assert.equal((await adapter.obtenerPoolsPorLibro('libro-http-checks')).length, 0);
   await adapter.desconectar();
 });
 
@@ -310,7 +334,7 @@ test('el push doble es idempotente por el camino HTTP', async () => {
   await adapter.desconectar();
 });
 
-test('el CRUD de las 5 familias viaja por el camino HTTP', async () => {
+test('el CRUD de las 6 familias viaja por el camino HTTP', async () => {
   const adapter = obtenerAdapter(null);
   await adapter.conectar(null);
 
@@ -327,6 +351,19 @@ test('el CRUD de las 5 familias viaja por el camino HTTP', async () => {
   await adapter.eliminarCuenta(cuenta.id);
   assert.equal((await adapter.obtenerCuentasPorLibro('libro-http-familias')).length, 0);
 
+  const pool: Pool = Object.freeze({
+    id: 'http-pool-1',
+    libroId: 'libro-http-familias',
+    nombre: 'Línea principal',
+    moneda: 'CRC',
+    limite: 2_000_000,
+    actualizadoEn: T0 + 2,
+  });
+  await adapter.guardarPool(pool);
+  assert.deepStrictEqual(await adapter.obtenerPoolsPorLibro('libro-http-familias'), [pool]);
+  await adapter.eliminarPool(pool.id);
+  assert.equal((await adapter.obtenerPoolsPorLibro('libro-http-familias')).length, 0);
+
   const tarjeta: Tarjeta = Object.freeze({
     id: 'http-tarjeta-1',
     libroId: 'libro-http-familias',
@@ -334,10 +371,10 @@ test('el CRUD de las 5 familias viaja por el camino HTTP', async () => {
     tipo: 'credito',
     moneda: 'CRC',
     diaDeCorte: 15,
-    limite: 2_000_000,
+    poolId: 'http-pool-1',
     diasDeGracia: 10,
     cuentaId: null,
-    actualizadoEn: T0 + 2,
+    actualizadoEn: T0 + 3,
   });
   await adapter.guardarTarjeta(tarjeta);
   assert.deepStrictEqual(await adapter.obtenerTarjetasPorLibro('libro-http-familias'), [tarjeta]);

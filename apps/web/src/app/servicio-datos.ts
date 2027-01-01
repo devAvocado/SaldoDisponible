@@ -11,6 +11,7 @@ import type {
   Categoria as FilaCategoria,
   Cuenta as FilaCuenta,
   IngresoRecurrente as FilaSerie,
+  Pool as FilaPool,
   Registro,
   Subcategoria as FilaSubcategoria,
   Tarjeta as FilaTarjeta,
@@ -21,6 +22,7 @@ import type {
   Gasto,
   IngresoPuntual,
   Money,
+  Pool,
   TipoDeTarjeta,
   IngresoRecurrente as SerieRecurrente,
 } from '@saldo-disponible/domain';
@@ -61,13 +63,20 @@ export interface SubcategoriaMemoria {
   readonly actualizadoEn: number;
 }
 
+export interface PoolMemoria {
+  readonly id: string;
+  readonly nombre: string;
+  readonly moneda: Currency;
+  readonly limite: number;
+}
+
 export interface TarjetaMemoria {
   readonly id: string;
   readonly nombre: string;
   readonly tipo: TipoDeTarjeta;
   readonly moneda: Currency;
   readonly diaDeCorte: number;
-  readonly limite: number | null;
+  readonly poolId: string | null;
   readonly diasDeGracia: number | null;
   readonly cuentaId: string | null;
   readonly actualizadoEn: number;
@@ -175,6 +184,26 @@ function memoriaDeSubcategoria(subcategoria: FilaSubcategoria): SubcategoriaMemo
   });
 }
 
+function filaDePool(pool: Pool): FilaPool {
+  return Object.freeze({
+    id: pool.id,
+    libroId: LIBRO_ID,
+    nombre: pool.nombre,
+    moneda: pool.moneda,
+    limite: pool.limiteCredito.amount,
+    actualizadoEn: pool.actualizadoEn,
+  });
+}
+
+function memoriaDePool(pool: FilaPool): PoolMemoria {
+  return Object.freeze({
+    id: pool.id,
+    nombre: pool.nombre,
+    moneda: pool.moneda,
+    limite: pool.limite,
+  });
+}
+
 function memoriaDeTarjeta(tarjeta: FilaTarjeta): TarjetaMemoria {
   return Object.freeze({
     id: tarjeta.id,
@@ -182,7 +211,7 @@ function memoriaDeTarjeta(tarjeta: FilaTarjeta): TarjetaMemoria {
     tipo: tarjeta.tipo,
     moneda: tarjeta.moneda,
     diaDeCorte: tarjeta.diaDeCorte,
-    limite: tarjeta.limite,
+    poolId: tarjeta.poolId,
     diasDeGracia: tarjeta.diasDeGracia,
     cuentaId: tarjeta.cuentaId,
     actualizadoEn: tarjeta.actualizadoEn,
@@ -206,6 +235,7 @@ export class ServicioDatos {
   readonly categorias: WritableSignal<readonly CategoriaMemoria[]> = signal([]);
   readonly subcategorias: WritableSignal<readonly SubcategoriaMemoria[]> = signal([]);
   readonly tarjetas: WritableSignal<readonly TarjetaMemoria[]> = signal([]);
+  readonly pools: WritableSignal<readonly PoolMemoria[]> = signal([]);
   readonly sinBackend: WritableSignal<boolean> = signal(false);
   readonly avisoCarga: WritableSignal<string | null> = signal(null);
 
@@ -238,6 +268,7 @@ export class ServicioDatos {
       this.categorias.set((await this.leerFamilia<FilaCategoria>('categorias')).map(memoriaDeCategoria));
       this.subcategorias.set((await this.leerFamilia<FilaSubcategoria>('subcategorias')).map(memoriaDeSubcategoria));
       this.tarjetas.set((await this.leerFamilia<FilaTarjeta>('tarjetas')).map(memoriaDeTarjeta));
+      this.pools.set((await this.leerFamilia<FilaPool>('pools')).map(memoriaDePool));
       this.avisoCarga.set(null);
     } catch {
       this.avisoCarga.set(TEXTO_SIN_CONEXION);
@@ -392,6 +423,26 @@ export class ServicioDatos {
       return { tipo: 'exitoso' };
     } catch {
       return { tipo: 'error', mensaje: 'No pudimos eliminar la tarjeta del backend. Revisa tu conexión o inténtalo de nuevo.' };
+    }
+  }
+
+  async guardarPool(pool: Pool): Promise<ResultadoEscritura> {
+    try {
+      await this.escribirFamilia('pools', filaDePool(pool));
+      this.pools.set((await this.leerFamilia<FilaPool>('pools')).map(memoriaDePool));
+      return { tipo: 'exitoso' };
+    } catch {
+      return { tipo: 'error', mensaje: 'No pudimos guardar el pool de crédito en el backend. Revisa tu conexión o inténtalo de nuevo.' };
+    }
+  }
+
+  async eliminarPool(id: string): Promise<ResultadoEscritura> {
+    try {
+      await this.borrarFamilia('pools', id);
+      this.pools.set((await this.leerFamilia<FilaPool>('pools')).map(memoriaDePool));
+      return { tipo: 'exitoso' };
+    } catch {
+      return { tipo: 'error', mensaje: 'No pudimos eliminar el pool de crédito del backend. Revisa tu conexión o inténtalo de nuevo.' };
     }
   }
 

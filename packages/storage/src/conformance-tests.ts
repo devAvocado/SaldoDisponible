@@ -5,6 +5,7 @@ import type { Categoria, Subcategoria } from './catalogo.ts';
 import type { Cuenta } from './cuentas.ts';
 import type { LocalStore, OnlineAdapter } from './contratos.ts';
 import type { IngresoRecurrente } from './ingresos-recurrentes.ts';
+import type { Pool } from './pools.ts';
 import type { Registro, UsuarioId } from './registro.ts';
 import type { Tarjeta } from './tarjetas.ts';
 
@@ -56,6 +57,17 @@ function cuenta(
   });
 }
 
+function pool(
+  id: string,
+  libroId: string,
+  nombre: string,
+  moneda: Currency,
+  limite: number,
+  actualizadoEn = 1_000,
+): Pool {
+  return Object.freeze({ id, libroId, nombre, moneda, limite, actualizadoEn });
+}
+
 function tarjeta(
   id: string,
   libroId: string,
@@ -63,12 +75,12 @@ function tarjeta(
   tipo: TipoDeTarjeta,
   moneda: Currency,
   diaDeCorte: number,
-  limite: number | null,
+  poolId: string | null,
   diasDeGracia: number | null,
   cuentaId: string | null,
   actualizadoEn = 1_000,
 ): Tarjeta {
-  return Object.freeze({ id, libroId, nombre, tipo, moneda, diaDeCorte, limite, diasDeGracia, cuentaId, actualizadoEn });
+  return Object.freeze({ id, libroId, nombre, tipo, moneda, diaDeCorte, poolId, diasDeGracia, cuentaId, actualizadoEn });
 }
 
 function categoria(id: string, libroId: string, nombre: string, actualizadoEn = 1_000): Categoria {
@@ -220,53 +232,106 @@ export function conformidadLocalStore(obtenerStore: () => LocalStore): void {
     assert.equal(tras[0]?.saldoInicial, 200);
   });
 
+  test('CRUD de pool: crear, leer por libro y eliminar', async () => {
+    const store = obtenerStore();
+    const p = pool('pool-1', 'personal', 'Línea principal', 'CRC', 2_000_000);
+    await store.guardarPool(p);
+    const porLibro = await store.obtenerPoolsPorLibro('personal');
+    assert.equal(porLibro.length, 1);
+    assert.deepEqual(porLibro[0], p);
+    await store.eliminarPool('pool-1');
+    assert.equal((await store.obtenerPoolsPorLibro('personal')).length, 0);
+  });
+
+  test('pool rechaza límite no entero (validación del adapter) y negativo (CHECK por columna)', async () => {
+    const store = obtenerStore();
+    await store.guardarPool(pool('pool-2', 'personal', 'Línea sana', 'USD', 50_000));
+    await assert.rejects(
+      store.guardarPool(pool('pool-3', 'personal', 'Rotas', 'CRC', 1.5)),
+      /entero/,
+    );
+    await assert.rejects(
+      store.guardarPool(pool('pool-4', 'personal', 'Rotas', 'CRC', -1)),
+      /CHECK/,
+    );
+    const porLibro = await store.obtenerPoolsPorLibro('personal');
+    assert.equal(porLibro.length, 1);
+    assert.equal(porLibro[0]?.id, 'pool-2');
+  });
+
+  test('pool con last-write-wins por actualizadoEn y una sola sentencia por guardar', async () => {
+    const store = obtenerStore();
+    await store.guardarPool(pool('pool-5', 'personal', 'Línea vieja', 'CRC', 500_000, 1_000));
+    await store.guardarPool(pool('pool-5', 'personal', 'Línea nueva', 'USD', 100_000, 2_000));
+    const porLibro = await store.obtenerPoolsPorLibro('personal');
+    assert.equal(porLibro.length, 1);
+    assert.equal(porLibro[0]?.limite, 100_000);
+    assert.equal(porLibro[0]?.actualizadoEn, 2_000);
+    await store.guardarPool(pool('pool-5', 'personal', 'Línea vieja', 'CRC', 50_000, 1_500));
+    const tras = await store.obtenerPoolsPorLibro('personal');
+    assert.equal(tras[0]?.limite, 100_000);
+  });
+
+  test('guardar el mismo pool dos veces es idempotente', async () => {
+    const store = obtenerStore();
+    const p = pool('pool-6', 'personal', 'Línea', 'CRC', 1_000_000);
+    await store.guardarPool(p);
+    await store.guardarPool(p);
+    const porLibro = await store.obtenerPoolsPorLibro('personal');
+    assert.equal(porLibro.length, 1);
+    assert.deepEqual(porLibro[0], p);
+  });
+
+  test('varias tarjetas de crédito comparten el mismo pool', async () => {
+    const store = obtenerStore();
+    await store.guardarPool(pool('pool-7', 'personal', 'Línea común', 'CRC', 3_000_000));
+    await store.guardarTarjeta(tarjeta('tarjeta-1', 'personal', 'Crédito A', 'credito', 'CRC', 15, 'pool-7', 10, null));
+    await store.guardarTarjeta(tarjeta('tarjeta-2', 'personal', 'Crédito B', 'credito', 'CRC', 20, 'pool-7', 5, null));
+    const tarjetas = await store.obtenerTarjetasPorLibro('personal');
+    assert.equal(tarjetas.length, 2);
+    assert.equal(new Set(tarjetas.map((t) => t.poolId)).size, 1, 'las dos tarjetas ligan el mismo pool');
+    assert.equal((await store.obtenerPoolsPorLibro('personal')).length, 1, 'el pool es una sola línea de crédito');
+  });
+
   test('CRUD de tarjeta: crear, leer por libro y eliminar', async () => {
     const store = obtenerStore();
-    const t = tarjeta('tarjeta-1', 'personal', 'Banco Nacional', 'credito', 'CRC', 15, 500_000, 10, null);
+    const t = tarjeta('tarjeta-3', 'personal', 'Banco Nacional', 'credito', 'CRC', 15, 'pool-1', 10, null);
     await store.guardarTarjeta(t);
     const porLibro = await store.obtenerTarjetasPorLibro('personal');
     assert.equal(porLibro.length, 1);
     assert.deepEqual(porLibro[0], t);
-    await store.eliminarTarjeta('tarjeta-1');
+    await store.eliminarTarjeta('tarjeta-3');
     assert.equal((await store.obtenerTarjetasPorLibro('personal')).length, 0);
   });
 
-  test('tarjeta rechaza no-enteros en límite y gracia (validación del adapter) y negativos (CHECK por columna)', async () => {
+  test('tarjeta rechaza no-enteros en gracia (validación del adapter) y negativos (CHECK por columna)', async () => {
     const store = obtenerStore();
-    await store.guardarTarjeta(tarjeta('tarjeta-2', 'personal', 'Débito Nómina', 'debito', 'CRC', 1, null, null, 'cuenta-1'));
+    await store.guardarTarjeta(tarjeta('tarjeta-4', 'personal', 'Débito Nómina', 'debito', 'CRC', 1, null, null, 'cuenta-1'));
     await assert.rejects(
-      store.guardarTarjeta(tarjeta('tarjeta-3', 'personal', 'Rotas', 'credito', 'CRC', 15, 1.5, 10, null)),
+      store.guardarTarjeta(tarjeta('tarjeta-5', 'personal', 'Rotas', 'credito', 'CRC', 15, 'pool-1', 2.5, null)),
       /entero/,
     );
     await assert.rejects(
-      store.guardarTarjeta(tarjeta('tarjeta-4', 'personal', 'Rotas', 'credito', 'CRC', 15, 500_000, 2.5, null)),
-      /entero/,
-    );
-    await assert.rejects(
-      store.guardarTarjeta(tarjeta('tarjeta-5', 'personal', 'Rotas', 'credito', 'CRC', 15, -1, 10, null)),
-      /CHECK/,
-    );
-    await assert.rejects(
-      store.guardarTarjeta(tarjeta('tarjeta-6', 'personal', 'Rotas', 'credito', 'CRC', 15, 500_000, -5, null)),
+      store.guardarTarjeta(tarjeta('tarjeta-6', 'personal', 'Rotas', 'credito', 'CRC', 15, 'pool-1', -5, null)),
       /CHECK/,
     );
     const porLibro = await store.obtenerTarjetasPorLibro('personal');
     assert.equal(porLibro.length, 1);
-    assert.equal(porLibro[0]?.id, 'tarjeta-2');
+    assert.equal(porLibro[0]?.id, 'tarjeta-4');
   });
 
   test('el día de corte queda entre 1 y 28 (CHECK en la columna)', async () => {
     const store = obtenerStore();
     await assert.rejects(
-      store.guardarTarjeta(tarjeta('tarjeta-5', 'personal', 'Rotas', 'credito', 'CRC', 0, 500_000, 10, null)),
+      store.guardarTarjeta(tarjeta('tarjeta-5', 'personal', 'Rotas', 'credito', 'CRC', 0, 'pool-1', 10, null)),
       /CHECK/,
     );
     await assert.rejects(
-      store.guardarTarjeta(tarjeta('tarjeta-6', 'personal', 'Rotas', 'credito', 'CRC', 29, 500_000, 10, null)),
+      store.guardarTarjeta(tarjeta('tarjeta-6', 'personal', 'Rotas', 'credito', 'CRC', 29, 'pool-1', 10, null)),
       /CHECK/,
     );
     await assert.rejects(
-      store.guardarTarjeta(tarjeta('tarjeta-7', 'personal', 'Rotas', 'credito', 'CRC', 1.5, 500_000, 10, null)),
+      store.guardarTarjeta(tarjeta('tarjeta-7', 'personal', 'Rotas', 'credito', 'CRC', 1.5, 'pool-1', 10, null)),
       /CHECK/,
     );
     assert.equal((await store.obtenerTarjetasPorLibro('personal')).length, 0);
@@ -274,15 +339,14 @@ export function conformidadLocalStore(obtenerStore: () => LocalStore): void {
 
   test('tarjeta con last-write-wins por actualizadoEn y una sola sentencia por guardar', async () => {
     const store = obtenerStore();
-    const vieja = tarjeta('tarjeta-8', 'personal', 'Banco', 'credito', 'CRC', 10, 100_000, 5, null, 1_000);
-    await store.guardarTarjeta(vieja);
-    await store.guardarTarjeta(tarjeta('tarjeta-8', 'personal', 'Banco', 'credito', 'CRC', 20, 200_000, 10, null, 2_000));
+    await store.guardarTarjeta(tarjeta('tarjeta-8', 'personal', 'Banco', 'credito', 'CRC', 10, 'pool-1', 5, null, 1_000));
+    await store.guardarTarjeta(tarjeta('tarjeta-8', 'personal', 'Banco', 'credito', 'CRC', 20, 'pool-1', 10, null, 2_000));
     const porLibro = await store.obtenerTarjetasPorLibro('personal');
     assert.equal(porLibro.length, 1);
     assert.equal(porLibro[0]?.diaDeCorte, 20);
-    assert.equal(porLibro[0]?.limite, 200_000);
+    assert.equal(porLibro[0]?.poolId, 'pool-1');
     assert.equal(porLibro[0]?.actualizadoEn, 2_000);
-    await store.guardarTarjeta(tarjeta('tarjeta-8', 'personal', 'Banco', 'credito', 'CRC', 5, 50_000, 0, null, 1_500));
+    await store.guardarTarjeta(tarjeta('tarjeta-8', 'personal', 'Banco', 'credito', 'CRC', 5, 'pool-1', 0, null, 1_500));
     const tras = await store.obtenerTarjetasPorLibro('personal');
     assert.equal(tras[0]?.diaDeCorte, 20);
   });
@@ -299,8 +363,8 @@ export function conformidadLocalStore(obtenerStore: () => LocalStore): void {
 
   test('moneda y scope de libro por tarjeta: ₡ y $ conviven sin mezclar', async () => {
     const store = obtenerStore();
-    await store.guardarTarjeta(tarjeta('tarjeta-10', 'personal', 'Banco', 'credito', 'CRC', 15, 500_000, 10, null));
-    await store.guardarTarjeta(tarjeta('tarjeta-11', 'conjunto', 'Chase', 'credito', 'USD', 1, 10_000, 5, null));
+    await store.guardarTarjeta(tarjeta('tarjeta-10', 'personal', 'Banco', 'credito', 'CRC', 15, 'pool-1', 10, null));
+    await store.guardarTarjeta(tarjeta('tarjeta-11', 'conjunto', 'Chase', 'credito', 'USD', 1, 'pool-2', 5, null));
     const personal = await store.obtenerTarjetasPorLibro('personal');
     assert.equal(personal.length, 1);
     assert.equal(personal[0]?.moneda, 'CRC');
@@ -309,9 +373,9 @@ export function conformidadLocalStore(obtenerStore: () => LocalStore): void {
     assert.equal(conjunto[0]?.moneda, 'USD');
   });
 
-  test('los campos por tipo viajan con separación estricta: crédito no lleva cuenta y débito no lleva límite', async () => {
+  test('los campos por tipo viajan con separación estricta: crédito liga pool y débito liga cuenta', async () => {
     const store = obtenerStore();
-    const credito = tarjeta('tarjeta-12', 'personal', 'Crédito', 'credito', 'CRC', 15, 500_000, 10, null);
+    const credito = tarjeta('tarjeta-12', 'personal', 'Crédito', 'credito', 'CRC', 15, 'pool-1', 10, null);
     const debito = tarjeta('tarjeta-13', 'personal', 'Débito', 'debito', 'CRC', 1, null, null, 'cuenta-1');
     await store.guardarTarjeta(credito);
     await store.guardarTarjeta(debito);
@@ -319,8 +383,21 @@ export function conformidadLocalStore(obtenerStore: () => LocalStore): void {
     assert.deepEqual(porId.get('tarjeta-12'), credito);
     assert.equal(porId.get('tarjeta-12')?.cuentaId, null);
     assert.deepEqual(porId.get('tarjeta-13'), debito);
-    assert.equal(porId.get('tarjeta-13')?.limite, null);
+    assert.equal(porId.get('tarjeta-13')?.poolId, null);
     assert.equal(porId.get('tarjeta-13')?.diasDeGracia, null);
+  });
+
+  test('el CHECK tipo↔pool rechaza crédito sin pool y débito con pool', async () => {
+    const store = obtenerStore();
+    await assert.rejects(
+      store.guardarTarjeta(tarjeta('tarjeta-14', 'personal', 'Crédito sin línea', 'credito', 'CRC', 15, null, 10, null)),
+      /CHECK/,
+    );
+    await assert.rejects(
+      store.guardarTarjeta(tarjeta('tarjeta-15', 'personal', 'Débito con línea', 'debito', 'CRC', 1, 'pool-1', null, null)),
+      /CHECK/,
+    );
+    assert.equal((await store.obtenerTarjetasPorLibro('personal')).length, 0);
   });
 
   test('tipoDeMovimiento, fecha y cuentaId viajan en cada registro', async () => {
@@ -637,10 +714,71 @@ export function conformidadOnlineAdapter(obtenerAdapter: (usuarioId: UsuarioId) 
     await adapter.desconectar();
   });
 
+  test('CRUD de pool: crear, leer por libro y eliminar', async () => {
+    const adapter = obtenerAdapter(null);
+    await adapter.conectar(null);
+    const p = pool('on-pool-1', 'libro-pool', 'Línea principal', 'CRC', 2_000_000);
+    await adapter.guardarPool(p);
+    const porLibro = await adapter.obtenerPoolsPorLibro('libro-pool');
+    assert.equal(porLibro.length, 1);
+    assert.deepEqual(porLibro[0], p);
+    await adapter.eliminarPool('on-pool-1');
+    assert.equal((await adapter.obtenerPoolsPorLibro('libro-pool')).length, 0);
+    await adapter.desconectar();
+  });
+
+  test('pool rechaza límite no entero y negativo', async () => {
+    const adapter = obtenerAdapter(null);
+    await adapter.conectar(null);
+    await adapter.guardarPool(pool('on-pool-2', 'libro-pool', 'Línea sana', 'USD', 50_000));
+    await assert.rejects(
+      adapter.guardarPool(pool('on-pool-3', 'libro-pool', 'Rotas', 'CRC', 1.5)),
+      /entero/,
+    );
+    await assert.rejects(
+      adapter.guardarPool(pool('on-pool-4', 'libro-pool', 'Rotas', 'CRC', -1)),
+      /check constraint/i,
+    );
+    const porLibro = await adapter.obtenerPoolsPorLibro('libro-pool');
+    assert.equal(porLibro.length, 1);
+    assert.equal(porLibro[0]?.id, 'on-pool-2');
+    await adapter.eliminarPool('on-pool-2');
+    await adapter.desconectar();
+  });
+
+  test('pool con last-write-wins por actualizadoEn y guardado idempotente', async () => {
+    const adapter = obtenerAdapter(null);
+    await adapter.conectar(null);
+    const nueva = pool('on-pool-5', 'libro-pool', 'Línea nueva', 'USD', 100_000, 2_000);
+    await adapter.guardarPool(nueva);
+    await adapter.guardarPool(nueva);
+    const porLibro = await adapter.obtenerPoolsPorLibro('libro-pool');
+    assert.equal(porLibro.length, 1);
+    assert.deepEqual(porLibro[0], nueva);
+    await adapter.guardarPool(pool('on-pool-5', 'libro-pool', 'Línea vieja', 'CRC', 50_000, 1_500));
+    const tras = await adapter.obtenerPoolsPorLibro('libro-pool');
+    assert.equal(tras[0]?.limite, 100_000);
+    assert.equal(tras[0]?.actualizadoEn, 2_000);
+    await adapter.desconectar();
+  });
+
+  test('varias tarjetas de crédito comparten el mismo pool', async () => {
+    const adapter = obtenerAdapter(null);
+    await adapter.conectar(null);
+    await adapter.guardarPool(pool('on-pool-6', 'libro-pool-comun', 'Línea común', 'CRC', 3_000_000));
+    await adapter.guardarTarjeta(tarjeta('on-tarjeta-c1', 'libro-pool-comun', 'Crédito A', 'credito', 'CRC', 15, 'on-pool-6', 10, null));
+    await adapter.guardarTarjeta(tarjeta('on-tarjeta-c2', 'libro-pool-comun', 'Crédito B', 'credito', 'CRC', 20, 'on-pool-6', 5, null));
+    const tarjetas = await adapter.obtenerTarjetasPorLibro('libro-pool-comun');
+    assert.equal(tarjetas.length, 2);
+    assert.equal(new Set(tarjetas.map((t) => t.poolId)).size, 1, 'las dos tarjetas ligan el mismo pool');
+    assert.equal((await adapter.obtenerPoolsPorLibro('libro-pool-comun')).length, 1, 'el pool es una sola línea de crédito');
+    await adapter.desconectar();
+  });
+
   test('CRUD de tarjeta: crear, leer por libro y eliminar', async () => {
     const adapter = obtenerAdapter(null);
     await adapter.conectar(null);
-    const t = tarjeta('on-tarjeta-1', 'libro-tarjeta', 'Banco Nacional', 'credito', 'CRC', 15, 500_000, 10, null);
+    const t = tarjeta('on-tarjeta-1', 'libro-tarjeta', 'Banco Nacional', 'credito', 'CRC', 15, 'on-pool-1', 10, null);
     await adapter.guardarTarjeta(t);
     const porLibro = await adapter.obtenerTarjetasPorLibro('libro-tarjeta');
     assert.equal(porLibro.length, 1);
@@ -650,28 +788,24 @@ export function conformidadOnlineAdapter(obtenerAdapter: (usuarioId: UsuarioId) 
     await adapter.desconectar();
   });
 
-  test('tarjeta rechaza no-enteros en límite y gracia y el día de corte queda entre 1 y 28', async () => {
+  test('tarjeta rechaza no-enteros en gracia y el día de corte queda entre 1 y 28', async () => {
     const adapter = obtenerAdapter(null);
     await adapter.conectar(null);
     await adapter.guardarTarjeta(tarjeta('on-tarjeta-2', 'libro-tarjeta', 'Débito Nómina', 'debito', 'CRC', 1, null, null, 'cuenta-1'));
     await assert.rejects(
-      adapter.guardarTarjeta(tarjeta('on-tarjeta-3', 'libro-tarjeta', 'Rotas', 'credito', 'CRC', 15, 1.5, 10, null)),
+      adapter.guardarTarjeta(tarjeta('on-tarjeta-3', 'libro-tarjeta', 'Rotas', 'credito', 'CRC', 15, 'on-pool-1', 2.5, null)),
       /entero/,
     );
     await assert.rejects(
-      adapter.guardarTarjeta(tarjeta('on-tarjeta-4', 'libro-tarjeta', 'Rotas', 'credito', 'CRC', 15, 500_000, 2.5, null)),
-      /entero/,
-    );
-    await assert.rejects(
-      adapter.guardarTarjeta(tarjeta('on-tarjeta-5', 'libro-tarjeta', 'Rotas', 'credito', 'CRC', 0, 500_000, 10, null)),
+      adapter.guardarTarjeta(tarjeta('on-tarjeta-4', 'libro-tarjeta', 'Rotas', 'credito', 'CRC', 15, 'on-pool-1', -5, null)),
       /check constraint/i,
     );
     await assert.rejects(
-      adapter.guardarTarjeta(tarjeta('on-tarjeta-6', 'libro-tarjeta', 'Rotas', 'credito', 'CRC', 29, 500_000, 10, null)),
+      adapter.guardarTarjeta(tarjeta('on-tarjeta-5', 'libro-tarjeta', 'Rotas', 'credito', 'CRC', 0, 'on-pool-1', 10, null)),
       /check constraint/i,
     );
     await assert.rejects(
-      adapter.guardarTarjeta(tarjeta('on-tarjeta-7', 'libro-tarjeta', 'Rotas', 'credito', 'CRC', -1, 500_000, 10, null)),
+      adapter.guardarTarjeta(tarjeta('on-tarjeta-6', 'libro-tarjeta', 'Rotas', 'credito', 'CRC', 29, 'on-pool-1', 10, null)),
       /check constraint/i,
     );
     const porLibro = await adapter.obtenerTarjetasPorLibro('libro-tarjeta');
@@ -684,23 +818,23 @@ export function conformidadOnlineAdapter(obtenerAdapter: (usuarioId: UsuarioId) 
   test('tarjeta con last-write-wins por actualizadoEn y guardado idempotente', async () => {
     const adapter = obtenerAdapter(null);
     await adapter.conectar(null);
-    const nueva = tarjeta('on-tarjeta-8', 'libro-tarjeta', 'Banco', 'credito', 'CRC', 20, 200_000, 10, null, 2_000);
+    const nueva = tarjeta('on-tarjeta-8', 'libro-tarjeta', 'Banco', 'credito', 'CRC', 20, 'on-pool-1', 10, null, 2_000);
     await adapter.guardarTarjeta(nueva);
     await adapter.guardarTarjeta(nueva);
     const porLibro = await adapter.obtenerTarjetasPorLibro('libro-tarjeta');
     assert.equal(porLibro.length, 1);
     assert.deepEqual(porLibro[0], nueva);
-    await adapter.guardarTarjeta(tarjeta('on-tarjeta-8', 'libro-tarjeta', 'Banco', 'credito', 'CRC', 5, 50_000, 0, null, 1_500));
+    await adapter.guardarTarjeta(tarjeta('on-tarjeta-8', 'libro-tarjeta', 'Banco', 'credito', 'CRC', 5, 'on-pool-1', 0, null, 1_500));
     const tras = await adapter.obtenerTarjetasPorLibro('libro-tarjeta');
     assert.equal(tras[0]?.diaDeCorte, 20);
-    assert.equal(tras[0]?.limite, 200_000);
+    assert.equal(tras[0]?.poolId, 'on-pool-1');
     await adapter.desconectar();
   });
 
-  test('los campos por tipo viajan con separación estricta: crédito no lleva cuenta y débito no lleva límite', async () => {
+  test('los campos por tipo viajan con separación estricta: crédito liga pool y débito liga cuenta', async () => {
     const adapter = obtenerAdapter(null);
     await adapter.conectar(null);
-    const credito = tarjeta('on-tarjeta-9', 'libro-tarjeta', 'Crédito', 'credito', 'CRC', 15, 500_000, 10, null);
+    const credito = tarjeta('on-tarjeta-9', 'libro-tarjeta', 'Crédito', 'credito', 'CRC', 15, 'on-pool-1', 10, null);
     const debito = tarjeta('on-tarjeta-10', 'libro-tarjeta', 'Débito', 'debito', 'CRC', 1, null, null, 'cuenta-1');
     await adapter.guardarTarjeta(credito);
     await adapter.guardarTarjeta(debito);
@@ -708,8 +842,23 @@ export function conformidadOnlineAdapter(obtenerAdapter: (usuarioId: UsuarioId) 
     assert.deepEqual(porId.get('on-tarjeta-9'), credito);
     assert.equal(porId.get('on-tarjeta-9')?.cuentaId, null);
     assert.deepEqual(porId.get('on-tarjeta-10'), debito);
-    assert.equal(porId.get('on-tarjeta-10')?.limite, null);
+    assert.equal(porId.get('on-tarjeta-10')?.poolId, null);
     assert.equal(porId.get('on-tarjeta-10')?.diasDeGracia, null);
+    await adapter.desconectar();
+  });
+
+  test('el CHECK tipo↔pool rechaza crédito sin pool y débito con pool', async () => {
+    const adapter = obtenerAdapter(null);
+    await adapter.conectar(null);
+    await assert.rejects(
+      adapter.guardarTarjeta(tarjeta('on-tarjeta-11', 'libro-tarjeta', 'Crédito sin línea', 'credito', 'CRC', 15, null, 10, null)),
+      /check constraint/i,
+    );
+    await assert.rejects(
+      adapter.guardarTarjeta(tarjeta('on-tarjeta-12', 'libro-tarjeta', 'Débito con línea', 'debito', 'CRC', 1, 'on-pool-1', null, null)),
+      /check constraint/i,
+    );
+    assert.equal((await adapter.obtenerTarjetasPorLibro('libro-tarjeta')).length, 3);
     await adapter.desconectar();
   });
 

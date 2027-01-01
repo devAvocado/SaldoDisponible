@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
 import { View } from 'react-native';
-import { crearCuenta, crearMoneda, crearTarjeta } from '@saldo-disponible/domain';
+import { crearCuenta, crearMoneda, crearPool, crearTarjeta, validarLigaduraTarjetaPool } from '@saldo-disponible/domain';
 import type { Currency, TipoDeTarjeta } from '@saldo-disponible/domain';
-import type { Cuenta } from '@saldo-disponible/storage';
+import type { Cuenta, Pool } from '@saldo-disponible/storage';
 import { LIBRO_ID, nuevaId, ahoraEnMs, store } from '@/storage';
 import { parsearMonto } from '@/dinero';
 import { Aviso, Boton, CampoTexto, Formulario, Pantalla, Titulo, Texto } from '@/ui/primitivas';
@@ -23,6 +23,13 @@ function parsearEnteroNoNegativo(texto: string): number | null {
   return Number.isSafeInteger(valor) && valor >= 0 ? valor : null;
 }
 
+function textoDeLimite(limite: number, moneda: Currency): string {
+  if (moneda === 'USD') {
+    return (limite / 100).toFixed(2);
+  }
+  return String(limite);
+}
+
 export default function Tarjeta() {
   const parametros = useLocalSearchParams();
   const id = typeof parametros['id'] === 'string' ? parametros['id'] : undefined;
@@ -31,22 +38,28 @@ export default function Tarjeta() {
   const [nombre, setNombre] = useState('');
   const [tipo, setTipo] = useState<TipoDeTarjeta>('credito');
   const [moneda, setMoneda] = useState<Currency>('CRC');
+  const [textoNombrePool, setTextoNombrePool] = useState('');
   const [textoLimite, setTextoLimite] = useState('');
   const [textoGracia, setTextoGracia] = useState('');
   const [diaDeCorte, setDiaDeCorte] = useState(15);
   const [cuentas, setCuentas] = useState<readonly Cuenta[]>([]);
   const [cuentaId, setCuentaId] = useState<string | null>(null);
   const [textoNombreCuentaNueva, setTextoNombreCuentaNueva] = useState('');
+  const [poolIdExistente, setPoolIdExistente] = useState<string | null>(null);
+  const [pools, setPools] = useState<readonly Pool[]>([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!editando) {
-      store
-        .obtenerCuentasPorLibro(LIBRO_ID)
-        .then((lista) => {
-          setCuentas(lista);
-          setCuentaId(lista[0]?.id ?? null);
+      Promise.all([
+        store.obtenerCuentasPorLibro(LIBRO_ID),
+        store.obtenerPoolsPorLibro(LIBRO_ID),
+      ])
+        .then(([listaCuentas, listaPools]) => {
+          setCuentas(listaCuentas);
+          setCuentaId(listaCuentas[0]?.id ?? null);
+          setPools(listaPools);
           setCargando(false);
         })
         .catch(() => {
@@ -58,18 +71,23 @@ export default function Tarjeta() {
     Promise.all([
       store.obtenerTarjetasPorLibro(LIBRO_ID),
       store.obtenerCuentasPorLibro(LIBRO_ID),
+      store.obtenerPoolsPorLibro(LIBRO_ID),
     ])
-      .then(([listaTarjetas, listaCuentas]) => {
+      .then(([listaTarjetas, listaCuentas, listaPools]) => {
         const existente = listaTarjetas.find((tarjeta) => tarjeta.id === id);
         if (existente === undefined) {
           setError('La tarjeta que quieres editar ya no está en este dispositivo.');
           return;
         }
         setCuentas(listaCuentas);
+        setPools(listaPools);
         setNombre(existente.nombre);
         setTipo(existente.tipo);
         setMoneda(existente.moneda);
-        setTextoLimite(existente.limite === null ? '' : String(existente.limite));
+        const pool = listaPools.find((existentePool) => existentePool.id === existente.poolId);
+        setPoolIdExistente(existente.poolId);
+        setTextoNombrePool(pool === undefined ? '' : pool.nombre);
+        setTextoLimite(pool === undefined ? '' : textoDeLimite(pool.limite, pool.moneda));
         setTextoGracia(existente.diasDeGracia === null ? '' : String(existente.diasDeGracia));
         setDiaDeCorte(existente.diaDeCorte);
         setCuentaId(existente.cuentaId);
@@ -90,11 +108,15 @@ export default function Tarjeta() {
     const limite = textoLimite.trim() === '' ? null : parsearMonto(textoLimite, moneda);
     const gracia = textoGracia.trim() === '' ? null : parsearEnteroNoNegativo(textoGracia);
     if (tipo === 'credito') {
+      if (textoNombrePool.trim() === '') {
+        setError('El pool de crédito necesita un nombre.');
+        return;
+      }
       if (limite === null) {
         setError(
           moneda === 'CRC'
-            ? 'El límite de crédito debe ser un entero de colones mayor o igual a cero.'
-            : 'El límite de crédito debe ser un monto válido en dólares mayor o igual a cero.',
+            ? 'El límite del pool debe ser un entero de colones mayor o igual a cero.'
+            : 'El límite del pool debe ser un monto válido en dólares mayor o igual a cero.',
         );
         return;
       }
@@ -106,6 +128,7 @@ export default function Tarjeta() {
     const actualizadoEn = ahoraEnMs();
     try {
       let cuentaIdFinal: string | undefined;
+      let poolId: string | null = null;
       if (tipo === 'debito') {
         if (cuentaActual !== undefined) {
           cuentaIdFinal = cuentaActual.id;
@@ -135,6 +158,52 @@ export default function Tarjeta() {
           });
           cuentaIdFinal = cuentaNueva.id;
         }
+      } else {
+        const nombrePool = textoNombrePool.trim();
+        const poolCompartido = pools.find(
+          (pool) => pool.nombre === nombrePool && pool.moneda === moneda,
+        );
+        poolId = poolIdExistente ?? poolCompartido?.id ?? nuevaId();
+        const pool = crearPool(poolId, nombrePool, moneda, crearMoneda(moneda, limite as number), actualizadoEn);
+        const tarjetaPendiente = crearTarjeta(
+          id ?? nuevaId(),
+          nombre.trim(),
+          tipo,
+          moneda,
+          diaDeCorte,
+          poolId,
+          gracia ?? undefined,
+          undefined,
+          actualizadoEn,
+        );
+        try {
+          validarLigaduraTarjetaPool(tarjetaPendiente, pool);
+        } catch {
+          setError('El pool de crédito debe ser de la misma moneda que la tarjeta.');
+          return;
+        }
+        await store.guardarPool({
+          id: pool.id,
+          libroId: LIBRO_ID,
+          nombre: pool.nombre,
+          moneda: pool.moneda,
+          limite: pool.limiteCredito.amount,
+          actualizadoEn: pool.actualizadoEn,
+        });
+        await store.guardarTarjeta({
+          id: tarjetaPendiente.id,
+          libroId: LIBRO_ID,
+          nombre: tarjetaPendiente.nombre,
+          tipo: tarjetaPendiente.tipo,
+          moneda: tarjetaPendiente.moneda,
+          diaDeCorte: tarjetaPendiente.diaDeCorte,
+          poolId: tarjetaPendiente.poolId ?? null,
+          diasDeGracia: tarjetaPendiente.diasDeGracia ?? null,
+          cuentaId: tarjetaPendiente.cuentaId ?? null,
+          actualizadoEn: tarjetaPendiente.actualizadoEn,
+        });
+        router.back();
+        return;
       }
       const tarjeta = crearTarjeta(
         id ?? nuevaId(),
@@ -142,8 +211,8 @@ export default function Tarjeta() {
         tipo,
         moneda,
         diaDeCorte,
-        tipo === 'credito' && limite !== null ? crearMoneda(moneda, limite) : undefined,
-        tipo === 'credito' && gracia !== null ? gracia : undefined,
+        undefined,
+        undefined,
         cuentaIdFinal,
         actualizadoEn,
       );
@@ -154,7 +223,7 @@ export default function Tarjeta() {
         tipo: tarjeta.tipo,
         moneda: tarjeta.moneda,
         diaDeCorte: tarjeta.diaDeCorte,
-        limite: tarjeta.limiteCredito?.amount ?? null,
+        poolId: tarjeta.poolId ?? null,
         diasDeGracia: tarjeta.diasDeGracia ?? null,
         cuentaId: tarjeta.cuentaId ?? null,
         actualizadoEn: tarjeta.actualizadoEn,
@@ -205,7 +274,12 @@ export default function Tarjeta() {
         {tipo === 'credito' && (
           <>
             <CampoTexto
-              placeholder={moneda === 'CRC' ? 'Límite de crédito en colones' : 'Límite de crédito en dólares'}
+              placeholder="Nombre del pool de crédito (línea compartida)"
+              value={textoNombrePool}
+              onChangeText={setTextoNombrePool}
+            />
+            <CampoTexto
+              placeholder={moneda === 'CRC' ? 'Límite del pool en colones' : 'Límite del pool en dólares'}
               value={textoLimite}
               onChangeText={setTextoLimite}
               keyboardType="default"

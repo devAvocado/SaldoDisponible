@@ -439,10 +439,49 @@ entre tarjetas (pool de crédito) **para** que la app evalúe mi riesgo real en 
 no tarjeta por tarjeta aislada.
 
 **Criterios de aceptación**
-- [ ] Agrupar tarjetas en un pool de límite compartido.
-- [ ] El límite disponible del pool se descuenta con el gasto en cualquiera de sus tarjetas.
+- [x] Agrupar tarjetas en un pool de límite compartido. *(Entregada en el dominio, los
+  3 adapters TS y el backend Rust; la UI mínima en ambas apps crea/liga el pool y
+  muestra su límite.)*
+- [x] El límite disponible del pool se descuenta con el gasto en cualquiera de sus
+  tarjetas. *(Cerrada **solo a nivel del dominio puro** con caveat: `limiteDisponibleDelPool`
+  descuenta los gastos de todas las tarjetas del pool, verificado por mutación. El
+  ligador gasto→tarjeta y el descuento en las apps no existen aún: llegan con **HU-16**
+  (forma de pago al registrar gastos), que ya los tiene como AC propio.)*
 
 *Traza: Features.md §2 (HU-04 histórica).*
+
+> Estado (ene 2027): **entregada** — `packages/domain/src/pools.ts` con `crearPool`,
+> `validarLigaduraTarjetaPool` y `limiteDisponibleDelPool` (funciones puras);
+> `crearTarjeta` liga cada crédito con `poolId?` (posición 6, sustituye al
+> `limiteCredito?` opcional) y el crédito exige pool no vacío + `diasDeGracia`, el
+> débito rechaza pool y gracia y exige cuenta. El contrato `LocalStore` creció con el
+> CRUD de pool y la suite de conformidad a **34 condiciones**; el `OnlineAdapter` a
+> **25**. ⚠️ La regla de Features.md §2 (nunca se guardan números de tarjeta ni CVV)
+> se extendió: la allow-list de columnas cubre ahora `pools` y `tarjetas` y cualquier
+> columna extra la rompe — verificado por mutación (columna `numeroTarjeta`
+> inventada → rojo en SQLite y postgres TS, restaurada → verde). El CHECK estructural
+> tipo↔poolId está codificado en los **3 motores** (SQLite, postgres TS y backend
+> Rust). Migración de datos: cada tarjeta de crédito existente con límite migra a un
+> pool solo (nombre = nombre de la tarjeta, límite viejo, misma moneda); SQLite pasa
+> al esquema **v6** y postgres TS/backend Rust al **v2** (aditivos, sin perder datos).
+> Ligado por nombre de pool: si existe un pool con el mismo nombre (trim) y moneda se
+> reutiliza su `poolId`; al editar se conserva el pool propio de la tarjeta (mobile
+> espeja el mismo comportamiento). La UI mínima no crea pantalla dedicada: web
+> (`tarjetas.ts`/`tarjetas.html`) y mobile (`tarjeta.tsx`/`tarjetas.tsx`) crean/ligan
+> el pool, agrupan por pool y muestran «límite del pool» con fallback «pool
+> eliminado». La integration creció a **72 condiciones** (10 SQLite + 29 PG + 33
+> backend-http) y el E2E de web a **31 condiciones en 8 specs** (el spec de tarjetas
+> ahora cubre el pool compartido entre dos tarjetas). Gate completo en verde:
+> `pnpm -r build`, `pnpm -r test` (**226** tests rápidos), `pnpm test:coverage`,
+> `pnpm check:secretos`, `npx expo lint` + `npx tsc --noEmit` en mobile,
+> `pnpm test:integration` (72/72, ejecución secuencial), `pnpm test:ui` (31/31),
+> `cargo test` en `backend/` (**62/62**: 28 lib + 25 conformidad + 9 auth) y
+> `cargo llvm-cov` con piso 62 líneas. Verificación por mutación con evidencia
+> rojo/verde y restauración (dos mutaciones: ignorar el gasto de una tarjeta hermana
+> en `limiteDisponibleDelPool` y columna extra en `pools`). `pnpm test:android` no
+> es ejecutable en la máquina de la IA (sin SDK/emulador; prerequisito del autor
+> documentado en `apps/mobile/README.md`). El smoke manual del camino online en
+> dispositivo real con el backend queda pendiente del autor.
 
 ### HU-16 · Forma de pago al registrar gastos (M · 🟢 · Sprint 3)
 **Como** quien paga con cuenta o tarjeta **quiero** seleccionar la forma de pago al

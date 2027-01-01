@@ -63,15 +63,32 @@ Reglas puras TS de la app: el único lugar donde vive la lógica de negocio.
 - `test/gastos.test.ts` — tests de gastos: validaciones del constructor,
   normalización de fecha, presencia/ausencia de los opcionales y agregación por
   moneda.
+- `src/pools.ts` — pool de crédito compartido (HU-15): tipo `Pool` con
+  `nombre`, `moneda` y `limiteCredito: Money` (línea de crédito con límite y
+  moneda propios), `crearPool` validado (id y nombre no vacíos, límite entero
+  ≥ 0 de la misma moneda del pool, `actualizadoEn` entero seguro),
+  `validarLigaduraTarjetaPool(tarjeta, pool)` (la tarjeta de crédito solo se
+  liga a un pool de la misma moneda; el check estructural tipo↔poolId vive
+  también en el esquema de los 3 motores) y `limiteDisponibleDelPool(pool,
+  tarjetas, gastosDeTarjeta)` puro: límite del pool menos la suma de los
+  gastos de las tarjetas ligadas al mismo pool (cero lógica de negocio por
+  tarjeta suelta; verificado por mutación en la suite del dominio).
 - `src/tarjetas.ts` — tarjetas de crédito y débito (HU-14): tipo
   `TipoDeTarjeta` (`'credito' | 'debito'`), tipo `Tarjeta` y `crearTarjeta`
   validado. El día de corte es un entero 1–28 con defecto 15 y aplica a ambos
-  tipos (válido en cualquier mes). Crédito exige `limiteCredito` (Money, entero
-  ≥ 0 de la misma moneda de la tarjeta) y `diasDeGracia` (entero ≥ 0) y no
-  lleva cuenta obligatoria; débito exige `cuentaId` no vacío y rechaza límite y
-  gracia. El dominio solo guarda datos de referencia de la tarjeta: nunca ve
-  números de tarjeta ni CVV (esa regla vive en las apps y en el esquema del
-  adapter, con su test de allow-list de columnas).
+  tipos (válido en cualquier mes). Crédito exige `poolId` no vacío (liga la
+  tarjeta a un pool desde HU-15, sustituyendo el límite individual) y
+  `diasDeGracia` (entero ≥ 0) y no lleva cuenta obligatoria; débito exige
+  `cuentaId` no vacío y rechaza pool y gracia. El dominio solo guarda datos de
+  referencia de la tarjeta: nunca ve números de tarjeta ni CVV (esa regla vive
+  en las apps y en el esquema del adapter, con su test de allow-list de
+  columnas extendida a `pools` y `tarjetas`).
+
+- `test/pools.test.ts` — tests del pool (HU-15): validaciones de `crearPool`,
+  la ligadura tarjeta↔pool por moneda y el límite disponible del pool con
+  varias tarjetas ligadas y gastos de tarjetas de hermanas del mismo pool.
+- `test/tarjetas.test.ts` — tests de tarjetas (validaciones por tipo, día de
+  corte 1–28 con defecto 15 y la ligadura al pool desde HU-15).
 
 ## Decisiones y reglas
 
@@ -121,12 +138,17 @@ Reglas puras TS de la app: el único lugar donde vive la lógica de negocio.
   subcategoria?, detalle?, comercio?, actualizadoEn?)`, la constante
   `CATEGORIAS_DEFAULT` y `totalDeGastosPorMoneda(gastos)`. El gasto se vincula
   a una cuenta y toma su moneda de ahí (cero conversión implícita al asignar).
-- API de tarjetas (HU-14): `crearTarjeta(id, nombre, tipo, moneda,
-  diaDeCorte?, limiteCredito?, diasDeGracia?, cuentaId?, actualizadoEn?)`. El
-  límite de crédito se guarda en la moneda de la tarjeta sin conversión
-  implícita; el día de corte aplica defecto 15 si se omite y se valida como
-  entero 1–28. La tarjeta es un dato de referencia del contrato de storage, no
-  un registro del historial.
+- API de pools (HU-15): `crearPool(id, nombre, moneda, limiteCredito,
+  actualizadoEn?)`, `validarLigaduraTarjetaPool(tarjeta, pool)` y
+  `limiteDisponibleDelPool(pool, tarjetas, gastosDeTarjeta)` (todos puros; el
+  límite del pool se expresa en la moneda del pool sin conversión implícita).
+- API de tarjetas (HU-14, con el pool de HU-15): `crearTarjeta(id, nombre, tipo,
+  moneda, diaDeCorte?, poolId?, diasDeGracia?, cuentaId?, actualizadoEn?)`. La
+  tarjeta de crédito se liga a un pool por `poolId` (la app valida la moneda
+  tarjeta↔pool antes de guardar; el CHECK estructural tipo↔poolId está en los
+  esquemas de los 3 motores); el día de corte aplica defecto 15 si se omite y se
+  valida como entero 1–28. La tarjeta es un dato de referencia del contrato de
+  storage, no un registro del historial.
 - Build a `dist/` con `tsc` (ESM, strict, NodeNext). Sin dependencias de runtime.
 - Tests: `pnpm --filter @saldo-disponible/domain test` (runner nativo de Node,
   cero deps) o `pnpm test` desde la raíz (runner del monorepo, HU-06; el orden de

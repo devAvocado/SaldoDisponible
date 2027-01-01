@@ -33,8 +33,9 @@ workspaces pnpm y de los gates de `pnpm -r`** (su verificación es `cargo build`
   motor nuevo es este match y la lista `ADAPTERS_REGISTRADOS`, no `main.rs`).
   Config ausente o inválido → mensaje de ayuda y `exit(1)` (sin verde
   silencioso, patrón HU-105).
-- `src/almacenamiento.rs` — el puerto `Almacenamiento` (trait con las 21
-  firmas del contrato `OnlineAdapter`) que habla el servidor con el motor, más
+- `src/almacenamiento.rs` — el puerto `Almacenamiento` (trait con las 24
+  firmas del contrato `OnlineAdapter`: las 21 previas más las 3 de pools de
+  HU-15) que habla el servidor con el motor, más
   la validación de entero seguro del lado del servidor (módulo del trait, no
   del adapter). El servidor lo consume de forma genérica; el archivo no conoce
   ningún motor. El `usuario_id` opcional es infraestructura de identidad
@@ -54,17 +55,22 @@ workspaces pnpm y de los gates de `pnpm -r`** (su verificación es `cargo build`
   por familia espejado del adapter postgres de TS (`packages/storage/adapters/
   postgres/src/postgres.ts`): upsert LWW de una sola sentencia por registro
   (sin transacciones multi-registro), pull exclusivo (`updated_at > desde`) y
-  acotado por `user_id`; el esquema v1 (tabla `sd_esquema` con su versión y las
-  6 tablas de datos con sus `CHECK` de entero por moneda, auto-creación
-  idempotente con `pg_advisory_xact_lock`); la factory
+  acotado por `user_id`; el esquema **v2** (tabla `sd_esquema` con su versión y
+  las 7 tablas de datos con sus `CHECK` de entero por moneda, auto-creación
+  idempotente con `pg_advisory_xact_lock`; la tabla `pools` de HU-15 con su
+  `limite BIGINT` y la tabla `tarjetas` con el `poolId` y el CHECK estructural
+  tipo↔poolId); la migración v1→v2 idempotente (crea la columna `poolId`,
+  inserta un pool por cada crédito existente con límite, lleva las crédito a
+  `poolId = id` y añade el CHECK si falta) corre en toda apertura antes de
+  registrar la versión; la factory
   `crear_almacenamiento_postgres` que lee `POSTGRES_URL` del `.env`, conecta,
   aplica el esquema y registra la versión (los mensajes de ayuda del `.env`
   viven aquí). Las rarezas del motor (SQL/dialecto, `BIGINT` como dinero,
   driver) son del adapter; el servidor no las conoce.
 - `src/modelos.rs` — DTOs JSON espejando los tipos del contrato (`Registro`,
-  `Cuenta`, `Tarjeta`, `IngresoRecurrente`, `Categoria`, `Subcategoria`), el
-  deserializer de enteros seguros (rechaza no-enteros con el mensaje exacto
-  del adapter) y los enums con sus dominios de `CHECK`.
+  `Cuenta`, `Tarjeta` con su `pool_id`, `Pool`, `IngresoRecurrente`, `Categoria`,
+  `Subcategoria`), el deserializer de enteros seguros (rechaza no-enteros con el
+  mensaje exacto del adapter) y los enums con sus dominios de `CHECK`.
 - `src/api.rs` — dispatcher único con la superficie HTTP (tabla abajo), CORS
   manual y la resolución de identidad por JWT (HU-106): el preflight `OPTIONS`
   responde 204 **antes** de resolver identidad y cada petición real pasa por
@@ -75,9 +81,13 @@ workspaces pnpm y de los gates de `pnpm -r`** (su verificación es `cargo build`
   verbatim del contrato (espejo del relay ya eliminado y del adapter
   postgres; el 404 conserva «no existe en el relay» por ser verbatim del
   contrato y cero cambios de protocolo en la web).
-- `tests/conformidad.rs` — las **20 condiciones** de la suite de conformidad
+- `tests/conformidad.rs` — las **25 condiciones** de la suite de conformidad
   online (`conformidadOnlineAdapter`, portadas a Rust con reqwest sobre el
-  servidor real en un puerto efímero). El entorno de pruebas resuelve el motor
+  servidor real en un puerto efímero; las condiciones 13–25 son las de pools y
+  tarjetas de HU-15: CRUD, límite no entero/negativo con los patrones `/entero/`
+  y `/check constraint/i`, LWW+idempotencia, varias tarjetas compartiendo un
+  pool y el CHECK estructural tipo↔pool en ambas direcciones). El entorno de
+  pruebas resuelve el motor
   por el config propio del backend (igual que el servidor real: valida el
   config y pide el adapter al `resolver`) y firma los JWT de las condiciones de
   identidad con un secreto de pruebas fijo (no lee el `.env` del autor). ids
@@ -97,7 +107,7 @@ workspaces pnpm y de los gates de `pnpm -r`** (su verificación es `cargo build`
 Espeja la superficie del contrato `OnlineAdapter` ruta por ruta y mensaje por
 mensaje (cero cambios de protocolo respecto al relay ya eliminado, HU-107) más
 dos adiciones (`PUT /registros/<id>` para la condición 7 y el auth por JWT de
-Supabase para la condición 20):
+Supabase para la condición 25):
 
 | Ruta | Métodos | Equivalente del contrato |
 |------|---------|--------------------------|
@@ -106,7 +116,7 @@ Supabase para la condición 20):
 | `/registros` (lista JSON) | POST | `push` → lista de `{ registroId, aplicado }` |
 | `/registros/<id>` (registro JSON) | PUT | `guardar` (adición, condición 7) |
 | `/registros/<id>` | DELETE | `eliminar` |
-| `/cuentas`, `/tarjetas`, `/ingresos-recurrentes`, `/categorias`, `/subcategorias?libroId=…` | GET / POST | `obtener*PorLibro` / `guardar*` → 204 |
+| `/cuentas`, `/tarjetas`, `/pools`, `/ingresos-recurrentes`, `/categorias`, `/subcategorias?libroId=…` | GET / POST | `obtener*PorLibro` / `guardar*` → 204 |
 | `/<familia>/<id>` | DELETE | `eliminar*` → 204 |
 
 Errores: 400 (cuerpo no JSON, falta `libroId`, no-entero), 404 (`La ruta
@@ -166,9 +176,9 @@ hay escrituras parciales (verificado por `tests/auth.rs`).
 ## Comandos
 
 - Build (funciona con la DB apagada): `cargo build`.
-- Tests (requieren la DB de desarrollo, ver abajo): `cargo test` — **56**
-  condiciones (27 unitarios del lib + 20 de conformidad + 9 de auth).
-- Solo los unitarios puros (sin DB): `cargo test --lib` — 27 condiciones.
+- Tests (requieren la DB de desarrollo, ver abajo): `cargo test` — **62**
+  condiciones (28 unitarios del lib + 25 de conformidad + 9 de auth).
+- Solo los unitarios puros (sin DB): `cargo test --lib` — 28 condiciones.
 - Ejecutar: `cargo run` (lee el `.env` y `backend.config.json` desde la
   carpeta; `BACKEND_PORT` defecto 3002).
 - Coverage (HU-111, requiere la DB de desarrollo, ver abajo): `cargo llvm-cov
@@ -178,18 +188,18 @@ hay escrituras parciales (verificado por `tests/auth.rs`).
   `--fail-under-file-lines`; instalada la 0.9.4) — **no es dep del crate**
   (cero cambios en `Cargo.toml`). Umbral vigente: **62% de líneas por módulo**,
   el mínimo medido entre los módulos del lib redondeado hacia abajo
-  (`errores.rs` 62.50%, medido dic 2026 con los 56 tests y la DB encendida);
+  (`errores.rs` 62.50%, medido ene 2027 con los 62 tests y la DB encendida);
   `main.rs` queda excluido del gate por decisión del autor (pegamento de
   arranque que los tests no ejercitan). El comando sale con exit 1 si algún
   módulo queda bajo el umbral — sin mensaje explícito: la señal es el exit
   code y la tabla del reporte, donde el archivo por debajo queda visible
-  (verificado por mutación con evidencia rojo/verde y restauración: ignorar
-  `condicion_14`, el único test que ejerce el camino 500 de sqlx →
+  (verificado por mutación con evidencia rojo/verde y restauración: desactivar
+  las condiciones 14, 18 y 21 — las que ejercitan el camino 500 de sqlx — →
   `errores.rs` en 43.75% < 62 → exit 1; restaurado → exit 0). Regla del
   ratchet: el umbral solo se sube cuando suban los tests, nunca al revés.
-  Cobertura por módulo (dic 2026): `almacenamiento.rs` 100%, `lib.rs` 100%,
-  `identidad.rs` 97.30%, `adapters/postgres.rs` 94.64%, `modelos.rs` 94.69%,
-  `registro.rs` 89.83%, `api.rs` 75.90%, `errores.rs` 62.50%.
+  Cobertura por módulo (ene 2027): `almacenamiento.rs` 100%, `lib.rs` 100%,
+  `identidad.rs` 97.30%, `adapters/postgres.rs` 95.18%, `modelos.rs` 94.69%,
+  `registro.rs` 89.83%, `api.rs` 76.28%, `errores.rs` 62.50%.
 
 ## DB de desarrollo
 
@@ -230,14 +240,14 @@ la plantilla `backend/.env.example` con el nombre de la variable.
 
 ## Notas
 
-- El port a Rust de las 20 condiciones espeja la suite TS
+- El port a Rust de las 25 condiciones espeja la suite TS
   (`packages/storage/src/conformance-tests.ts`, suite online): se mantiene al
   día en la misma edición que cambie el contrato (mismo patrón que la regla de
   la suite de conformidad del adapter SQLite en `AGENTS.md`). La suite TS ahora
   sí se corre literalmente contra el backend: desde HU-108 existe el adapter
   cliente HTTP de TS (`@saldo-disponible/storage-adapter-backend`, corte 2) y la
   integration (`packages/integration-tests/test/backend-http.test.ts`) corre las
-  20 condiciones de conformidad más las 8 del camino HTTP contra el backend real
+  25 condiciones de conformidad más las 8 del camino HTTP contra el backend real
   en Docker.
 - El corte de la web al backend y la jubilación del relay se cerraron con
   HU-107 (entregada: la web habla con el backend vía `BACKEND_URL` del `.env`

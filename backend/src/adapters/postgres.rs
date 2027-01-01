@@ -7,11 +7,11 @@ use sqlx::{AssertSqlSafe, Row};
 use crate::almacenamiento::{Almacenamiento, validar_entero_seguro};
 use crate::errores::ErrorPeticion;
 use crate::modelos::{
-    Categoria, Cuenta, IngresoRecurrente, Registro, ResultadoPush, Subcategoria,
+    Categoria, Cuenta, IngresoRecurrente, Pool, Registro, ResultadoPush, Subcategoria,
     Tarjeta,
 };
 
-pub const VERSION_ESQUEMA: i32 = 1;
+pub const VERSION_ESQUEMA: i32 = 2;
 
 const CLAVE_BLOQUEO_ESQUEMA: i64 = 105;
 
@@ -75,6 +75,16 @@ CREATE TABLE IF NOT EXISTS subcategorias (
   user_id TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_subcategorias_libro ON subcategorias ("libroId");
+CREATE TABLE IF NOT EXISTS pools (
+  id TEXT PRIMARY KEY NOT NULL,
+  "libroId" TEXT NOT NULL,
+  nombre TEXT NOT NULL,
+  moneda TEXT NOT NULL CHECK (moneda IN ('CRC', 'USD')),
+  limite BIGINT NOT NULL CHECK (limite >= 0),
+  "actualizadoEn" BIGINT NOT NULL,
+  user_id TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_pools_libro ON pools ("libroId");
 CREATE TABLE IF NOT EXISTS tarjetas (
   id TEXT PRIMARY KEY NOT NULL,
   "libroId" TEXT NOT NULL,
@@ -82,7 +92,7 @@ CREATE TABLE IF NOT EXISTS tarjetas (
   tipo TEXT NOT NULL CHECK (tipo IN ('credito', 'debito')),
   moneda TEXT NOT NULL CHECK (moneda IN ('CRC', 'USD')),
   "diaDeCorte" INTEGER NOT NULL CHECK ("diaDeCorte" BETWEEN 1 AND 28),
-  limite BIGINT CHECK (limite IS NULL OR limite >= 0),
+  "poolId" TEXT,
   "diasDeGracia" BIGINT CHECK ("diasDeGracia" IS NULL OR "diasDeGracia" >= 0),
   "cuentaId" TEXT,
   "actualizadoEn" BIGINT NOT NULL,
@@ -90,8 +100,35 @@ CREATE TABLE IF NOT EXISTS tarjetas (
 );
 CREATE INDEX IF NOT EXISTS idx_tarjetas_libro ON tarjetas ("libroId");"#;
 
+pub const MIGRACION_V1_A_V2: &str = r#"ALTER TABLE tarjetas ADD COLUMN IF NOT EXISTS "poolId" TEXT;
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = current_schema() AND table_name = 'tarjetas' AND column_name = 'limite'
+  ) THEN
+    INSERT INTO pools (id, "libroId", nombre, moneda, limite, "actualizadoEn", user_id)
+    SELECT id, "libroId", nombre, moneda, limite, "actualizadoEn", user_id
+    FROM tarjetas
+    WHERE tipo = 'credito' AND limite IS NOT NULL
+      AND id NOT IN (SELECT id FROM pools);
+    UPDATE tarjetas SET "poolId" = id
+    WHERE tipo = 'credito' AND "poolId" IS NULL;
+    ALTER TABLE tarjetas DROP COLUMN IF EXISTS limite;
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'tarjetas'::regclass AND contype = 'c'
+      AND pg_get_constraintdef(oid) LIKE '%poolId%'
+  ) THEN
+    ALTER TABLE tarjetas ADD CONSTRAINT tarjetas_tipo_pool_check
+      CHECK ((tipo = 'credito' AND "poolId" IS NOT NULL) OR (tipo = 'debito' AND "poolId" IS NULL));
+  END IF;
+END
+$$;"#;
+
 pub const INSERTAR_VERSION_SQL: &str =
-    "INSERT INTO sd_esquema (version) VALUES (1) ON CONFLICT DO NOTHING";
+    "INSERT INTO sd_esquema (version) VALUES (2) ON CONFLICT DO NOTHING";
 
 pub async fn aplicar_esquema(pool: &PgPool) -> sqlx::Result<()> {
     let mut tx = pool.begin().await?;
@@ -100,6 +137,7 @@ pub async fn aplicar_esquema(pool: &PgPool) -> sqlx::Result<()> {
         .execute(&mut *tx)
         .await?;
     sqlx::raw_sql(ESQUEMA).execute(&mut *tx).await?;
+    sqlx::raw_sql(MIGRACION_V1_A_V2).execute(&mut *tx).await?;
     tx.commit().await?;
     Ok(())
 }
@@ -295,7 +333,7 @@ static ELIMINAR_SUBCATEGORIA_SQL: LazyLock<String> = LazyLock::new(|| {
 });
 
 static COLUMNAS_TARJETA: &str =
-    "id, \"libroId\", nombre, tipo, moneda, \"diaDeCorte\", limite, \"diasDeGracia\", \"cuentaId\", \"actualizadoEn\"";
+    "id, \"libroId\", nombre, tipo, moneda, \"diaDeCorte\", \"poolId\", \"diasDeGracia\", \"cuentaId\", \"actualizadoEn\"";
 
 static GUARDAR_TARJETA_SQL: LazyLock<String> = LazyLock::new(|| {
     construir_upsert(
@@ -307,7 +345,7 @@ static GUARDAR_TARJETA_SQL: LazyLock<String> = LazyLock::new(|| {
             "tipo",
             "moneda",
             "diaDeCorte",
-            "limite",
+            "poolId",
             "diasDeGracia",
             "cuentaId",
             "actualizadoEn",
@@ -326,6 +364,26 @@ static ELIMINAR_TARJETA_SQL: LazyLock<String> = LazyLock::new(|| {
     format!(
         "DELETE FROM tarjetas WHERE id = $1 AND ($2::text IS NULL OR user_id = $2)"
     )
+});
+
+static COLUMNAS_POOL: &str =
+    "id, \"libroId\", nombre, moneda, limite, \"actualizadoEn\"";
+
+static GUARDAR_POOL_SQL: LazyLock<String> = LazyLock::new(|| {
+    construir_upsert(
+        "pools",
+        &["id", "libroId", "nombre", "moneda", "limite", "actualizadoEn", "user_id"],
+    )
+});
+
+static POR_LIBRO_POOL_SQL: LazyLock<String> = LazyLock::new(|| {
+    format!(
+        "SELECT {COLUMNAS_POOL}\nFROM pools\nWHERE \"libroId\" = $1 AND ($2::text IS NULL OR user_id = $2)\nORDER BY nombre, id"
+    )
+});
+
+static ELIMINAR_POOL_SQL: LazyLock<String> = LazyLock::new(|| {
+    format!("DELETE FROM pools WHERE id = $1 AND ($2::text IS NULL OR user_id = $2)")
 });
 
 pub struct AlmacenamientoPostgres {
@@ -670,9 +728,6 @@ impl Almacenamiento for AlmacenamientoPostgres {
         usuario_id: Option<&str>,
     ) -> Result<(), ErrorPeticion> {
         validar_entero_seguro("actualizadoEn", tarjeta.actualizado_en)?;
-        if let Some(limite) = tarjeta.limite {
-            validar_entero_seguro("limite", limite)?;
-        }
         if let Some(gracia) = tarjeta.dias_de_gracia {
             validar_entero_seguro("diasDeGracia", gracia)?;
         }
@@ -683,7 +738,7 @@ impl Almacenamiento for AlmacenamientoPostgres {
             .bind(tarjeta.tipo)
             .bind(tarjeta.moneda)
             .bind(tarjeta.dia_de_corte)
-            .bind(tarjeta.limite.map(|l| l.valor()))
+            .bind(tarjeta.pool_id.as_deref())
             .bind(tarjeta.dias_de_gracia.map(|g| g.valor()))
             .bind(tarjeta.cuenta_id.as_deref())
             .bind(tarjeta.actualizado_en.valor())
@@ -716,6 +771,56 @@ impl Almacenamiento for AlmacenamientoPostgres {
     ) -> Result<(), ErrorPeticion> {
         sqlx::query(AssertSqlSafe(ELIMINAR_TARJETA_SQL.as_str()))
             .bind(tarjeta_id)
+            .bind(usuario_id)
+            .execute(&self.pool)
+            .await
+            .map_err(ErrorPeticion::from)?;
+        Ok(())
+    }
+
+    async fn guardar_pool(
+        &self,
+        pool: &Pool,
+        usuario_id: Option<&str>,
+    ) -> Result<(), ErrorPeticion> {
+        validar_entero_seguro("limite", pool.limite)?;
+        validar_entero_seguro("actualizadoEn", pool.actualizado_en)?;
+        sqlx::query(AssertSqlSafe(GUARDAR_POOL_SQL.as_str()))
+            .bind(&pool.id)
+            .bind(&pool.libro_id)
+            .bind(&pool.nombre)
+            .bind(pool.moneda)
+            .bind(pool.limite.valor())
+            .bind(pool.actualizado_en.valor())
+            .bind(usuario_id)
+            .execute(&self.pool)
+            .await
+            .map_err(ErrorPeticion::from)?;
+        Ok(())
+    }
+
+    async fn obtener_pools_por_libro(
+        &self,
+        libro_id: &str,
+        usuario_id: Option<&str>,
+    ) -> Result<Vec<Pool>, ErrorPeticion> {
+        let filas: Vec<Pool> =
+            sqlx::query_as::<_, Pool>(AssertSqlSafe(POR_LIBRO_POOL_SQL.as_str()))
+                .bind(libro_id)
+                .bind(usuario_id)
+                .fetch_all(&self.pool)
+                .await
+                .map_err(ErrorPeticion::from)?;
+        Ok(filas)
+    }
+
+    async fn eliminar_pool(
+        &self,
+        pool_id: &str,
+        usuario_id: Option<&str>,
+    ) -> Result<(), ErrorPeticion> {
+        sqlx::query(AssertSqlSafe(ELIMINAR_POOL_SQL.as_str()))
+            .bind(pool_id)
             .bind(usuario_id)
             .execute(&self.pool)
             .await
@@ -762,6 +867,8 @@ mod tests {
         assert!(ESQUEMA.contains("CREATE TABLE IF NOT EXISTS ingresos_recurrentes"));
         assert!(ESQUEMA.contains("CREATE TABLE IF NOT EXISTS categorias"));
         assert!(ESQUEMA.contains("CREATE TABLE IF NOT EXISTS subcategorias"));
+        assert!(ESQUEMA.contains("CREATE TABLE IF NOT EXISTS pools"));
+        assert!(ESQUEMA.contains("CREATE INDEX IF NOT EXISTS idx_pools_libro"));
         assert!(ESQUEMA.contains("CREATE TABLE IF NOT EXISTS tarjetas"));
     }
 
@@ -773,15 +880,27 @@ mod tests {
         assert!(ESQUEMA.contains("\"libroId\" TEXT NOT NULL"));
         assert!(ESQUEMA.contains("\"actualizadoEn\" BIGINT NOT NULL"));
         assert!(ESQUEMA.contains("\"saldoInicial\" BIGINT NOT NULL"));
+        assert!(ESQUEMA.contains("limite BIGINT NOT NULL CHECK (limite >= 0)"));
+        assert!(ESQUEMA.contains("\"poolId\" TEXT"));
+        assert!(!ESQUEMA.contains("limite BIGINT CHECK"));
         assert!(!ESQUEMA.contains("DOUBLE PRECISION"));
         assert!(!ESQUEMA.contains("REAL"));
         assert!(!ESQUEMA.contains("FLOAT"));
     }
 
     #[test]
+    fn la_migracion_v1_a_v2_es_idempotente_y_espeja_el_contrato() {
+        assert!(MIGRACION_V1_A_V2.contains("ADD COLUMN IF NOT EXISTS \"poolId\" TEXT"));
+        assert!(MIGRACION_V1_A_V2.contains("DROP COLUMN IF EXISTS limite"));
+        assert!(MIGRACION_V1_A_V2.contains("tarjetas_tipo_pool_check"));
+        assert!(MIGRACION_V1_A_V2.contains("(tipo = 'credito' AND \"poolId\" IS NOT NULL)"));
+        assert!(MIGRACION_V1_A_V2.contains("(tipo = 'debito' AND \"poolId\" IS NULL)"));
+    }
+
+    #[test]
     fn la_version_del_esquema_es_una_entera_y_se_inserta_sin_duplicar() {
-        assert_eq!(VERSION_ESQUEMA, 1);
+        assert_eq!(VERSION_ESQUEMA, 2);
         assert!(INSERTAR_VERSION_SQL.contains("ON CONFLICT DO NOTHING"));
-        assert!(INSERTAR_VERSION_SQL.contains("(version) VALUES (1)"));
+        assert!(INSERTAR_VERSION_SQL.contains("(version) VALUES (2)"));
     }
 }

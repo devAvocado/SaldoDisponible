@@ -3,6 +3,7 @@ import type {
   Cuenta,
   IngresoRecurrente,
   OnlineAdapter,
+  Pool,
   Registro,
   ResultadoPush,
   Subcategoria,
@@ -128,9 +129,6 @@ function deCuenta(fila: Cuenta): Cuenta {
 }
 
 function aTarjeta(tarjeta: Tarjeta): Tarjeta {
-  if (tarjeta.limite !== null) {
-    validarEnteroSeguro(tarjeta.limite, 'limite');
-  }
   if (tarjeta.diasDeGracia !== null) {
     validarEnteroSeguro(tarjeta.diasDeGracia, 'diasDeGracia');
   }
@@ -142,7 +140,7 @@ function aTarjeta(tarjeta: Tarjeta): Tarjeta {
     tipo: tarjeta.tipo,
     moneda: tarjeta.moneda,
     diaDeCorte: tarjeta.diaDeCorte,
-    limite: tarjeta.limite,
+    poolId: tarjeta.poolId,
     diasDeGracia: tarjeta.diasDeGracia,
     cuentaId: tarjeta.cuentaId,
     actualizadoEn: tarjeta.actualizadoEn,
@@ -157,9 +155,33 @@ function deTarjeta(fila: Tarjeta): Tarjeta {
     tipo: fila.tipo,
     moneda: fila.moneda,
     diaDeCorte: fila.diaDeCorte,
-    limite: fila.limite,
+    poolId: fila.poolId,
     diasDeGracia: fila.diasDeGracia,
     cuentaId: fila.cuentaId,
+    actualizadoEn: fila.actualizadoEn,
+  };
+}
+
+function aPool(pool: Pool): Pool {
+  validarEnteroSeguro(pool.limite, 'limite');
+  validarEnteroSeguro(pool.actualizadoEn, 'actualizadoEn');
+  return {
+    id: pool.id,
+    libroId: pool.libroId,
+    nombre: pool.nombre,
+    moneda: pool.moneda,
+    limite: pool.limite,
+    actualizadoEn: pool.actualizadoEn,
+  };
+}
+
+function dePool(fila: Pool): Pool {
+  return {
+    id: fila.id,
+    libroId: fila.libroId,
+    nombre: fila.nombre,
+    moneda: fila.moneda,
+    limite: fila.limite,
     actualizadoEn: fila.actualizadoEn,
   };
 }
@@ -386,6 +408,20 @@ class BackendOnlineAdapter implements OnlineAdapter {
 
   async eliminarTarjeta(tarjetaId: string): Promise<void> {
     await this.pedir('DELETE', `/tarjetas/${tarjetaId}`, {}, undefined, textoEliminar('la tarjeta'));
+  }
+
+  async guardarPool(pool: Pool): Promise<void> {
+    await this.pedir('POST', '/pools', { libroId: pool.libroId }, aPool(pool), textoGuardar('el pool de crédito'));
+  }
+
+  async obtenerPoolsPorLibro(libroId: string): Promise<Pool[]> {
+    const respuesta = await this.pedir('GET', '/pools', { libroId }, undefined, TEXTO_PULL);
+    const filas = respuesta.cuerpo as readonly Pool[];
+    return filas.map(dePool);
+  }
+
+  async eliminarPool(poolId: string): Promise<void> {
+    await this.pedir('DELETE', `/pools/${poolId}`, {}, undefined, textoEliminar('el pool de crédito'));
   }
 
   async guardarIngresoRecurrente(serie: IngresoRecurrente): Promise<void> {

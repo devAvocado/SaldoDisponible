@@ -7,7 +7,7 @@ del dominio sean correctas (eso lo hacen los tests de `packages/domain`).
 
 ## Qué contiene
 
-- `test/integration.test.ts` — las 9 condiciones de integration sobre el
+- `test/integration.test.ts` — las 10 condiciones de integration sobre el
   adapter SQLite con driver `node:sqlite` en memoria, con `node --test` sobre
   `.ts` (mismo runner nativo que el resto del monorepo, cero deps de test):
   1. El config de la app (`validarConfiguracion({ local: { adapter: 'sqlite' } })`
@@ -30,16 +30,22 @@ del dominio sean correctas (eso lo hacen los tests de `packages/domain`).
   7. Los totales de gastos del store se calculan por moneda vía
    `totalDeGastosPorMoneda` del dominio: gastos en ₡ y $ conviven, cada total
    es entero de su moneda y nunca hay un total mezclado.
-  8. (HU-14) Una tarjeta de crédito y una de débito del store se cablean con
-   las funciones del dominio (`crearTarjeta` → fila del contrato con el
-   mapeo `filaDeTarjeta` de las apps): el crédito conserva límite y gracia con
-   separación estricta de campos (sin cuenta ligada) y el débito se liga a una
-   cuenta que existe de verdad en el store.
+  8. (HU-14, adaptada en HU-15) Una tarjeta de crédito y una de débito del
+   store se cablean con las funciones del dominio (`crearTarjeta` → fila del
+   contrato con el mapeo `filaDeTarjeta` de las apps): el crédito liga su pool
+   (`poolId`) con separación estricta de campos (sin cuenta ligada) y el
+   débito se liga a una cuenta que existe de verdad en el store y nunca lleva
+   pool ni gracia.
   9. (HU-14) LWW e idempotencia de la tarjeta: un push más viejo no sobrescribe
    y el mismo push no duplica.
+  10. (HU-15) Un pool de crédito con dos tarjetas ligadas se escribe y se lee
+   exacto (round-trip del pool y de las filas del store) y el límite disponible
+   se calcula con las funciones del dominio (`limiteDisponibleDelPool` con el
+   gasto de la tarjeta hermana: disponible = límite − gasto de las tarjetas
+   del pool; con cero gastos, el límite entero del pool).
 - `test/pg.test.ts` (HU-101) — la suite del contrato `OnlineAdapter` contra
   PostgreSQL real: levanta `postgres:17-alpine` en un contenedor efímero en el
-  puerto 5433 (libre del stack de Supabase), corre las **20 condiciones** de
+  puerto 5433 (libre del stack de Supabase), corre las **25 condiciones** de
   `conformidadOnlineAdapter` (importadas de
   `@saldo-disponible/storage/conformance-tests`, se llaman al importarse con la
   fábrica del adapter real del subpath
@@ -48,11 +54,14 @@ del dominio sean correctas (eso lo hacen los tests de `packages/domain`).
   1. Round-trip exacto de `BIGINT` en ₡ y $: montos que superan el entero de
    32 bits se escriben y se leen exactos (`Number.isSafeInteger`).
   2. Los CHECKs del esquema rechazan datos inválidos: un `diaDeCorte` fuera de
-   1–28 y un límite negativo fallan contra la DB real y no se persiste nada.
+   1–28, un límite de pool negativo, una crédito sin pool y una débito con
+   pool fallan contra la DB real (CHECK estructural tipo↔poolId en ambas
+   direcciones) y no se persiste nada.
   3. LWW contra la DB real: un push más viejo no sobrescribe el registro con
    `actualizadoEn` mayor (guard `>=` del upsert).
-  4. La tabla `tarjetas` solo tiene las columnas del allow-list (sin número de
-   tarjeta ni CVV): la verificación contra `information_schema.columns`.
+  4. Las tablas `tarjetas` y `pools` solo tienen las columnas del allow-list
+   (sin número de tarjeta ni CVV): la verificación contra
+   `information_schema.columns`.
 - `test/backend-http.test.ts` (HU-108, corte 3) — la suite del contrato
   `OnlineAdapter` del lado TS **corrida literalmente contra el backend real**
   vía el adapter cliente HTTP de TS
@@ -63,18 +72,19 @@ del dominio sean correctas (eso lo hacen los tests de `packages/domain`).
   su config propio (puerto 3005 y secreto `SUPABASE_JWT_SECRET` de pruebas).
   El puerto dinámico existe porque `sd-backend-dev` (DB de desarrollo, puerto
   5434) lo exige levantado el paso `coverage-backend` del gate y un puerto
-  fijo colisionaría con él de forma determinista. Corre las **20 condiciones** de
+  fijo colisionaría con él de forma determinista. Corre las **25 condiciones** de
   `conformidadOnlineAdapter` más las 8 del camino HTTP:
   1. Round-trip exacto de montos mayores a 2³¹ por push y pull del camino HTTP
      (₡ 5 000 000 000 y $ 3 000 000 000 sobreviven el camino
      HTTP → JSON → Rust → `BIGINT` de Postgres y se leen exactos).
   2. Los CHECKs del esquema llegan verbatim por el camino HTTP: una tarjeta con
-     `diaDeCorte` 29 y otra con límite negativo fallan con el error de
-     constraint del contrato y no se persiste nada.
+     `diaDeCorte` 29, un límite de pool negativo, una crédito sin pool y una
+     débito con pool fallan con el error de constraint del contrato y no se
+     persiste nada (CHECK estructural tipo↔poolId en ambas direcciones).
   3. LWW por el camino HTTP: un push más viejo no sobrescribe.
   4. El push doble es idempotente por el camino HTTP.
-  5. El CRUD de las 5 familias (registros, cuentas, series de ingresos,
-     categorías/subcategorías y tarjetas) viaja por el camino HTTP.
+  5. El CRUD de las 6 familias (registros, cuentas, series de ingresos,
+     categorías/subcategorías, pools y tarjetas) viaja por el camino HTTP.
   6. `usuarioId` null sin header es el caso normal por el camino HTTP (modo
      anónimo) y un JWT con `sub` (HS256 mintado por el test con el secreto de
      pruebas, sin stack Supabase) acota los datos: otro usuario no ve el libro
@@ -125,7 +135,9 @@ del dominio sean correctas (eso lo hacen los tests de `packages/domain`).
   minor units por moneda y los totales nunca mezclan monedas (las condiciones
   4 y 5 lo verifican sobre datos reales del store; la suite PG lo verifica
   sobre la DB real con los type parsers de int8/numeric del adapter).
-- Los fixtures usan el contrato v5 de `Registro` (esquema actual desde HU-14). Las
+- Los fixtures usan el contrato v6 de `Registro` y las entidades de tarjeta y
+  pool (esquema actual desde HU-15: la tabla `pools` y el `poolId` de las
+  tarjetas de crédito). Las
   condiciones 6 y 7 (HU-88 Fase 2) integran los campos v4 (`comercio`,
   `detalle`, `subcategoria`): el round-trip exacto del gasto con comercio y los
   totales por moneda del store. El adapter ya persistía esos campos desde el
@@ -143,6 +155,9 @@ del dominio sean correctas (eso lo hacen los tests de `packages/domain`).
   incluido el adapter PostgreSQL y su subpath `/pg`) y luego
   `pnpm test:integration` (script raíz) o
   `pnpm --filter @saldo-disponible/integration-tests test:integration`.
+  Total: **72 condiciones** (10 del adapter SQLite + 29 de la suite PG — 25 de
+  conformidad + 4 de driver real — + 33 del camino HTTP del backend — 25 de
+  conformidad + 8 del camino HTTP).
 - Protocolo de mutación (manual): para verificar que la suite detecta
   regresiones, romper una regla ⚠️ del dominio o del adapter (p. ej. quitar el
   guard LWW del upsert o permitir mezclar monedas en `saldosPorMoneda`), correr

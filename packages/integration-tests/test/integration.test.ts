@@ -4,14 +4,16 @@ import {
   crearCuenta,
   crearGasto,
   crearMoneda,
+  crearPool,
   crearTarjeta,
+  limiteDisponibleDelPool,
   saldosPorMoneda,
   totalDeGastosPorMoneda,
   totalDeIngresosPorMoneda,
 } from '@saldo-disponible/domain';
-import type { Tarjeta as TarjetaDelDominio } from '@saldo-disponible/domain';
+import type { GastoDeTarjeta, Tarjeta as TarjetaDelDominio } from '@saldo-disponible/domain';
 import { validarConfiguracion, resolverAdapters } from '@saldo-disponible/storage';
-import type { Cuenta, FabricasDeAdapters, LocalStore, Registro, Tarjeta } from '@saldo-disponible/storage';
+import type { Cuenta, FabricasDeAdapters, LocalStore, Pool, Registro, Tarjeta } from '@saldo-disponible/storage';
 import { SqliteLocalStore } from '@saldo-disponible/storage-adapter-sqlite';
 import { abrirSqliteMemoria } from '@saldo-disponible/storage-adapter-sqlite/node-driver';
 
@@ -242,12 +244,27 @@ function filaDeTarjeta(tarjeta: TarjetaDelDominio): Tarjeta {
     tipo: tarjeta.tipo,
     moneda: tarjeta.moneda,
     diaDeCorte: tarjeta.diaDeCorte,
-    limite: tarjeta.limiteCredito?.amount ?? null,
+    poolId: tarjeta.poolId ?? null,
     diasDeGracia: tarjeta.diasDeGracia ?? null,
     cuentaId: tarjeta.cuentaId ?? null,
     actualizadoEn: tarjeta.actualizadoEn,
   });
 }
+
+function filaDePool(pool: ReturnType<typeof crearPool>): Pool {
+  return Object.freeze({
+    id: pool.id,
+    libroId: LIBRO_ID,
+    nombre: pool.nombre,
+    moneda: pool.moneda,
+    limite: pool.limiteCredito.amount,
+    actualizadoEn: pool.actualizadoEn,
+  });
+}
+
+const poolCredito = Object.freeze(
+  crearPool('pool-credito', 'Línea principal', 'CRC', crearMoneda('CRC', 500_000), T0 + 19),
+);
 
 const tarjetaCredito = Object.freeze(
   crearTarjeta(
@@ -256,7 +273,7 @@ const tarjetaCredito = Object.freeze(
     'credito',
     'CRC',
     15,
-    crearMoneda('CRC', 500_000),
+    poolCredito.id,
     10,
     undefined,
     T0 + 20,
@@ -274,15 +291,16 @@ test('tarjeta de crédito y débito se cablean con las funciones del dominio y q
   const filaDebito = filaDeTarjeta(tarjetaDebito);
   await store.guardarTarjeta(filaCredito);
   await store.guardarTarjeta(filaDebito);
+  await store.guardarPool(filaDePool(poolCredito));
   const porLibro = await store.obtenerTarjetasPorLibro(LIBRO_ID);
   const porId = new Map(porLibro.map((fila) => [fila.id, fila]));
   assert.deepStrictEqual(porId.get('tarjeta-credito'), filaCredito);
   assert.deepStrictEqual(porId.get('tarjeta-debito'), filaDebito);
-  // La fila del crédito nunca liga cuenta y la del débito nunca lleva límite ni gracia.
+  // La fila del crédito liga el pool y nunca liga cuenta; la del débito nunca lleva pool ni gracia.
   assert.equal(porId.get('tarjeta-credito')?.cuentaId, null);
-  assert.equal(porId.get('tarjeta-credito')?.limite, 500_000);
+  assert.equal(porId.get('tarjeta-credito')?.poolId, poolCredito.id);
   assert.equal(porId.get('tarjeta-credito')?.diasDeGracia, 10);
-  assert.equal(porId.get('tarjeta-debito')?.limite, null);
+  assert.equal(porId.get('tarjeta-debito')?.poolId, null);
   assert.equal(porId.get('tarjeta-debito')?.diasDeGracia, null);
   assert.equal(porId.get('tarjeta-debito')?.cuentaId, cuentaAhorro.id);
   // El débito se liga a una cuenta que existe de verdad en el store (la app auto-crea con saldo inicial 0).
@@ -292,11 +310,37 @@ test('tarjeta de crédito y débito se cablean con las funciones del dominio y q
 
 test('LWW e idempotencia de la tarjeta: un push más viejo no sobrescribe y el mismo push no duplica', async () => {
   const store = storeCableado();
+  await store.guardarPool(filaDePool(poolCredito));
   const filaCredito = filaDeTarjeta(tarjetaCredito);
   await store.guardarTarjeta(filaCredito);
-  const pushMasViejo: Tarjeta = Object.freeze({ ...filaCredito, limite: 99_000, actualizadoEn: filaCredito.actualizadoEn - 1_000 });
+  const pushMasViejo: Tarjeta = Object.freeze({ ...filaCredito, nombre: 'Más vieja', actualizadoEn: filaCredito.actualizadoEn - 1_000 });
   await store.guardarTarjeta(pushMasViejo);
   assert.deepStrictEqual(await store.obtenerTarjetasPorLibro(LIBRO_ID), [filaCredito]);
   await store.guardarTarjeta(filaCredito);
   assert.deepStrictEqual(await store.obtenerTarjetasPorLibro(LIBRO_ID), [filaCredito]);
+});
+
+test('un pool de crédito con dos tarjetas se escribe y se lee exacto, y el límite disponible se calcula con el dominio', async () => {
+  const store = storeCableado();
+  const filaPool = filaDePool(poolCredito);
+  await store.guardarPool(filaPool);
+  const tarjetaHermana = Object.freeze(
+    crearTarjeta('tarjeta-hermana', 'Crédito Hermana', 'credito', 'CRC', 15, poolCredito.id, 5, undefined, T0 + 22),
+  );
+  await store.guardarTarjeta(filaDeTarjeta(tarjetaCredito));
+  await store.guardarTarjeta(filaDeTarjeta(tarjetaHermana));
+  const pools = await store.obtenerPoolsPorLibro(LIBRO_ID);
+  assert.deepStrictEqual(pools, [filaPool]);
+  const tarjetas = await store.obtenerTarjetasPorLibro(LIBRO_ID);
+  assert.deepStrictEqual(tarjetas, [filaDeTarjeta(tarjetaCredito), filaDeTarjeta(tarjetaHermana)]);
+  assert.ok(tarjetas.every((fila) => fila.poolId === poolCredito.id));
+  assert.ok(tarjetas.every((fila) => fila.tipo === 'credito'));
+  // Las filas leídas del store se reconstruyen como entidades del dominio y el disponible se calcula con ellas.
+  const poolDominio = crearPool(filaPool.id, filaPool.nombre, filaPool.moneda, crearMoneda(filaPool.moneda, filaPool.limite), filaPool.actualizadoEn);
+  const tarjetasDominio = tarjetas.map((fila) =>
+    crearTarjeta(fila.id, fila.nombre, fila.tipo, fila.moneda, fila.diaDeCorte, fila.poolId ?? undefined, fila.diasDeGracia ?? undefined, fila.cuentaId ?? undefined, fila.actualizadoEn),
+  );
+  const gastoDeHermana: GastoDeTarjeta = Object.freeze({ tarjetaId: 'tarjeta-hermana', monto: crearMoneda('CRC', 120_000) });
+  assert.deepStrictEqual(limiteDisponibleDelPool(poolDominio, tarjetasDominio, [gastoDeHermana]), crearMoneda('CRC', 380_000));
+  assert.deepStrictEqual(limiteDisponibleDelPool(poolDominio, tarjetasDominio, []), crearMoneda('CRC', 500_000));
 });

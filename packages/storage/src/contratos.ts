@@ -1,5 +1,6 @@
 import type { Categoria, Subcategoria } from './catalogo.ts';
 import type { Cuenta } from './cuentas.ts';
+import type { Pool } from './pools.ts';
 import type { Tarjeta } from './tarjetas.ts';
 import type { IngresoRecurrente } from './ingresos-recurrentes.ts';
 import type { Registro, UsuarioId } from './registro.ts';
@@ -15,6 +16,9 @@ export interface LocalStore {
   guardarTarjeta(tarjeta: Tarjeta): Promise<void>;
   obtenerTarjetasPorLibro(libroId: string): Promise<Tarjeta[]>;
   eliminarTarjeta(tarjetaId: string): Promise<void>;
+  guardarPool(pool: Pool): Promise<void>;
+  obtenerPoolsPorLibro(libroId: string): Promise<Pool[]>;
+  eliminarPool(poolId: string): Promise<void>;
   guardarIngresoRecurrente(serie: IngresoRecurrente): Promise<void>;
   obtenerIngresosRecurrentesPorLibro(libroId: string): Promise<IngresoRecurrente[]>;
   eliminarIngresoRecurrente(serieId: string): Promise<void>;
@@ -46,6 +50,9 @@ export interface OnlineAdapter {
   guardarTarjeta(tarjeta: Tarjeta): Promise<void>;
   obtenerTarjetasPorLibro(libroId: string): Promise<Tarjeta[]>;
   eliminarTarjeta(tarjetaId: string): Promise<void>;
+  guardarPool(pool: Pool): Promise<void>;
+  obtenerPoolsPorLibro(libroId: string): Promise<Pool[]>;
+  eliminarPool(poolId: string): Promise<void>;
   guardarIngresoRecurrente(serie: IngresoRecurrente): Promise<void>;
   obtenerIngresosRecurrentesPorLibro(libroId: string): Promise<IngresoRecurrente[]>;
   eliminarIngresoRecurrente(serieId: string): Promise<void>;

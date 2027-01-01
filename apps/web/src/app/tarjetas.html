@@ -1,7 +1,8 @@
 <h2>Tus tarjetas</h2>
 <p class="notas">
-  Aquí solo se guardan datos de referencia de tus tarjetas: nombre, tipo, día de corte, límite
-  de crédito y días de gracia. Nunca se guardan números de tarjeta ni CVV.
+  Aquí solo se guardan datos de referencia de tus tarjetas: nombre, tipo, día de corte y días de
+  gracia. Las tarjetas de crédito comparten un pool con el límite de su línea. Nunca se guardan
+  números de tarjeta ni CVV.
 </p>
 @if (tarjetas().length === 0) {
   <p class="notas">Aún no hay tarjetas. Guarda la primera con sus datos de referencia.</p>
@@ -10,6 +11,9 @@
     <div class="tarjeta" data-testid="tarjeta-fila">
       <strong>{{ tarjeta.nombre }}</strong>
       <p class="notas">{{ etiquetaDe(tarjeta) }}</p>
+      @if (tarjeta.tipo === 'credito') {
+        <p class="notas" data-testid="tarjeta-pool">Pool: {{ nombreDePool(tarjeta) }}</p>
+      }
       @if (tarjeta.tipo === 'debito' && tarjeta.cuentaId !== null) {
         <p class="notas">Ligada a: {{ nombreDeCuenta(tarjeta.cuentaId) }}</p>
       }
@@ -72,8 +76,15 @@
   @if (tipo() === 'credito') {
     <input
       type="text"
+      name="nombrePool"
+      placeholder="Nombre del pool de crédito (línea compartida)"
+      [(ngModel)]="textoNombrePool"
+      data-testid="tarjeta-pool-nombre"
+    />
+    <input
+      type="text"
       name="limite"
-      [placeholder]="moneda() === 'CRC' ? 'Límite de crédito en colones' : 'Límite de crédito en dólares'"
+      [placeholder]="moneda() === 'CRC' ? 'Límite del pool en colones' : 'Límite del pool en dólares'"
       [(ngModel)]="textoLimite"
       data-testid="tarjeta-limite"
     />

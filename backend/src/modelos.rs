@@ -71,7 +71,7 @@ entero_con_campo!(fecha_inicio_con_campo, "fechaInicio");
 entero_con_campo!(actualizado_en_con_campo, "actualizadoEn");
 entero_con_campo!(saldo_inicial_con_campo, "saldoInicial");
 entero_opcional!(monto_minimo_con_campo_opcional, "montoMinimo");
-entero_opcional!(limite_con_campo_opcional, "limite");
+entero_con_campo!(limite_con_campo, "limite");
 entero_opcional!(dias_de_gracia_con_campo_opcional, "diasDeGracia");
 
 impl<'de> Deserialize<'de> for EnteroSeguro {
@@ -192,6 +192,22 @@ pub struct Cuenta {
 }
 
 #[derive(sqlx::FromRow, Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Pool {
+    pub id: String,
+    #[serde(rename = "libroId")]
+    #[sqlx(rename = "libroId")]
+    pub libro_id: String,
+    pub nombre: String,
+    pub moneda: Moneda,
+    #[serde(rename = "limite", deserialize_with = "limite_con_campo")]
+    #[sqlx(rename = "limite")]
+    pub limite: EnteroSeguro,
+    #[serde(rename = "actualizadoEn", deserialize_with = "actualizado_en_con_campo")]
+    #[sqlx(rename = "actualizadoEn")]
+    pub actualizado_en: EnteroSeguro,
+}
+
+#[derive(sqlx::FromRow, Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Tarjeta {
     pub id: String,
     #[serde(rename = "libroId")]
@@ -210,13 +226,9 @@ pub struct Tarjeta {
     )]
     #[sqlx(rename = "diasDeGracia")]
     pub dias_de_gracia: Option<EnteroSeguro>,
-    #[serde(
-        default,
-        rename = "limite",
-        deserialize_with = "limite_con_campo_opcional"
-    )]
-    #[sqlx(rename = "limite")]
-    pub limite: Option<EnteroSeguro>,
+    #[serde(default, rename = "poolId")]
+    #[sqlx(rename = "poolId")]
+    pub pool_id: Option<String>,
     #[serde(default, rename = "cuentaId")]
     #[sqlx(rename = "cuentaId")]
     pub cuenta_id: Option<String>,
@@ -339,11 +351,11 @@ mod tests {
             r#"{"id":"t1","libroId":"l1","nombre":"Débito","tipo":"debito","moneda":"CRC","diaDeCorte":1,"cuentaId":"c1","actualizadoEn":1000}"#,
         )
         .unwrap();
-        assert!(tarjeta_debito.limite.is_none());
+        assert!(tarjeta_debito.pool_id.is_none());
         assert!(tarjeta_debito.dias_de_gracia.is_none());
         assert!(tarjeta_debito.cuenta_id.is_some());
         let json = serde_json::to_string(&tarjeta_debito).unwrap();
-        assert!(json.contains("\"limite\":null"));
+        assert!(json.contains("\"poolId\":null"));
         assert!(json.contains("\"diasDeGracia\":null"));
         let cuenta_sin_opcionales: Cuenta = serde_json::from_str(
             r#"{"id":"c1","libroId":"l1","nombre":"Banco","moneda":"CRC","saldoInicial":100,"actualizadoEn":1000}"#,

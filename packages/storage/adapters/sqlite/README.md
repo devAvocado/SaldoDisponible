@@ -16,10 +16,16 @@ tests headless: la persistencia offline del dispositivo, dinero entero en
   `eliminarIngresoRecurrente` y el del catálogo de categorías y subcategorías
   de HU-13: `guardarCategoria`, `obtenerCategoriasPorLibro`,
   `eliminarCategoria`, `guardarSubcategoria`, `obtenerSubcategoriasPorLibro`,
-  `eliminarSubcategoria` y el de tarjetas de HU-14: `guardarTarjeta`,
-  `obtenerTarjetasPorLibro` y `eliminarTarjeta`) y crea el esquema de las tablas
-  `registros`, `cuentas`, `ingresos_recurrentes`, `categorias`, `subcategorias`
-  y `tarjetas` al instanciarse. La tabla `registros` lleva desde HU-12 las cuatro
+  `eliminarSubcategoria`, el de tarjetas de HU-14: `guardarTarjeta`,
+  `obtenerTarjetasPorLibro` y `eliminarTarjeta` y el de pools de HU-15:
+  `guardarPool`, `obtenerPoolsPorLibro` y `eliminarPool`) y crea el esquema de
+  las tablas `registros`, `cuentas`, `ingresos_recurrentes`, `categorias`,
+  `subcategorias`, `pools` y `tarjetas`. La tabla `pools` (HU-15) lleva
+  `monto` como `INTEGER` con CHECK de entero por columna (`limite` ≥ 0),
+  `moneda` por pool y LWW de una sola sentencia por guardar. La tabla
+  `tarjetas` (v6) sustituye el límite individual de crédito por el `poolId`
+  con el CHECK estructural tipo↔poolId (crédito con pool, débito sin pool).
+  La tabla `registros` lleva desde HU-12 las cuatro
   columnas de gasto (`categoria`, `subcategoria`, `detalle` y `comercio`, todas
   nullable TEXT).
 - `src/expo.ts` — `abrirSqliteExpo(nombreBaseDatos)`: el driver de producción
@@ -44,18 +50,24 @@ tests headless: la persistencia offline del dispositivo, dinero entero en
 - `test/migracion.test.ts` — las condiciones de las migraciones de esquema: una
   DB creada con el esquema v1 se abre, se migran las columnas nuevas de
   `registros` con sus defaults y `PRAGMA user_version` queda en la versión
-  final (v5 desde HU-14); una DB v2 (pre-HU-12) se migra a v5 con las cuatro
+  final (v6 desde HU-15); una DB v2 (pre-HU-12) se migra a v6 con las cuatro
   columnas de gasto nullable (sin defaults falsos); una DB v3 (pre-HU-13) se
-  migra a v5 con las tablas `categorias` y `subcategorias` y el historial de
-  gastos intacto; una DB v4 (pre-HU-14) se migra a v5 con la tabla `tarjetas` y
-  los datos de `registros` y `cuentas` preservados; una DB fresh ya nace en la
-  versión actual y reabrir una DB ya migrada no re-ejecuta nada. Estas
-  condiciones incluyen el ⚠️ de HU-14 codificado como test de allow-list:
-  `PRAGMA table_info(tarjetas)` devuelve **exactamente** las columnas del
-  contrato (`id`, `libroId`, `nombre`, `tipo`, `moneda`, `diaDeCorte`, `limite`,
-  `diasDeGracia`, `cuentaId`, `actualizadoEn`). La condición falla por
-  mutación si alguien agrega una columna `numero`/`cvv`/similar al esquema
-  (verificado con evidencia roja/verde en el Build de la HU y restaurada).
+  migra a v6 con las tablas `categorias` y `subcategorias` y el historial de
+  gastos intacto; una DB v4 (pre-HU-14) se migra a v6 con la tabla `tarjetas` y
+  los datos de `registros` y `cuentas` preservados; una DB v5 (pre-HU-15) se
+  migra a v6 con la tabla `pools` y cada tarjeta de crédito existente con límite
+  se lleva a un pool solo con su nombre, límite viejo y moneda (todas las crédito
+  reciben `poolId = id`, débito `NULL`; una crédito con límite NULL queda con
+  `poolId` sin fila de pool); una DB fresh ya nace en la versión actual y
+  reabrir una DB ya migrada no re-ejecuta nada. Estas condiciones incluyen el
+  ⚠️ de HU-14/HU-15 codificado como test de allow-list:
+  `PRAGMA table_info(tarjetas)` y `PRAGMA table_info(pools)` devuelve **exactamente** las columnas del
+  contrato (`id`, `libroId`, `nombre`, `tipo`, `moneda`, `diaDeCorte`, `poolId`,
+  `diasDeGracia`, `cuentaId`, `actualizadoEn` en tarjetas y `id`, `libroId`,
+  `nombre`, `moneda`, `limite`, `actualizadoEn` en pools). La condición falla por
+  mutación si alguien agrega una columna `numero`/`cvv`/similar a cualquiera de
+  las dos tablas (verificado con evidencia roja/verde en el Build de la HU y
+  restaurada).
 
 ## Decisiones y reglas
 
@@ -102,30 +114,47 @@ tests headless: la persistencia offline del dispositivo, dinero entero en
   con `registros`: el gasto conserva su etiqueta de texto al borrar del catálogo
   (borrado lógico) y la cascada de subcategorías al borrar una categoría la hace
   la UI, no el store.
-- La tabla `tarjetas` (HU-14) espeja el patrón con los CHECKs de tipo de datos:
-  `tipo TEXT` con CHECK de `'credito' | 'debito'`, `diaDeCorte INTEGER` con
-  CHECK de entero entre 1 y 28 (válido en cualquier mes), `limite` y
-  `diasDeGracia INTEGER` con CHECK de entero ≥ 0 que admiten NULL (solo crédito
-  los usa), `cuentaId TEXT` nullable (solo débito lo usa), `moneda` y `libroId`
-  por tarjeta y `actualizadoEn` con CHECK de entero para LWW. **No hay columna
-  para número de tarjeta ni CVV**: el allow-list de columnas está codificado en
-  el test de migración (regla ⚠️ de la HU). `guardarTarjeta` es un upsert de una
-  sola sentencia con el mismo guard LWW; índice `(libroId)` para la lectura por
-  scope.
-- La migración de esquema usa `PRAGMA user_version` (v5 desde HU-14): una DB
-  fresh ya nace en v5. Una DB v1 (pre-HU-10) se abre con las columnas nuevas de
+- La tabla `pools` (HU-15) espeja el patrón con los CHECKs de tipo de datos:
+  `id TEXT PRIMARY KEY`, `libroId` y `nombre TEXT NOT NULL`, `moneda` por pool,
+  `limite INTEGER NOT NULL` con CHECK de entero ≥ 0 (en la moneda del pool, sin
+  conversión implícita) y `actualizadoEn` con CHECK de entero para LWW.
+  **No hay columna para número de tarjeta ni CVV**: el allow-list de columnas
+  está codificado en el test de migración (regla ⚠️ de la HU, extendido a
+  `pools`). `guardarPool` es un upsert de una sola sentencia con el mismo guard
+  LWW; índice `(libroId)` para la lectura por scope.
+- La tabla `tarjetas` (HU-14, reescritada en v6 por HU-15) espeja el patrón con
+  los CHECKs de tipo de datos: `tipo TEXT` con CHECK de `'credito' | 'debito'`,
+  `diaDeCorte INTEGER` con CHECK de entero entre 1 y 28 (válido en cualquier
+  mes), `poolId TEXT` nullable (solo crédito lo usa: la línea de crédito a la
+  que liga, sustituyendo el límite individual de la tarjeta),
+  `diasDeGracia INTEGER` con CHECK de entero ≥ 0 que admite NULL (solo crédito
+  lo usa), `cuentaId TEXT` nullable (solo débito lo usa), `moneda` y `libroId`
+  por tarjeta y `actualizadoEn` con CHECK de entero para LWW. El CHECK
+  estructural tipo↔poolId exige crédito con pool y débito sin pool. **No hay
+  columna para número de tarjeta ni CVV**: el allow-list de columnas está
+  codificado en el test de migración (regla ⚠️ de la HU). `guardarTarjeta` es un
+  upsert de una sola sentencia con el mismo guard LWW; índice `(libroId)` para
+  la lectura por scope.
+- La migración de esquema usa `PRAGMA user_version` (v6 desde HU-15): una DB
+  fresh ya nace en v6. Una DB v1 (pre-HU-10) se abre con las columnas nuevas de
   `registros` vía `ALTER TABLE ... ADD COLUMN ... DEFAULT ...` (las tres columnas
   en una sola sentencia: `tipoDeMovimiento` default `'gasto'` porque los
   registros existentes son gastos, `fecha` default 0 y `cuentaId` default `''`),
   una DB v2 (pre-HU-12) se migra a v3 con las cuatro columnas de gasto nullable
   en una sola sentencia (`ALTER TABLE ... ADD COLUMN categoria/subcategoria/
   detalle/comercio TEXT`, sin defaults falsos: los registros existentes son
-  ingresos o gastos sin comercio y no se inventa un valor) y una DB v3
+  ingresos o gastos sin comercio y no se inventa un valor), una DB v3
   (pre-HU-13) se abre con las tablas del catálogo nuevas — `ESQUEMA` se ejecuta
   incondicionalmente en toda apertura, así que `CREATE TABLE IF NOT EXISTS`
-  crea `categorias` y `subcategorias` en todo camino y `user_version` sube a 4, y una DB v4 (pre-HU-14) se abre con la tabla
-  `tarjetas` nueva por el mismo camino aditivo (`CREATE TABLE IF NOT EXISTS`) y
-  `user_version` sube a 5.
+  crea `categorias` y `subcategorias` en todo camino y `user_version` sube a 4,
+  una DB v4 (pre-HU-14) se abre con la tabla `tarjetas` nueva por el mismo
+  camino aditivo (`CREATE TABLE IF NOT EXISTS`) y `user_version` sube a 5, y una
+  DB v5 (pre-HU-15) se abre con la migración v5→v6 en una sola sentencia: crea
+  la tabla `pools` e inserta un pool por cada tarjeta de crédito existente con
+  límite (nombre de la tarjeta, límite viejo, misma moneda), reescribe `tarjetas`
+  con la tabla nueva que sustituye `limite` por `poolId` (crédito con
+  `poolId = id`, débito `NULL`; una crédito con límite NULL queda con `poolId`
+  sin fila de pool) y `user_version` sube a 6.
   `user_version` queda en la versión final y reabrir una DB ya migrada no
   ejecuta nada. La mecánica se verificó con probes de `node:sqlite` y queda
   cubierta por `test/migracion.test.ts`.

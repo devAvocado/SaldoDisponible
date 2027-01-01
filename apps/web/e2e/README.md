@@ -60,15 +60,20 @@ HU-107 corren contra el backend Rust (que sustituyó al relay, HU-107).
 ### É1 · Sprint 3 (HU-14)
 
 - `tarjetas.spec.ts` — tarjetas de crédito y débito vía la UI de `app-tarjetas`:
-  una tarjeta de crédito con su límite, días de gracia y día de corte
-  (select 1–28 con su texto de apoyo), la liga de una tarjeta de débito a una
-  cuenta existente y la cuenta creada con saldo inicial 0 cuando no hay ninguna
-  (verificada en `app-cuentas`), la edición con precarga del formulario y el
-  borrado, las validaciones negativas (límite y días de gracia negativos con su
-  mensaje de apoyo literal) y la convivencia multi-moneda ₡/$ con sus montos por
-  moneda sin mezclar. El texto de apoyo de la sección verifica que nunca se
-  guardan números de tarjeta ni CVV. El spec localiza cada tarjeta por su nombre
-  (el orden de filas en la UI es el `ORDER BY` del adapter, no el de inserción).
+  una tarjeta de crédito con su pool de crédito (nombre + límite de la entidad
+  pool, HU-15), días de gracia y día de corte (select 1–28 con su texto de
+  apoyo), **dos tarjetas comparten el mismo pool** cuando se registran con el
+  mismo nombre y moneda (ambas filas muestran «Pool: <nombre>» y «límite del
+  pool»), la liga de una tarjeta de débito a una cuenta existente y la cuenta
+  creada con saldo inicial 0 cuando no hay ninguna (verificada en `app-cuentas`;
+  el débito no se liga a ningún pool y no muestra pool ni límite), la edición con
+  precarga del formulario (incluido el nombre del pool) y el borrado, las
+  validaciones negativas (pool sin nombre, límite y días de gracia negativos con
+  su mensaje de apoyo literal) y la convivencia multi-moneda ₡/$ con sus montos
+  por moneda sin mezclar. El texto de apoyo de la sección verifica que nunca se
+  guardan números de tarjeta ni CVV (regla ⚠️ de HU-14, extendida a los pools en
+  HU-15). El spec localiza cada tarjeta por su nombre (el orden de filas en la UI
+  es el `ORDER BY` del adapter, no el de inserción).
   Desde HU-101 los specs corren con una DB real y reset por test; desde HU-107
   contra el backend Rust. No requiere Supabase.
 
@@ -90,7 +95,8 @@ HU-107 corren contra el backend Rust (que sustituyó al relay, HU-107).
   carga sin credenciales (HU-08). Prerequisitos: Docker + CLI de Supabase
   corriendo + toolchain Rust (`cargo`).
 - El aislamiento es por test: cada spec de datos tiene `test.beforeEach` con
-  `resetearBaseDeDatos()` de `e2e/aislamiento.ts`, que TRUNCATEa las 6 tablas
+  `resetearBaseDeDatos()` de `e2e/aislamiento.ts`, que TRUNCATEa las 7 tablas
+  (las 6 de datos + `pools` desde el esquema v2 de HU-15)
   vía `docker exec psql` (no toca `sd_esquema`, la tabla de schema del
   adapter). El config lleva `workers: 1` porque todos los specs comparten la
   misma DB y el mismo backend.

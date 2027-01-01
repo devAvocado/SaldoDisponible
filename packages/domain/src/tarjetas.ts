@@ -1,4 +1,4 @@
-import type { Currency, Money } from './money.ts';
+import type { Currency } from './money.ts';
 
 export type TipoDeTarjeta = 'credito' | 'debito';
 
@@ -8,7 +8,7 @@ export interface Tarjeta {
   readonly tipo: TipoDeTarjeta;
   readonly moneda: Currency;
   readonly diaDeCorte: number;
-  readonly limiteCredito?: Money;
+  readonly poolId?: string;
   readonly diasDeGracia?: number;
   readonly cuentaId?: string;
   readonly actualizadoEn: number;
@@ -22,7 +22,7 @@ export function crearTarjeta(
   tipo: TipoDeTarjeta,
   moneda: Currency,
   diaDeCorte?: number,
-  limiteCredito?: Money,
+  poolId?: string,
   diasDeGracia?: number,
   cuentaId?: string,
   actualizadoEn = Date.now(),
@@ -45,17 +45,11 @@ export function crearTarjeta(
   }
 
   if (tipo === 'credito') {
-    if (limiteCredito === undefined) {
-      throw new Error('La tarjeta de crédito debe tener un límite de crédito');
+    if (poolId === undefined || poolId.trim().length === 0) {
+      throw new Error('La tarjeta de crédito debe ligarse a un pool de crédito');
     }
     if (diasDeGracia === undefined) {
       throw new Error('La tarjeta de crédito debe tener días de gracia');
-    }
-    if (limiteCredito.currency !== moneda) {
-      throw new Error('El límite de crédito debe ser de la misma moneda que la tarjeta');
-    }
-    if (limiteCredito.amount < 0) {
-      throw new Error('El límite de crédito debe ser un entero mayor o igual a cero');
     }
     if (!Number.isSafeInteger(diasDeGracia) || diasDeGracia < 0) {
       throw new Error('Los días de gracia deben ser un entero mayor o igual a cero');
@@ -66,16 +60,15 @@ export function crearTarjeta(
       tipo,
       moneda,
       diaDeCorte: corte,
-      limiteCredito,
+      poolId,
       diasDeGracia,
       ...(cuentaId !== undefined && cuentaId.trim().length > 0 ? { cuentaId } : {}),
       actualizadoEn,
     });
   }
 
-  // Débito: nunca lleva límite de crédito ni días de gracia; siempre se liga a una cuenta.
-  if (limiteCredito !== undefined) {
-    throw new Error('La tarjeta de débito no debe tener límite de crédito');
+  if (poolId !== undefined) {
+    throw new Error('La tarjeta de débito no debe tener un pool de crédito');
   }
   if (diasDeGracia !== undefined) {
     throw new Error('La tarjeta de débito no debe tener días de gracia');

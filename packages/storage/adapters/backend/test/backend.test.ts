@@ -5,6 +5,7 @@ import type {
   Categoria,
   Cuenta,
   IngresoRecurrente,
+  Pool,
   Registro,
   Subcategoria,
   Tarjeta,
@@ -74,6 +75,10 @@ function cuenta(
   });
 }
 
+function pool(id: string, libroId: string, nombre: string, moneda: Currency, limite: number, actualizadoEn = 1_000): Pool {
+  return Object.freeze({ id, libroId, nombre, moneda, limite, actualizadoEn });
+}
+
 function tarjeta(
   id: string,
   libroId: string,
@@ -81,12 +86,12 @@ function tarjeta(
   tipo: TipoDeTarjeta,
   moneda: Currency,
   diaDeCorte: number,
-  limite: number | null,
+  poolId: string | null,
   diasDeGracia: number | null,
   cuentaId: string | null,
   actualizadoEn = 1_000,
 ): Tarjeta {
-  return Object.freeze({ id, libroId, nombre, tipo, moneda, diaDeCorte, limite, diasDeGracia, cuentaId, actualizadoEn });
+  return Object.freeze({ id, libroId, nombre, tipo, moneda, diaDeCorte, poolId, diasDeGracia, cuentaId, actualizadoEn });
 }
 
 function categoria(id: string, libroId: string, nombre: string, actualizadoEn = 1_000): Categoria {
@@ -190,7 +195,7 @@ test('3. round-trip exacto de Cuenta con montoMinimo y tasaAnualPorCiento en amb
   assert.deepEqual(traidas, [conOpcionales, sinOpcionales]);
 });
 
-test('4. round-trip exacto de Tarjeta con limite y las claves nullable siempre presentes', async () => {
+test('4. round-trip exacto de Tarjeta con poolId y las claves nullable siempre presentes', async () => {
   const transporte = crearTransporteFalso();
   const guardadas: Tarjeta[] = [];
   transporte.responder = (solicitud) => {
@@ -205,21 +210,21 @@ test('4. round-trip exacto de Tarjeta con limite y las claves nullable siempre p
   };
   const adapter = crearBackendAdapter({ urlBase: URL_BASE, transport: transporte });
 
-  const credito = tarjeta('tarjeta-1', 'libro-1', 'Crédito', 'credito', 'CRC', 15, 500_000, 5, 'cuenta-1');
+  const credito = tarjeta('tarjeta-1', 'libro-1', 'Crédito', 'credito', 'CRC', 15, 'pool-1', 5, 'cuenta-1');
   const debito = tarjeta('tarjeta-2', 'libro-1', 'Débito', 'debito', 'USD', 1, null, null, 'cuenta-2');
 
   await adapter.guardarTarjeta(credito);
   await adapter.guardarTarjeta(debito);
 
   const cuerpoCredito = transporte.solicitudes[0].cuerpo as Tarjeta;
-  assert.equal(cuerpoCredito.limite, 500_000);
-  assert.equal('limiteCredito' in cuerpoCredito, false);
+  assert.equal(cuerpoCredito.poolId, 'pool-1');
+  assert.equal('limite' in cuerpoCredito, false);
   assert.equal(cuerpoCredito.diasDeGracia, 5);
   assert.equal(cuerpoCredito.cuentaId, 'cuenta-1');
 
   const cuerpoDebito = transporte.solicitudes[1].cuerpo as Tarjeta;
-  assert.ok('limite' in cuerpoDebito);
-  assert.equal(cuerpoDebito.limite, null);
+  assert.ok('poolId' in cuerpoDebito);
+  assert.equal(cuerpoDebito.poolId, null);
   assert.equal(cuerpoDebito.diasDeGracia, null);
   assert.equal(cuerpoDebito.cuentaId, 'cuenta-2');
   assert.equal(transporte.solicitudes[0].query.libroId, 'libro-1');
@@ -228,7 +233,7 @@ test('4. round-trip exacto de Tarjeta con limite y las claves nullable siempre p
   const traidas = await adapter.obtenerTarjetasPorLibro('libro-1');
   assert.deepEqual(traidas, [credito, debito]);
 
-  const fueraDeRango = tarjeta('tarjeta-3', 'libro-1', 'Sin rango', 'credito', 'CRC', 30, 100, null, null);
+  const fueraDeRango = tarjeta('tarjeta-3', 'libro-1', 'Sin rango', 'credito', 'CRC', 30, 'pool-1', null, null);
   await adapter.guardarTarjeta(fueraDeRango);
   const cuerpoFueraDeRango = transporte.solicitudes[3].cuerpo as Tarjeta;
   assert.equal(cuerpoFueraDeRango.diaDeCorte, 30);
@@ -322,7 +327,7 @@ test('7. mapeo de errores: verbatim solo para entero y check constraint, resto e
   const mensajeCheck = 'violación de check constraint: diaDeCorte debe estar entre 1 y 28';
   transporte.responder = () => respuestaConError(400, mensajeCheck);
   await assert.rejects(
-    adapter.guardarTarjeta(tarjeta('tarjeta-1', 'libro-1', 'T', 'credito', 'CRC', 29, 100, null, null)),
+    adapter.guardarTarjeta(tarjeta('tarjeta-1', 'libro-1', 'T', 'credito', 'CRC', 29, 'pool-1', null, null)),
     (error: Error) => {
       assert.equal(error.message, mensajeCheck);
       return true;
@@ -377,7 +382,7 @@ test('7. mapeo de errores: verbatim solo para entero y check constraint, resto e
   assert.equal(transporte.solicitudes.length, antes);
 });
 
-test('8. las 12 escrituras propagan el error del servidor en vez de descartar la respuesta', async () => {
+test('8. las 14 escrituras propagan el error del servidor en vez de descartar la respuesta', async () => {
   const transporte = crearTransporteFalso();
   const adapter = crearBackendAdapter({ urlBase: URL_BASE, transport: transporte });
   const mensajeDeError = 'La petición necesita el parámetro "libroId".';
@@ -406,7 +411,7 @@ test('8. las 12 escrituras propagan el error del servidor en vez de descartar la
     {
       nombre: 'guardarTarjeta',
       texto: 'No pudimos guardar la tarjeta en el backend. Revisa tu conexión o inténtalo de nuevo.',
-      llamar: () => adapter.guardarTarjeta(tarjeta('tarjeta-1', 'libro-1', 'T', 'credito', 'CRC', 15, 100, null, null)),
+      llamar: () => adapter.guardarTarjeta(tarjeta('tarjeta-1', 'libro-1', 'T', 'credito', 'CRC', 15, 'pool-1', null, null)),
     },
     {
       nombre: 'eliminarTarjeta',
@@ -443,9 +448,19 @@ test('8. las 12 escrituras propagan el error del servidor en vez de descartar la
       texto: 'No pudimos eliminar la subcategoría del backend. Revisa tu conexión o inténtalo de nuevo.',
       llamar: () => adapter.eliminarSubcategoria('sub-1'),
     },
+    {
+      nombre: 'guardarPool',
+      texto: 'No pudimos guardar el pool de crédito en el backend. Revisa tu conexión o inténtalo de nuevo.',
+      llamar: () => adapter.guardarPool(pool('pool-1', 'libro-1', 'Línea', 'CRC', 1_000_000)),
+    },
+    {
+      nombre: 'eliminarPool',
+      texto: 'No pudimos eliminar el pool de crédito del backend. Revisa tu conexión o inténtalo de nuevo.',
+      llamar: () => adapter.eliminarPool('pool-1'),
+    },
   ];
 
-  assert.equal(escrituras.length, 12);
+  assert.equal(escrituras.length, 14);
   transporte.responder = () => respuestaConError(400, mensajeDeError);
   for (const escritura of escrituras) {
     await assert.rejects(
@@ -457,7 +472,7 @@ test('8. las 12 escrituras propagan el error del servidor en vez de descartar la
     );
   }
   const postDeFamilia = transporte.solicitudes.filter((solicitud) => solicitud.metodo === 'POST');
-  assert.equal(postDeFamilia.length, 5);
+  assert.equal(postDeFamilia.length, 6);
   assert.ok(postDeFamilia.every((solicitud) => solicitud.query.libroId === 'libro-1'));
 });
 
@@ -528,4 +543,50 @@ test('11. ultimoCambioEn devuelve el timestamp del servidor o null', async () =>
 
   transporte.responder = () => respuestaExitosa({ ultimoCambioEn: null });
   assert.equal(await adapter.ultimoCambioEn('libro-1'), null);
+});
+
+test('12. round-trip exacto de Pool y sus 3 métodos sobre el transporte', async () => {
+  const transporte = crearTransporteFalso();
+  const guardados: Pool[] = [];
+  const eliminados: string[] = [];
+  transporte.responder = (solicitud) => {
+    if (solicitud.metodo === 'POST' && solicitud.ruta === '/pools') {
+      guardados.push(solicitud.cuerpo as Pool);
+      return respuestaSinContenido();
+    }
+    if (solicitud.metodo === 'GET' && solicitud.ruta === '/pools') {
+      return respuestaExitosa(guardados);
+    }
+    if (solicitud.metodo === 'DELETE' && solicitud.ruta.startsWith('/pools/')) {
+      eliminados.push(solicitud.ruta.slice('/pools/'.length));
+      return respuestaSinContenido();
+    }
+    return respuestaSinContenido();
+  };
+  const adapter = crearBackendAdapter({ urlBase: URL_BASE, transport: transporte });
+
+  const poolUno = pool('pool-1', 'libro-1', 'Línea principal', 'CRC', 2_000_000);
+  const poolDos = pool('pool-2', 'libro-1', 'Línea secundaria', 'USD', 50_000);
+
+  await adapter.guardarPool(poolUno);
+  await adapter.guardarPool(poolDos);
+
+  const cuerpoUno = transporte.solicitudes[0].cuerpo as Pool;
+  assert.deepEqual(cuerpoUno, poolUno);
+  assert.equal(transporte.solicitudes[0].query.libroId, 'libro-1');
+
+  const traidos = await adapter.obtenerPoolsPorLibro('libro-1');
+  assert.deepEqual(traidos, [poolUno, poolDos]);
+
+  await adapter.eliminarPool('pool-2');
+  assert.deepEqual(eliminados, ['pool-2']);
+
+  const poolEnteroNoSeguro = pool('pool-3', 'libro-1', 'Roto', 'CRC', 1.5);
+  await assert.rejects(adapter.guardarPool(poolEnteroNoSeguro), (error: Error) => {
+    assert.equal(error.message, 'El campo limite debe ser un entero seguro: el dinero va en minor units enteras por moneda y los timestamps en milisegundos desde epoch.');
+    return true;
+  });
+  const antes = transporte.solicitudes.length;
+  await assert.rejects(adapter.guardarPool(poolEnteroNoSeguro));
+  assert.equal(transporte.solicitudes.length, antes);
 });

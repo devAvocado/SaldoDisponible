@@ -14,10 +14,10 @@ llamadas del contrato a solicitudes HTTP y respuestas de vuelta.
   el tipo `RespuestaHttp` (`status` + `cuerpo`). El seam es asíncrono: el
   transporte real es `fetch` y el falso registra solicitudes sin red.
 - `src/backend.ts` — `crearBackendAdapter(opciones)`: factory que implementa el
-  puerto `OnlineAdapter` completo del contrato (23 métodos: los 6 CRUD de
-  registros, cuentas, series de ingresos recurrentes y
-  categorías/subcategorías, el de tarjetas de HU-14 y el de sync
-  `pull`/`push`/`ultimoCambioEn`). Opciones: `urlBase` (obligatorio),
+  puerto `OnlineAdapter` completo del contrato (26 métodos: los 6 CRUD de
+  registros, cuentas, series de ingresos recurrentes,
+  categorías/subcategorías, el de tarjetas de HU-14, el de pools de HU-15 y el
+  de sync `pull`/`push`/`ultimoCambioEn`). Opciones: `urlBase` (obligatorio),
   `transport` (opcional; por defecto `fetch` nativo) y `obtenerToken`
   (opcional, asíncrono: se aguarda antes de cada solicitud y el token se pasa
   al seam como `Authorization: Bearer`; sin getter el backend opera como
@@ -38,10 +38,11 @@ El adapter espeja el wire del backend (`backend/src/modelos.rs`, autoritativo):
 - Dinero y timestamps: enteros seguros (`Number.isSafeInteger`) en las
   escrituras, en las mismas claves que el backend valida (`monto`, `fecha`,
   `actualizadoEn` de `Registro`/`IngresoRecurrente`; `saldoInicial`,
-  `montoMinimo` opcional y `actualizadoEn` de `Cuenta`; `limite` y
-  `diasDeGracia` opcionales y `actualizadoEn` de `Tarjeta`). La validación
-  client-side lanza el mensaje del backend verbatim (que además matchea el
-  patrón `/entero/`), así el error es idéntico cliente y servidor.
+  `montoMinimo` opcional y `actualizadoEn` de `Cuenta`; `limite` obligatorio y
+  `actualizadoEn` de `Pool`; `diasDeGracia` opcional y `actualizadoEn` de
+  `Tarjeta`). La validación client-side lanza el mensaje del backend verbatim
+  (que además matchea el patrón `/entero/`), así el error es idéntico cliente y
+  servidor.
 - `diaDeCorte` de `Tarjeta` viaja como i32: el cliente no valida su rango (el
   backend sí, y su `check constraint` se propaga verbatim).
 - `tasaAnualPorCiento` de `Cuenta` es un número común (Decimal en el wire): sin
@@ -52,14 +53,15 @@ El adapter espeja el wire del backend (`backend/src/modelos.rs`, autoritativo):
 - Las claves opcionales `undefined` de `Registro` (`categoria`, `subcategoria`,
   `detalle`, `comercio`) y de `Cuenta` (`tasaAnualPorCiento`, `montoMinimo`) se
   **omiten** del body (una sola lectura por campo); las claves nullable de
-  `Tarjeta` (`limite`, `diasDeGracia`, `cuentaId`) se **envían siempre**, con
-  `null` cuando corresponda.
+  `Tarjeta` (`poolId`, `diasDeGracia`, `cuentaId`) se **envían siempre**, con
+  `null` cuando corresponda (la crédito liga su pool y nunca cuenta; la débito
+  al revés, CHECK estructural tipo↔poolId del backend).
 - Push: array plano de registros en el body y respuesta con las claves
   camelCase `{ registroId, aplicado }`. `guardar`: `PUT /registros/<id>` con el
   objeto único (respuesta 204). `pull`: siempre envía `desde` (incluso
   `desde=0`); `obtenerPorLibro` no lo envía.
 - Query `libroId`: todas las rutas de una sola sección (`/registros`,
-  `/ultimo-cambio` y las 5 familias) lo llevan en el query, porque el backend
+  `/ultimo-cambio` y las 6 familias) lo llevan en el query, porque el backend
   (`backend/src/api.rs`) lo exige antes de despachar el método. En los POST el
   valor es el `libroId` de la entidad guardada (el upsert usa el `libroId` de
   cada registro del body, no el del query) o el del primer registro del lote
@@ -98,10 +100,13 @@ node --test --experimental-test-coverage \
   nuevos** de `test/backend-lecturas.test.ts` (4, sobre el seam falso) y
   `test/backend-transporte.test.ts` (11, sobre el transporte real interceptado)
   es 100.00% en líneas y el piso se fija con esa medición redondeada hacia
-  abajo. Regla del ratchet: el piso solo se sube cuando suban los tests, nunca
-  al revés; el runner falla (exit 1) si la cobertura baja del piso. Como el piso
-  es 100, **toda línea nueva de `backend.ts` exige su test** para que el runner
-  quede verde.
+  abajo. HU-15 agregó el test 12 de `backend.test.ts` (round-trip de `Pool` y
+  sus 3 métodos sobre el transporte falso) y la cobertura sigue en 100.00%: los
+  métodos de pool nuevos (`guardarPool`/`obtenerPoolsPorLibro`/`eliminarPool`)
+  quedan cubiertos por esa línea. Regla del ratchet: el piso solo se sube cuando
+  suban los tests, nunca al revés; el runner falla (exit 1) si la cobertura baja
+  del piso. Como el piso es 100, **toda línea nueva de `backend.ts` exige su
+  test** para que el runner quede verde.
 - **Por qué `mock.method` y no solo el seam:** el seam de transporte inyectable
   (`crearTransporteFalso`) por definición **no** puede ejercitar
   `cadenaDeQuery`/`transporteDeFetch` (líneas 236-241 y 243-273): son el
@@ -128,10 +133,11 @@ node --test --experimental-test-coverage \
 
 - `pnpm -r build` desde la raíz (el adapter se consume de `dist/`).
 - `pnpm --filter @saldo-disponible/storage-adapter-backend test` — los tests
-  del adapter (26 condiciones: las 11 de `backend.test.ts` sobre el transporte
-  falso más los 15 de HU-113 en `backend-lecturas.test.ts` y
-  `backend-transporte.test.ts`); mide y enforcea el piso de cobertura de
-  `backend.ts` (sección «Cobertura de unit tests» arriba).
+  del adapter (27 condiciones: las 12 de `backend.test.ts` sobre el transporte
+  falso — la 12 es el round-trip de `Pool` y sus 3 métodos — más los 15 de
+  HU-113 en `backend-lecturas.test.ts` y `backend-transporte.test.ts`); mide y
+  enforcea el piso de cobertura de `backend.ts` (sección «Cobertura de unit
+  tests» arriba).
 - El typecheck del paquete corre con el build (`tsc -p tsconfig.json`); los
   tests no se typecheckean con `tsc` (mismo patrón que el resto del monorepo:
   el runner nativo de Node sobre `.ts` los ejecuta con tipos strip).

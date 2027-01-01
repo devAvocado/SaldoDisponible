@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { Client, Pool } from 'pg';
 import { after, before, test } from 'node:test';
-import type { Registro, Tarjeta } from '@saldo-disponible/storage';
+import type { Pool as PoolDeCredito, Registro, Tarjeta } from '@saldo-disponible/storage';
 import { conformidadOnlineAdapter } from '@saldo-disponible/storage/conformance-tests';
 import { crearPostgresOnlineAdapter } from '@saldo-disponible/storage-adapter-postgres/pg';
 
@@ -124,26 +124,49 @@ test('los CHECKs del esquema rechazan datos inválidos contra la DB real', async
     tipo: 'credito',
     moneda: 'CRC',
     diaDeCorte: 29,
-    limite: 500_000,
+    poolId: null,
     diasDeGracia: 10,
     cuentaId: null,
     actualizadoEn: T0 + 1,
   });
   await assert.rejects(adapter.guardarTarjeta(conCorteInvalido), /check constraint/i);
-  const conLimiteNegativo: Tarjeta = Object.freeze({
-    id: 'pg-check-limite',
+  const poolConLimiteNegativo: PoolDeCredito = Object.freeze({
+    id: 'pg-check-pool',
     libroId: 'libro-checks',
-    nombre: 'Rotas',
+    nombre: 'Línea rota',
+    moneda: 'CRC',
+    limite: -1,
+    actualizadoEn: T0 + 2,
+  });
+  await assert.rejects(adapter.guardarPool(poolConLimiteNegativo), /check constraint/i);
+  const creditoSinPool: Tarjeta = Object.freeze({
+    id: 'pg-check-sin-pool',
+    libroId: 'libro-checks',
+    nombre: 'Sin línea',
     tipo: 'credito',
     moneda: 'CRC',
     diaDeCorte: 15,
-    limite: -1,
+    poolId: null,
     diasDeGracia: null,
     cuentaId: null,
-    actualizadoEn: T0 + 2,
+    actualizadoEn: T0 + 3,
   });
-  await assert.rejects(adapter.guardarTarjeta(conLimiteNegativo), /check constraint/i);
+  await assert.rejects(adapter.guardarTarjeta(creditoSinPool), /check constraint/i);
+  const debitoConPool: Tarjeta = Object.freeze({
+    id: 'pg-check-debito-con-pool',
+    libroId: 'libro-checks',
+    nombre: 'Débito roto',
+    tipo: 'debito',
+    moneda: 'CRC',
+    diaDeCorte: 15,
+    poolId: 'pg-check-pool',
+    diasDeGracia: null,
+    cuentaId: 'cuenta-1',
+    actualizadoEn: T0 + 4,
+  });
+  await assert.rejects(adapter.guardarTarjeta(debitoConPool), /check constraint/i);
   assert.equal((await adapter.obtenerTarjetasPorLibro('libro-checks')).length, 0);
+  assert.equal((await adapter.obtenerPoolsPorLibro('libro-checks')).length, 0);
   await adapter.desconectar();
 });
 
@@ -171,28 +194,34 @@ test('un push más viejo no sobrescribe contra la DB real', async () => {
   await adapter.desconectar();
 });
 
-test('la tabla tarjetas no tiene columnas de número de tarjeta ni CVV contra la DB real', async () => {
+test('las tablas tarjetas y pools no tienen columnas de número de tarjeta ni CVV contra la DB real', async () => {
   const adapter = obtenerAdapter();
   await adapter.conectar(null);
   await adapter.desconectar();
   const pool = new Pool({ connectionString: URL_CONEXION });
-  const resultado = await pool.query(
+  const resultadoTarjetas = await pool.query(
     "SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'tarjetas'",
   );
-  const columnas = (resultado.rows as readonly { column_name: string }[]).map((fila) => fila.column_name);
-  const esperadas = [
+  const columnasTarjetas = (resultadoTarjetas.rows as readonly { column_name: string }[]).map((fila) => fila.column_name);
+  const esperadasTarjetas = [
     'id',
     'libroId',
     'nombre',
     'tipo',
     'moneda',
     'diaDeCorte',
-    'limite',
+    'poolId',
     'diasDeGracia',
     'cuentaId',
     'actualizadoEn',
     'user_id',
   ];
-  assert.deepStrictEqual([...columnas].sort(), [...esperadas].sort());
+  assert.deepStrictEqual([...columnasTarjetas].sort(), [...esperadasTarjetas].sort());
+  const resultadoPools = await pool.query(
+    "SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'pools'",
+  );
+  const columnasPools = (resultadoPools.rows as readonly { column_name: string }[]).map((fila) => fila.column_name);
+  const esperadasPools = ['id', 'libroId', 'nombre', 'moneda', 'limite', 'actualizadoEn', 'user_id'];
+  assert.deepStrictEqual([...columnasPools].sort(), [...esperadasPools].sort());
   await pool.end();
 });

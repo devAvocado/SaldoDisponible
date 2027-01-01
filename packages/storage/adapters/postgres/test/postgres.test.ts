@@ -5,6 +5,7 @@ import type {
   Categoria,
   Cuenta,
   IngresoRecurrente,
+  Pool,
   Registro,
   Subcategoria,
   Tarjeta,
@@ -62,6 +63,17 @@ function cuenta(
   });
 }
 
+function pool(
+  id: string,
+  libroId: string,
+  nombre: string,
+  moneda: Currency,
+  limite: number,
+  actualizadoEn = 1_000,
+): Pool {
+  return Object.freeze({ id, libroId, nombre, moneda, limite, actualizadoEn });
+}
+
 function tarjeta(
   id: string,
   libroId: string,
@@ -69,12 +81,12 @@ function tarjeta(
   tipo: TipoDeTarjeta,
   moneda: Currency,
   diaDeCorte: number,
-  limite: number | null,
+  poolId: string | null,
   diasDeGracia: number | null,
   cuentaId: string | null,
   actualizadoEn = 1_000,
 ): Tarjeta {
-  return Object.freeze({ id, libroId, nombre, tipo, moneda, diaDeCorte, limite, diasDeGracia, cuentaId, actualizadoEn });
+  return Object.freeze({ id, libroId, nombre, tipo, moneda, diaDeCorte, poolId, diasDeGracia, cuentaId, actualizadoEn });
 }
 
 function categoria(id: string, libroId: string, nombre: string, actualizadoEn = 1_000): Categoria {
@@ -135,6 +147,7 @@ const COLUMNAS_DE: Record<string, readonly string[]> = {
   ],
   categorias: ['id', 'libroId', 'nombre', 'actualizadoEn', 'user_id'],
   subcategorias: ['id', 'libroId', 'categoriaId', 'nombre', 'actualizadoEn', 'user_id'],
+  pools: ['id', 'libroId', 'nombre', 'moneda', 'limite', 'actualizadoEn', 'user_id'],
   tarjetas: [
     'id',
     'libroId',
@@ -142,7 +155,7 @@ const COLUMNAS_DE: Record<string, readonly string[]> = {
     'tipo',
     'moneda',
     'diaDeCorte',
-    'limite',
+    'poolId',
     'diasDeGracia',
     'cuentaId',
     'actualizadoEn',
@@ -162,7 +175,7 @@ function tablaDe(nombre: string): Map<string, Fila> {
 function validarChecks(tabla: string, fila: Fila): void {
   const errorDe = (mensaje: string): Error =>
     new Error(`new row for relation "${tabla}" violates check constraint "${tabla}_check": ${mensaje}`);
-  if (tabla === 'registros' || tabla === 'cuentas' || tabla === 'ingresos_recurrentes' || tabla === 'tarjetas') {
+  if (tabla === 'registros' || tabla === 'cuentas' || tabla === 'ingresos_recurrentes' || tabla === 'pools' || tabla === 'tarjetas') {
     const moneda = fila['moneda'];
     if (moneda !== 'CRC' && moneda !== 'USD') {
       throw errorDe('moneda fuera de CRC/USD');
@@ -177,6 +190,12 @@ function validarChecks(tabla: string, fila: Fila): void {
   if (tabla === 'ingresos_recurrentes' && fila['frecuencia'] !== 'semanal' && fila['frecuencia'] !== 'quincenal' && fila['frecuencia'] !== 'mensual') {
     throw errorDe('frecuencia inválida');
   }
+  if (tabla === 'pools') {
+    const limite = fila['limite'] as number;
+    if (limite < 0) {
+      throw errorDe('limite negativo');
+    }
+  }
   if (tabla === 'tarjetas') {
     if (fila['tipo'] !== 'credito' && fila['tipo'] !== 'debito') {
       throw errorDe('tipo de tarjeta inválido');
@@ -185,9 +204,9 @@ function validarChecks(tabla: string, fila: Fila): void {
     if (corte < 1 || corte > 28) {
       throw errorDe('diaDeCorte fuera de 1-28');
     }
-    const limite = fila['limite'];
-    if (limite !== null && (limite as number) < 0) {
-      throw errorDe('limite negativo');
+    const poolId = fila['poolId'];
+    if ((fila['tipo'] === 'credito') !== (poolId !== null)) {
+      throw errorDe('tipo de tarjeta no liga el pool que le corresponde');
     }
     const gracia = fila['diasDeGracia'];
     if (gracia !== null && (gracia as number) < 0) {
@@ -297,6 +316,9 @@ class DriverFalso implements DriverPostgres {
     if (sql.includes('FROM tarjetas')) {
       return ordenar(filtrar('tarjetas', parametros[0], parametros[1]), 'nombre');
     }
+    if (sql.includes('FROM pools')) {
+      return ordenar(filtrar('pools', parametros[0], parametros[1]), 'nombre');
+    }
     throw new Error(`El driver falso no reconoce el SQL: ${sql}`);
   }
 
@@ -331,14 +353,27 @@ test('la tabla tarjetas del DDL tiene exactamente las columnas del allow-list: n
     'tipo',
     'moneda',
     'diaDeCorte',
-    'limite',
+    'poolId',
     'diasDeGracia',
     'cuentaId',
     'actualizadoEn',
     'user_id',
   ]);
-  for (const prohibido of ['numero', 'numeroTarjeta', 'cvv', 'clave', 'secretos']) {
+  for (const prohibido of ['numero', 'numeroTarjeta', 'cvv', 'clave', 'secretos', 'limite']) {
     assert.ok(!columnas.includes(prohibido), `la columna ${prohibido} no debe existir en tarjetas`);
+  }
+  const columnasPools = columnasDeTablaEn(estado.ddl, 'pools');
+  assert.deepEqual(columnasPools, [
+    'id',
+    'libroId',
+    'nombre',
+    'moneda',
+    'limite',
+    'actualizadoEn',
+    'user_id',
+  ]);
+  for (const prohibido of ['numero', 'numeroTarjeta', 'cvv', 'clave', 'secretos']) {
+    assert.ok(!columnasPools.includes(prohibido), `la columna ${prohibido} no debe existir en pools`);
   }
   await adapter.desconectar();
 });
@@ -415,10 +450,7 @@ test('los no-enteros se rechazan en el adapter antes de tocar la DB', async () =
   const antes = estado.llamadas.length;
   await assert.rejects(adapter.guardar(registro('unit-roto', 'unit-libro-roto', 'CRC', 1.5, 1_000)), /entero/);
   await assert.rejects(adapter.guardarCuenta(cuenta('unit-roto', 'unit-libro-roto', 'Rotas', 'CRC', 1.5)), /entero/);
-  await assert.rejects(
-    adapter.guardarTarjeta(tarjeta('unit-roto', 'unit-libro-roto', 'Rotas', 'credito', 'CRC', 15, 1.5, 10, null)),
-    /entero/,
-  );
+  await assert.rejects(adapter.guardarPool(pool('unit-roto', 'unit-libro-roto', 'Rotas', 'CRC', 1.5)), /entero/);
   await assert.rejects(
     adapter.guardarIngresoRecurrente(serie('unit-roto', 'unit-libro-roto', 'cuenta-1', 1.5, 'CRC', 'mensual', 20_000)),
     /entero/,
@@ -432,21 +464,22 @@ test('los CHECKs del esquema se lanzan como errores de la DB con forma PG', asyn
   const adapter = new PostgresOnlineAdapter(new DriverFalso());
   await adapter.conectar(null);
   await assert.rejects(
-    adapter.guardarTarjeta(tarjeta('unit-corte-cero', 'unit-libro-check', 'Rotas', 'credito', 'CRC', 0, 500_000, 10, null)),
+    adapter.guardarTarjeta(tarjeta('unit-corte-cero', 'unit-libro-check', 'Rotas', 'credito', 'CRC', 0, 'unit-pool-check', 10, null)),
     /check constraint/i,
   );
   await assert.rejects(
-    adapter.guardarTarjeta(tarjeta('unit-corte-29', 'unit-libro-check', 'Rotas', 'credito', 'CRC', 29, 500_000, 10, null)),
+    adapter.guardarTarjeta(tarjeta('unit-corte-29', 'unit-libro-check', 'Rotas', 'credito', 'CRC', 29, 'unit-pool-check', 10, null)),
     /check constraint/i,
   );
   await assert.rejects(
-    adapter.guardarTarjeta(tarjeta('unit-corte-menos', 'unit-libro-check', 'Rotas', 'credito', 'CRC', -1, 500_000, 10, null)),
+    adapter.guardarTarjeta(tarjeta('unit-corte-menos', 'unit-libro-check', 'Rotas', 'credito', 'CRC', -1, 'unit-pool-check', 10, null)),
     /check constraint/i,
   );
   await assert.rejects(
-    adapter.guardarTarjeta(tarjeta('unit-limite', 'unit-libro-check', 'Rotas', 'credito', 'CRC', 15, -500_000, 10, null)),
+    adapter.guardarTarjeta(tarjeta('unit-pool-roto', 'unit-libro-check', 'Rotas', 'debito', 'CRC', 15, 'unit-pool-check', 10, 'unit-cuenta-check')),
     /check constraint/i,
   );
+  await assert.rejects(adapter.guardarPool(pool('unit-limite', 'unit-libro-check', 'Rotas', 'CRC', -500_000)), /check constraint/i);
   await assert.rejects(
     adapter.guardar(registro('unit-moneda', 'unit-libro-check', 'EUR' as Currency, 100, 1_000)),
     /check constraint/i,
@@ -456,6 +489,7 @@ test('los CHECKs del esquema se lanzan como errores de la DB con forma PG', asyn
     /check constraint/i,
   );
   assert.equal((await adapter.obtenerTarjetasPorLibro('unit-libro-check')).length, 0);
+  assert.equal((await adapter.obtenerPoolsPorLibro('unit-libro-check')).length, 0);
   assert.equal((await adapter.obtenerPorLibro('unit-libro-check')).length, 0);
   await adapter.desconectar();
 });
@@ -467,7 +501,7 @@ test('el bootstrap de esquema es idempotente: conectar repetido no falla ni dupl
   const ejecuciones = estado.llamadas.filter((llamada) => llamada.metodo === 'ejecuta').map((llamada) => llamada.sql);
   assert.ok(ejecuciones.some((texto) => texto.includes('CREATE TABLE IF NOT EXISTS tarjetas')));
   assert.ok(
-    ejecuciones.some((texto) => texto.includes('INSERT INTO sd_esquema (version) VALUES (1) ON CONFLICT DO NOTHING')),
+    ejecuciones.some((texto) => texto.includes('INSERT INTO sd_esquema (version) VALUES (2) ON CONFLICT DO NOTHING')),
   );
   const versiones = ejecuciones.filter((texto) => texto.startsWith('INSERT INTO sd_esquema'));
   assert.ok(versiones.length >= 2);

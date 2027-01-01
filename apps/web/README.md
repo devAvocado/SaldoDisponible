@@ -21,7 +21,8 @@ hay fallback).
   `servicio-datos.ts` abajo).
 - `src/app/servicio-datos.ts` — el servicio Angular de datos de la app (HU-101,
   sustituye al `estado-memoria.ts` eliminado): señales de cuentas, ingresos,
-  gastos, tarjetas y del catálogo de categorías/subcategorías, más el estado de
+  gastos, tarjetas, pools de crédito (HU-15) y del catálogo de
+  categorías/subcategorías, más el estado de
   conexión (`sinBackend` cuando el `.env` no lleva `BACKEND_URL` y `avisoCarga`
   con el texto de sin conexión si la carga falla). Persiste vía el API del
   backend Rust (`backend/`): cada escritura es un `fetch` al endpoint de su
@@ -80,13 +81,23 @@ hay fallback).
   de apoyo al tono de mobile. El estado se persiste desde HU-101 vía el
   servicio de datos contra el backend.
 - `src/app/tarjetas.ts` + `src/app/tarjetas.html` + `src/app/tarjetas.css` —
-  tarjetas de crédito y débito (HU-14, cableado como `<app-tarjetas />` en
+  tarjetas de crédito y débito (HU-14, con los pools de crédito de HU-15,
+  cableado como `<app-tarjetas />` en
   `app.html`): lista con etiqueta por tipo y día de corte, formulario alta/edición
   con selector crédito/débito y moneda ₡/$, día de corte entero 1–28 con defecto
-  15 y su texto de apoyo (febrero no siempre tiene más de 28 días), límite y
-  días de gracia solo para crédito, y débito siempre ligado a una cuenta — si
+  15 y su texto de apoyo (febrero no siempre tiene más de 28 días). El límite
+  de crédito vive en el **pool** (entidad con nombre, moneda y límite propios,
+  HU-15): el formulario pide el nombre del pool y su límite; si existe un pool
+  con el mismo nombre (trim) y moneda se reutiliza su `poolId` (varias tarjetas
+  comparten línea), al editar se conserva el pool propio de la tarjeta y el
+  límite se muestra como «límite del pool» con el nombre del pool en la fila
+  (fallback «pool eliminado»); la validación `validarLigaduraTarjetaPool` del
+  dominio corre antes de guardar y la app valida moneda tarjeta↔pool (mismo
+  mensaje de apoyo que el dominio). Días de gracia solo para crédito y débito
+  siempre ligado a una cuenta — si
   no hay cuentas el formulario pregunta el nombre y auto-crea la cuenta con
-  saldo inicial 0 (mismo patrón que mobile); validaciones con mensajes de apoyo,
+  saldo inicial 0 (mismo patrón que mobile); débito rechaza pool y gracia;
+  validaciones con mensajes de apoyo,
   edición como upsert conservando el id y borrado que limpia el formulario solo
   si el resultado es exitoso. El estado se persiste desde HU-101 vía el servicio
   de datos contra el backend.
@@ -107,20 +118,22 @@ hay fallback).
   specs de HU-88 (`smoke.spec.ts`, `flujo-dorado.spec.ts`), las cinco de
   cobertura de É1 de HU-104 (`ingresos.spec.ts`, `gastos-correcciones.spec.ts`,
   `cuentas-categorias.spec.ts`, `validaciones.spec.ts` y `auth.spec.ts`) y el de
-  HU-14 (`tarjetas.spec.ts`): 8 specs y 30 condiciones en total. El flujo dorado
+  HU-14 (`tarjetas.spec.ts`): 8 specs y 31 condiciones en total. El flujo dorado
   verifica cuenta + gasto con comercio → historial y la sección "Por comercio";
   los de É1 verifican el historial de ingresos con fechas y totales, la
   edición/eliminación de gastos con comercio y su drill-down, las cuentas con su
   estimación anual de apoyo, el catálogo de categorías y los mensajes de
   validación de cada formulario; el de tarjetas verifica alta de crédito y
-  débito, corte 1–28, auto-creación de cuenta ligada en débito sin cuentas,
+  débito, corte 1–28, pool compartido entre dos tarjetas de crédito con el mismo
+  nombre y moneda (HU-15), auto-creación de cuenta ligada en débito sin cuentas,
   edición, borrado, validaciones con mensajes de apoyo y multi-moneda ₡/$.
   Desde HU-101 los specs de datos corren con una DB real y reset por test: el
   `globalSetup` (`e2e/global-setup.mjs`) levanta de forma idempotente el stack
   local de Supabase, un contenedor Postgres (`sd-e2e-pg`, puerto 5433, DB fresh
   por corrida) y el backend Rust (build incremental con `cargo`, puerto 3002,
-  readiness por `GET /ultimo-cambio`), y cada test de datos TRUNCATEa las 6
-  tablas vía `resetearBaseDeDatos()` de `e2e/aislamiento.ts` (`workers: 1`). La
+  readiness por `GET /ultimo-cambio`), y cada test de datos TRUNCATEa las 7
+  tablas (las 6 de datos + `pools` desde el esquema v2 de HU-15) vía
+  `resetearBaseDeDatos()` de `e2e/aislamiento.ts` (`workers: 1`). La
   verificación del saldo contra la persistencia es la futura HU-102. Solo
   `auth.spec.ts` requiere Supabase y se salta con un motivo explícito si la app
   carga sin credenciales (HU-08). Los selectores se acotan a
