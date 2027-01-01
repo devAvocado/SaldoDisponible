@@ -69,6 +69,7 @@
           "builder": "@angular/build:unit-test",
           "configurations": {
             "coverage": {
+              "watch": false,
               "coverage": true,
               "coverageInclude": [
                 "src/app/app.ts",

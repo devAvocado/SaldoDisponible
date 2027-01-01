@@ -148,14 +148,52 @@ Repo: `github.com/devAvocado/SaldoDisponible` · Licencia **MIT** · Hash del re
   difiere a la futura **HU-102** (decisión del autor dic 2026: las cuentas de
   web son en memoria hasta HU-101). Las AC de HU-88 en el backlog quedan
   cerradas (con el caveat del saldo en la nota de estado).
-- **E2E de Android y hook pre-commit (HU-89, dic 2026, aún sin implementar):**
-  E2E de Android con Maestro + hook `pre-commit` con lefthook que corre el gate
-  completo en cada commit, incluido el E2E de Android. Decisiones ya tomadas: el
-  runner `pnpm -r test` queda intacto y rápido (sin nada de UI); las suites de
-  UI viven en el gate del pre-commit; el tiempo extra por commit está aceptado
-  con el escape hatch de git (`--no-verify`) para casos urgentes. No implementar
-  sin pedido explícito (enabler de É1). La verificación de saldo en la UI web al
-  Build es la futura **HU-102** (después de HU-101, registrado en el backlog).
+- **E2E de Android con Maestro y gate pre-commit con lefthook (HU-89, dic 31
+  2026, implementado — pendiente del commit del autor):**
+  `apps/mobile/.maestro/flujo-dorado.yaml` replica el flujo dorado de É1 (cuenta
+  con saldo inicial → gasto con comercio → la home refleja el saldo inicial de la
+  cuenta creada y la pantalla de gastos muestra la sección «Por comercio» y el
+  historial), con aserciones por visibilidad de strings únicos (nombres creados
+  por el flow), no totales exactos (cero lógica de negocio, misma regla que los
+  specs de web); el asistente resetea los datos de la app del dispositivo con
+  `pm clear` antes de cada corrida (el `appId` se lee de `app.json`, fuente
+  única), así que el SQLite local arranca vacío y no se acumulan cuentas
+  duplicadas — sin ese reset la lista de la home crece hasta empujar «Nueva
+  cuenta» fuera de la pantalla y el `tapOn` de Maestro falla. Los inputs se
+  apuntan con `accessibilityLabel={placeholder}` de
+  `CampoTexto` (el placeholder de RN es un hint, no texto visible). El hook
+  `pre-commit` con **lefthook@2.3.3** (devDep exacta en la raíz, única) corre la
+  cadena secuencial de 10 pasos de `lefthook.yml` (`parallel: false`): build →
+  tests rápidos → coverage web (`pnpm test:coverage`, HU-110) → secretos → lint
+  de mobile → typecheck de mobile → integration → E2E web → E2E Android
+  (`pnpm test:android`, root script) → coverage del backend (`cargo llvm-cov`
+  con piso 62 líneas, HU-111, requiere la DB de desarrollo `sd-backend-dev`
+  levantada; corre los tests con cobertura y sustituye un `cargo test` aparte).
+  El hook se auto-instala en `pnpm install` (`allowBuilds: lefthook: true` en
+  `pnpm-workspace.yaml`; fallback one-time por máquina: `pnpm exec lefthook
+  install`). Escape hatch de git `git commit --no-verify` para casos urgentes.
+  Prerequisitos del E2E Android documentados en `apps/mobile/README.md`: Maestro
+  con el script oficial (el paquete npm `maestro` es otro proyecto y no se usa;
+  Java 11+, instala en `~/.maestro/bin` y ese PATH debe estar en el shell desde
+  donde se commitea), Android SDK + emulador y dev build con `npx expo
+  run:android` (CNG; el `appId` del flow es `com.devavocado.mobile`, fijado en
+  `android.package` de `app.json`). Sin emulador el paso 9 falla y con él el
+  commit (AC5). El paso 9 es el asistente `scripts/e2e-android.mjs` (raíz,
+  Node autocontenido): gestiona el dev server (reutiliza el de la máquina si
+  el puerto 8081 ya escucha, si no lo levanta con `npx expo start` y lo detiene
+  solo si él lo levantó) y monta el puente USB `adb reverse tcp:8081
+  tcp:8081` para que el dev build del teléfono (que corre en `localhost:8081`)
+  alcance Metro; sin el puente el teléfono muestra «no puede cargar el script»
+  aunque el servidor esté corriendo. Antes del flow resetea los datos de la
+  app del dispositivo (`pm clear` del `appId` leído de `app.json`, fuente
+  única): el SQLite local persiste entre corridas y sin el reset las cuentas
+  del flow se acumulan hasta empujar «Nueva cuenta» fuera de la pantalla.
+  Cero cambios de dominio/storage/esquema/
+  backend y cero migraciones; los counts de las suites quedan intactos por esta
+  HU. El flow verde sobre el emulador real y la evidencia rojo/verde del paso
+  Android se ejecutan en la máquina del autor (en la máquina de la IA no hay SDK
+  ni emulador). La verificación de saldo en la UI web al Build es la futura
+  **HU-102** (después de HU-101, registrado en el backlog).
 - **Lint de mobile en verde (HU-92, dic 2026, cerrado — solo documentación):** la
   config de ESLint ya landed con HU-10 (`apps/mobile/eslint.config.js`, flat config
   con `eslint-config-expo/flat`, deps exactas `eslint` y `eslint-config-expo` en
@@ -726,28 +764,30 @@ Dos concerns separados, ambos infraestructura (fuera del dominio):
   2. `pnpm -r test` (o `pnpm test`) — runner nativo de Node sobre `.ts`, cero deps
      de test: dominio (36), design-tokens (8), storage/registry (12), adapter
      SQLite (35: conformidad + migraciones + CRUDs), adapter postgres (28: driver
-     falso), adapter backend (11: driver falso), auth (36) y web (2) — **168** en total.
-     `packages/integration-tests` lo salta (no tiene script `test`). Si un test de
-     regla ⚠️ o de moneda se rompe, el comando falla aquí: no hay forma de mergear
-     con una regla ⚠️ rota sin pasar por este paso.
-  3. `pnpm check:secretos` (`node scripts/check-secretos.mjs`) — falla (exit 1) si
+     falso), adapter backend (26: driver falso + transporte/lecturas), auth (59) y
+     web (2) — **206** en total. `packages/integration-tests` lo salta (no tiene
+     script `test`). Si un test de regla ⚠️ o de moneda se rompe, el comando falla
+     aquí: no hay forma de mergear con una regla ⚠️ rota sin pasar por este paso.
+  3. `pnpm test:coverage` — coverage de web (HU-110): umbral por archivo con piso 12;
+     corre fuera del runner rápido y falla si algún archivo baja del piso.
+  4. `pnpm check:secretos` (`node scripts/check-secretos.mjs`) — falla (exit 1) si
      algún `.env` está trackeado por git; codifica la regla de "Secretos y
      configuración sensible" (solo `.env.example` se versiona).
-  4. Lint de mobile: `npx expo lint` en `apps/mobile` (flat config de ESLint con
+  5. Lint de mobile: `npx expo lint` en `apps/mobile` (flat config de ESLint con
      `eslint-config-expo/flat` y deps exactas; HU-92). Sin `--max-warnings 0`: los
      warnings cuentan pero no fallan el gate; los errores sí. El lint no sustituye al
      typecheck (ESLint no chequea tipos).
-  5. Typecheck de mobile: `npx tsc --noEmit` en `apps/mobile` (obligatorio antes de
+  6. Typecheck de mobile: `npx tsc --noEmit` en `apps/mobile` (obligatorio antes de
      dar cualquier tarea mobile por terminada, según su AGENTS.md local).
-  6. `pnpm test:integration` — suite de integration del cableado app + dominio +
-      storage: 9 condiciones sobre el adapter SQLite headless, 24 online sobre el
-      adapter postgres y 28 del camino HTTP del adapter cliente TS contra el
-      backend real (`backend-http.test.ts`, HU-108) en Docker
-      (`packages/integration-tests`, sin navegador; requiere el paso 1 porque los
-      imports resuelven de `dist/`; caveat de máquina: el runner de los 3 archivos
-      en paralelo falla bajo carga por carreras de port-publish de Docker — la
-      evidencia del gate es la ejecución secuencial).
-  7. `pnpm test:ui` — E2E de web con Playwright sobre Chromium (8 specs: los dos
+  7. `pnpm test:integration` — suite de integration del cableado app + dominio +
+     storage: 9 condiciones sobre el adapter SQLite headless, 24 online sobre el
+     adapter postgres y 28 del camino HTTP del adapter cliente TS contra el
+     backend real (`backend-http.test.ts`, HU-108) en Docker
+     (`packages/integration-tests`, sin navegador; requiere el paso 1 porque los
+     imports resuelven de `dist/`; caveat de máquina: el runner de los 3 archivos
+     en paralelo falla bajo carga por carreras de port-publish de Docker — la
+     evidencia del gate es la ejecución secuencial).
+  8. `pnpm test:ui` — E2E de web con Playwright sobre Chromium (8 specs: los dos
      de HU-88 — smoke de Fase 1 y flujo dorado de Fase 2 —, los cinco de HU-104:
      ingresos, correcciones de gastos, cuentas y categorías, validaciones y auth,
      y el de HU-14: tarjetas — alta de crédito y débito, corte 1–28, auto-creación
@@ -761,14 +801,39 @@ Dos concerns separados, ambos infraestructura (fuera del dominio):
      Supabase; requiere el paso 1 y, en máquina nueva, `pnpm exec playwright install
      chromium` y el toolchain Rust (`cargo`) como prerequisitos). Las suites de UI no
      corren dentro de `pnpm -r test`.
-- **Gate de pre-commit (decisión dic 2026, se completa con HU-89 de É1):** el gate completo
-  en cada commit del autor es el orden manual de arriba (build → test → secretos → lint de
-  mobile → typecheck de mobile → integration → E2E web) y es el gate vigente; el hook
-  `pre-commit` con **lefthook** llega con HU-89, que además agrega el E2E Android (Maestro,
-  requiere emulador). `pnpm -r test` sigue siendo el runner de tests rápidos y **nunca**
-  corre pruebas de UI; las suites de UI tienen sus comandos propios (`pnpm test:integration`
-  y `pnpm test:ui`) y viven en el gate. El lint de mobile ya vive en su comando propio
-  (`npx expo lint`) desde HU-92: HU-89 lo encadena al hook sin tocar su config.
+  9. `pnpm test:android` — E2E de Android con Maestro (HU-89): el asistente
+     `scripts/e2e-android.mjs` gestiona el dev server (reutiliza si el puerto
+     8081 ya escucha, si no lo levanta con `npx expo start` y lo detiene solo
+     si él lo levantó), monta el puente USB `adb reverse tcp:8081 tcp:8081` y
+     corre los flows de `apps/mobile/.maestro/` contra el dev build instalado
+     en un emulador Android (o dispositivo). Prerequisitos documentados en
+     `apps/mobile/README.md`: Maestro con el script oficial (Java 11+,
+     `~/.maestro/bin` en el PATH del shell desde donde se commitea), Android
+     SDK + emulador y dev build con `npx expo run:android`. Sin emulador el
+     comando falla y con él el commit (AC5 de HU-89).
+  10. Coverage del backend desde `backend/`: `cargo llvm-cov --fail-under-file-lines
+      62 --ignore-filename-regex 'main\.rs'` (HU-111): corre los tests con cobertura
+      y falla si algún archivo baja del piso (requiere la DB de desarrollo
+      `sd-backend-dev` levantada, puerto 5434; sustituye un `cargo test` aparte en
+      el hook).
+- **Gate de pre-commit (HU-89, implementada dic 31 2026 — pendiente del commit del
+  autor):** el hook `pre-commit` con **lefthook@2.3.3** (devDep exacta en la raíz del
+  `package.json`, única) ya landed: `lefthook.yml` corre la cadena secuencial de los 10
+  pasos de arriba (`parallel: false`) en cada commit del autor, **incluido el E2E de
+  Android** y los dos coverage (HU-110 web en el paso 3, HU-111 backend al final). El
+  hook se auto-instala con `pnpm install` (`allowBuilds: lefthook: true` en
+  `pnpm-workspace.yaml`; fallback one-time por máquina: `pnpm exec lefthook install`).
+  El tiempo extra por commit está aceptado y documentado; la única salida para casos
+  urgentes es el escape hatch de git `git commit --no-verify`. Prerequisitos de los
+  pasos pesados: emulador Android + dev build para el paso 9 (sin ellos el commit
+  falla, AC5 — prerequisitos completos en `apps/mobile/README.md`) y la DB de
+  desarrollo `sd-backend-dev` levantada para el paso 10. `pnpm -r test` sigue siendo
+  el runner de tests rápidos y **nunca** corre pruebas de UI; las suites de UI e
+  integration tienen sus comandos propios (`pnpm test:integration`, `pnpm test:ui`,
+  `pnpm test:android`) y viven en el gate. El hook corre en la máquina del autor (la
+  IA nunca commitea) y el flujo de commits existente no se toca. El lint de mobile ya
+  vive en su comando propio (`npx expo lint`) desde HU-92: el hook lo encadena sin
+  tocar su config.
 - **Los commits los crea el autor y solo el autor, siempre:** la IA nunca ejecuta
   `git add`, `git commit` ni `git push`, ni siquiera si se lo piden — al terminar
   una HU se entrega un reporte (título corto con la convención

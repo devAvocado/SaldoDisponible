@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
-import { Pool } from 'pg';
+import { execFileSync } from 'node:child_process';
+import { Client, Pool } from 'pg';
 import { after, before, test } from 'node:test';
 import type { Registro, Tarjeta } from '@saldo-disponible/storage';
 import { conformidadOnlineAdapter } from '@saldo-disponible/storage/conformance-tests';
@@ -23,19 +23,24 @@ function borrarContenedor(): void {
   }
 }
 
+async function consultarListo(): Promise<boolean> {
+  const cliente = new Client({ connectionString: URL_CONEXION, connectionTimeoutMillis: 2_000 });
+  try {
+    await cliente.connect();
+    await cliente.query('SELECT 1');
+    await cliente.end();
+    return true;
+  } catch {
+    await cliente.end().catch(() => {});
+    return false;
+  }
+}
+
 async function esperarListo(): Promise<void> {
   const inicio = Date.now();
   const limite = 90_000;
   for (;;) {
-    const resultado = spawnSync(
-      'docker',
-      ['exec', CONTENEDOR, 'pg_isready', '--username', 'postgres', '--quiet'],
-      { stdio: 'pipe' },
-    );
-    if (resultado.error !== undefined) {
-      throw new Error('Docker no está disponible para los tests de integración contra PG.');
-    }
-    if (resultado.status === 0) {
+    if (await consultarListo()) {
       return;
     }
     if (Date.now() - inicio > limite) {

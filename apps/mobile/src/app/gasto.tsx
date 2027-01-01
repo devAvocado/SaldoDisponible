@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
 import { View } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
+import type { DateTimePickerChangeEvent } from '@react-native-community/datetimepicker';
 import type { Currency } from '@saldo-disponible/domain';
 import { crearGasto, crearMoneda } from '@saldo-disponible/domain';
 import type { Categoria, Cuenta, Registro, Subcategoria } from '@saldo-disponible/storage';
@@ -44,6 +45,13 @@ export default function Gasto() {
   const [fecha, setFecha] = useState(() => new Date());
   const [error, setError] = useState<string | null>(null);
   const [cargando, setCargando] = useState(editando);
+
+  const cambiarFecha = useCallback(
+    (_evento: DateTimePickerChangeEvent, fechaNueva: Date) => {
+      setFecha(fechaNueva);
+    },
+    [],
+  );
 
   useEffect(() => {
     void (async () => {
@@ -233,11 +241,7 @@ export default function Gasto() {
         <DateTimePicker
           mode="date"
           value={fecha}
-          onChange={(_evento, fechaNueva) => {
-            if (fechaNueva !== undefined) {
-              setFecha(fechaNueva);
-            }
-          }}
+          onValueChange={cambiarFecha}
         />
         <Boton onPress={() => void guardar()}>Guardar gasto</Boton>
       </Formulario>

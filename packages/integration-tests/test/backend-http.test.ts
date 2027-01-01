@@ -4,6 +4,7 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { after, before, test } from 'node:test';
+import { Client } from 'pg';
 import type {
   Categoria,
   Cuenta,
@@ -19,9 +20,7 @@ import { crearBackendAdapter } from '@saldo-disponible/storage-adapter-backend';
 
 const CONTENEDOR = 'sd-backend-http-pg';
 const IMAGEN = 'postgres:17-alpine';
-const PUERTO_PG = 5434;
 const PUERTO_BACKEND = 3005;
-const URL_CONEXION = `postgres://postgres:postgres@127.0.0.1:${PUERTO_PG}/postgres`;
 const URL_BASE = `http://127.0.0.1:${PUERTO_BACKEND}`;
 const SECRETO_JWT = 'secreto-de-pruebas-backend-http';
 const T0 = 1_766_000_000_000;
@@ -29,6 +28,7 @@ const T0 = 1_766_000_000_000;
 const raizRepo = resolve(dirname(dirname(dirname(dirname(fileURLToPath(import.meta.url))))));
 
 let procesoBackend: ReturnType<typeof spawn> | null = null;
+let urlConexion = '';
 
 function docker(args: readonly string[]): void {
   execFileSync('docker', args, { stdio: 'pipe' });
@@ -45,19 +45,24 @@ function esperarMs(milisegundos: number): Promise<void> {
   return new Promise((resolver) => setTimeout(resolver, milisegundos));
 }
 
+async function consultarPgListo(): Promise<boolean> {
+  const cliente = new Client({ connectionString: urlConexion, connectionTimeoutMillis: 2_000 });
+  try {
+    await cliente.connect();
+    await cliente.query('SELECT 1');
+    await cliente.end();
+    return true;
+  } catch {
+    await cliente.end().catch(() => {});
+    return false;
+  }
+}
+
 async function esperarPgListo(): Promise<void> {
   const inicio = Date.now();
   const limite = 90_000;
   for (;;) {
-    const resultado = spawnSync(
-      'docker',
-      ['exec', CONTENEDOR, 'pg_isready', '--username', 'postgres', '--quiet'],
-      { stdio: 'pipe' },
-    );
-    if (resultado.error !== undefined) {
-      throw new Error('Docker no está disponible para los tests de integración contra el backend HTTP.');
-    }
-    if (resultado.status === 0) {
+    if (await consultarPgListo()) {
       return;
     }
     if (Date.now() - inicio > limite) {
@@ -65,6 +70,21 @@ async function esperarPgListo(): Promise<void> {
     }
     await esperarMs(500);
   }
+}
+
+function leerPuertoAsignado(): number {
+  const resultado = spawnSync('docker', ['port', CONTENEDOR, '5432/tcp'], {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  const primeraLinea = (resultado.stdout ?? '').trim().split('\n')[0]?.trim() ?? '';
+  const puerto = Number(primeraLinea.split(':').at(-1));
+  if (resultado.status !== 0 || primeraLinea === '' || !Number.isSafeInteger(puerto)) {
+    throw new Error(
+      `No se pudo leer el puerto que Docker asignó al contenedor ${CONTENEDOR}: docker port devolvió "${primeraLinea}" con estado ${resultado.status ?? 'desconocido'}.`,
+    );
+  }
+  return puerto;
 }
 
 async function levantarPg(): Promise<void> {
@@ -75,11 +95,12 @@ async function levantarPg(): Promise<void> {
     CONTENEDOR,
     '--detach',
     '--publish',
-    `127.0.0.1:${PUERTO_PG}:5432`,
+    '127.0.0.1:0:5432',
     '--env',
     'POSTGRES_PASSWORD=postgres',
     IMAGEN,
   ]);
+  urlConexion = `postgres://postgres:postgres@127.0.0.1:${leerPuertoAsignado()}/postgres`;
   await esperarPgListo();
 }
 
@@ -113,7 +134,7 @@ function levantarBackend(): { proceso: ReturnType<typeof spawn>; obtenerSalida: 
     cwd: join(raizRepo, 'backend'),
     env: {
       ...process.env,
-      POSTGRES_URL: URL_CONEXION,
+      POSTGRES_URL: urlConexion,
       BACKEND_PORT: String(PUERTO_BACKEND),
       SUPABASE_JWT_SECRET: SECRETO_JWT,
     },

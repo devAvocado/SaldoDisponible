@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
 import { View } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
+import type { DateTimePickerChangeEvent } from '@react-native-community/datetimepicker';
 import { crearIngresoPuntual, crearIngresoRecurrente, crearMoneda } from '@saldo-disponible/domain';
 import type { Currency, Frecuencia } from '@saldo-disponible/domain';
 import type { Cuenta } from '@saldo-disponible/storage';
@@ -36,6 +37,13 @@ export default function Ingreso() {
   const [frecuencia, setFrecuencia] = useState<Frecuencia>('mensual');
   const [error, setError] = useState<string | null>(null);
   const [cargando, setCargando] = useState(editando);
+
+  const cambiarFecha = useCallback(
+    (_evento: DateTimePickerChangeEvent, fechaNueva: Date) => {
+      setFecha(fechaNueva);
+    },
+    [],
+  );
 
   useEffect(() => {
     if (!editando) {
@@ -222,11 +230,7 @@ export default function Ingreso() {
         <DateTimePicker
           mode="date"
           value={fecha}
-          onChange={(_evento, fechaNueva) => {
-            if (fechaNueva !== undefined) {
-              setFecha(fechaNueva);
-            }
-          }}
+          onValueChange={cambiarFecha}
         />
         {!editando && (
           <View style={{ flexDirection: 'row', gap: ESPACIADO.md }}>

@@ -559,18 +559,34 @@ Solo posible cuando É1 entregue pantallas reales de mobile; corre **después** 
 HU-88 en el Sprint 3.
 
 **Criterios de aceptación**
-- [ ] Flow Maestro en `apps/mobile/.maestro/` sobre el flujo dorado de mobile de É1 (registrar un gasto → verlo reflejado en el saldo), con prerequisitos documentados: build de desarrollo + emulador Android disponible.
-- [ ] Hook `pre-commit` con **lefthook** (devDep exacta en la raíz del monorepo, una sola) que encadena en orden: `pnpm -r build` → `pnpm -r test` → `check:secretos` → typecheck de mobile → suite de integration → E2E web → E2E Android.
-- [ ] El gate corre **todo, incluido el E2E de Android** en cada commit (decisión del autor dic 2026): el tiempo extra por commit está aceptado y documentado, con el escape hatch de git (`git commit --no-verify`) como única salida para casos urgentes.
-- [ ] El hook corre en la máquina del autor (la IA nunca commitea): el flujo de commits existente no se toca.
-- [ ] Si el emulador Android no está disponible el commit falla y se documenta el prerequisito en el README de `apps/mobile`.
+- [x] Flow Maestro en `apps/mobile/.maestro/` sobre el flujo dorado de mobile de É1 (registrar un gasto → verlo reflejado en el saldo), con prerequisitos documentados: build de desarrollo + emulador Android disponible. *(El «reflejo en el saldo» se resuelve según la decisión del autor dic 2026: el saldo de la home es el saldo inicial de cuentas vía `saldosPorMoneda` y los gastos no lo modifican — el flow crea la cuenta con saldo inicial y verifica que se refleja en la home, y el gasto se verifica en la sección «Por comercio» y el historial, mismo patrón que el spec de web de HU-88.)*
+- [x] Hook `pre-commit` con **lefthook** (devDep exacta en la raíz del monorepo, una sola) que encadena en orden: `pnpm -r build` → `pnpm -r test` → `check:secretos` → typecheck de mobile → suite de integration → E2E web → E2E Android. *(La cadena landed es la de 10 pasos de `planhu89.md`, que expande el orden de AGENTS.md post-HU-92: coverage web (HU-110) tras los tests rápidos, lint de mobile como paso propio entre secretos y typecheck, y coverage del backend (HU-111) al final. `parallel: false` garantiza la secuencia.)*
+- [x] El gate corre **todo, incluido el E2E de Android** en cada commit (decisión del autor dic 2026): el tiempo extra por commit está aceptado y documentado, con el escape hatch de git (`git commit --no-verify`) como única salida para casos urgentes.
+- [x] El hook corre en la máquina del autor (la IA nunca commitea): el flujo de commits existente no se toca. *(Cero cambios en el flujo de commits; la IA entregó la HU con reporte para que el autor commitee.)*
+- [x] Si el emulador Android no está disponible el commit falla y se documenta el prerequisito en el README de `apps/mobile`. *(Verificado en la máquina de la IA: sin Maestro/SDK/emulador el paso falla con `maestro: not found` y el hook bloquea el commit con exit ≠ 0 — evidencia rojo/verde de la mutación del gate con restauración.)*
 
 **Definición de terminado**
-- [ ] Flow Maestro verde sobre el emulador con el flujo dorado de mobile de É1.
-- [ ] README de `apps/mobile` documenta el prerequisito del emulador y el comando del flow; las convenciones del repo (AGENTS.md) documentan el gate completo del pre-commit.
-- [ ] Versión de lefthook exacta en el `package.json` raíz (sin rangos).
+- [ ] Flow Maestro verde sobre el emulador con el flujo dorado de mobile de É1. *(Pendiente de la máquina del autor: en la máquina de la IA no hay Java, Android SDK ni emulador, así que el flow verde sobre el emulador se ejecuta allá — el flow y sus prerequisitos ya están entregados y documentados.)*
+- [x] README de `apps/mobile` documenta el prerequisito del emulador y el comando del flow; las convenciones del repo (AGENTS.md) documentan el gate completo del pre-commit. *(Sección «E2E de Android con Maestro» en el README de mobile; el orden de 10 pasos y la sección «Gate de pre-commit» en AGENTS.md.)*
+- [x] Versión de lefthook exacta en el `package.json` raíz (sin rangos). *(DevDep `"lefthook": "2.3.3"`, única en el repo; el hook se auto-instala con `pnpm install` vía `allowBuilds: lefthook: true` en `pnpm-workspace.yaml`, con fallback one-time `pnpm exec lefthook install`.)*
 
 *Traza: HU-88 (la base de UI de la que esta HU hereda el patrón), HU-06 (orden de verificación del repo), decisión del autor dic 2026 (gate completo en cada commit).*
+
+> Estado (dic 31 2026): implementada y verde en todos los pasos verificables de la
+> máquina de la IA — `pnpm -r build`, `pnpm -r test` (206 rápidos), `pnpm
+> test:coverage` (web, umbral 12), `pnpm check:secretos`, `npx expo lint`, `npx tsc
+> --noEmit` en mobile, `pnpm test:integration` (61/61 en ejecución secuencial: el
+> runner paralelo de los 3 archivos falla bajo carga por la colisión del puerto 5434
+> con la DB de desarrollo, caveat entornamental ya documentado en AGENTS.md) y `pnpm
+> test:ui` (30/30 en 8 specs), más `cargo llvm-cov --fail-under-file-lines 62` en
+> `backend/` (94.64% de líneas en `adapters/postgres.rs`). El hook con lefthook@2.3.3
+> landed y auto-instalado (`.git/hooks/pre-commit`); verificación rojo/verde por
+> mutación del paso de tests rápidos (el hook bloquea con exit ≠ 0 y la mutación
+> restaurada vuelve verde el paso). Pendientes de la máquina del autor: el flow verde
+> sobre el emulador real y su verificación por mutación (sin SDK ni emulador en la
+> máquina de la IA, AC5) y el commit de la HU (la IA nunca commitea). Cero cambios de
+> código en dominio, storage, esquema ni backend y cero migraciones; los counts de las
+> suites no cambian por esta HU.
 
 ### HU-92 · Lint de mobile configurado y en verde (S · enabler · Sprint 2)
 
@@ -2616,6 +2632,424 @@ INVEST (la otra mitad es HU-112, el adapter de auth Supabase).
 > `packages/storage/adapters/backend/README.md` (sección «Cobertura de unit tests (HU-113)»
 > y la sección «Comandos» actualizada a las 26 condiciones vigentes).
 
+### HU-114 · Estándares de unit tests de mobile (lógica pura) (S · enabler · Sprint 3 · máxima prioridad)
+
+**Como** autor del proyecto **quiero** que los estándares de unit tests de mobile queden
+definidos **ahora** (qué se testea, con qué runner y con qué umbral) **para** que la
+cobertura de su lógica pura crezca sin acumular deuda técnica: cero deps de test nuevas,
+cero unit tests de UI y umbrales que fallen el gate desde el día 1.
+
+El hueco está medido (dic 31 2026, tras HU-89): la cobertura de unit tests de
+`apps/mobile` es **0%** — el paquete no tiene script `test` y por eso `pnpm -r test` lo
+salta. HU-89 agregó cobertura por E2E (un solo flow de Maestro sobre cuenta/gasto/gastos/
+home) pero nada de auth, categorías, drill-down de comercio, ingresos, tarjetas ni sync.
+Decisiones ya tomadas por el autor (dic 31 2026): la UI **no** se unit-testea (el camino
+correcto es E2E — Maestro en mobile y Playwright en web); se extrae y testea solo la
+lógica pura (`dinero.ts`, `fechas.ts`, `generador.ts` y el ciclo de `sync.ts` vía un seam
+de HU-117); React Native Testing Library queda **rechazado** (rompe la convención del
+monorepo de cero deps de test y runner nativo de Node sobre `.ts`, precedente HU-06).
+
+**Criterios de aceptación**
+- [ ] Estándares documentados en la sección «Convenciones del repo» de `AGENTS.md`: los
+  unit tests de mobile cubren **solo lógica pura** (módulos sin imports de React Native y
+  sin efectos de módulo); la UI se cubre por E2E (Maestro/Playwright) y nunca por unit
+  tests; cero deps de test nuevas (runner nativo de Node sobre `.ts`, precedente HU-06 y
+  las suites existentes del monorepo); umbrales por ratchet con el mecanismo de HU-112/
+  HU-113 (flags nativos de Node dentro del script `test` del paquete, métrica solo líneas,
+  piso fijado con la cobertura medida tras los tests nuevos y enforceado en el paso 2 de
+  `pnpm -r test`); y el criterio de qué entra al umbral (los archivos del hueco, no el
+  paquete entero).
+- [ ] `apps/mobile/package.json` gana un script `test` que `pnpm -r test` detecta (hoy el
+  paquete se salta por no tener script): el runner corre los archivos `test/*.test.ts`
+  con el runner nativo de Node sobre `.ts` y los flags de coverage del ratchet.
+- [ ] Cero cambios de comportamiento del producto y cero deps nuevas (runtime y test):
+  esta HU solo documenta estándares y crea el script de test. El único cambio de código
+  permitido en `src/` es el seam de `sync.ts` que autoriza HU-117 (nada en esta HU).
+- [ ] `apps/mobile/README.md` documenta el comando de tests y el estándar vigente (qué se
+  unit-testea, qué se cubre por E2E y el umbral del ratchet cuando llegue la primera HU
+  de tests de mobile).
+- [ ] Orden de ejecución: HU-114 va **primera**; HU-115, HU-116 y HU-117 pueden ejecutarse
+  después en cualquier orden (ninguna depende de otra salvo el seam de HU-117, que es su
+  propio alcance).
+
+*Traza: medición de cobertura del 30 dic 2026 y análisis post-HU-89 del 31 dic 2026 (pedido del autor); HU-112 y HU-113 (mecanismo del ratchet: flags nativos en el script `test`, métrica solo líneas y piso medido tras los tests); HU-06 (runner nativo de Node sobre `.ts`, cero deps de test); HU-89 (E2E de mobile con Maestro cubre la UI y el flujo dorado).*
+
+### HU-115 · Unit tests de dinero y fechas en mobile (S · enabler · Sprint 3 · máxima prioridad)
+
+**Como** autor del proyecto **quiero** que `dinero.ts` y `fechas.ts` de mobile tengan
+unit tests con umbral verificable **para** que el formateo y el parseo de montos multi-
+moneda (₡ enteros y $ en centavos) y de fechas queden cubiertos en cada commit en vez de
+solo por el flujo dorado de E2E.
+
+Los huecos están medidos (dic 31 2026): ambos archivos son lógica pura sin imports de RN
+y hoy tienen cobertura 0%. Son los candidatos más pequeños y sin ambigüedad para empezar
+el estándar de HU-114 (después de que HU-114 agregue el script `test` del paquete).
+
+**Criterios de aceptación**
+- [ ] Tests de `formatearDinero` (`src/dinero.ts`): formato ₡ como entero con símbolo
+  (`₡12345`), formato $ como dólares y centavos con cero a la izquierda
+  (`$12.34`, `$0.05`, `$100.00`), montos negativos y cero en ambas monedas, y la moneda
+  como parte del tipo (ningún caso mezcla monedas — misma regla ⚠️ que el dominio ya
+  verifica en sus propios tests).
+- [ ] Tests de `parsearMonto` (`src/dinero.ts`): texto vacío y solo espacios → `null`;
+  separador de miles con comas (`1,234` → 1234); no numérico y no finito → `null`;
+  negativo → `null`; CRC rechaza decimales (`12.5` → `null`, entero sí) y $ convierte a
+  centavos enteros con redondeo (`12.345` → 1234 centavos) y rechaza lo que no es entero
+  seguro tras la multiplicación.
+- [ ] Tests de `formatearFecha` (`src/fechas.ts`): `dd/mm/yyyy` con cero a la izquierda
+  en día y mes, año de 4 dígitos y que la lectura es UTC (mismo instante, distinto
+  timezone del host → mismo string).
+- [ ] Umbral de cobertura por ratchet sobre los dos archivos del hueco con el mecanismo de
+  HU-112/HU-113: flags nativos de Node en el script `test` del paquete, métrica solo
+  líneas y piso fijado con la cobertura medida tras estos tests (solo se sube, nunca baja).
+- [ ] Cero cambios de código en `src/` y cero deps nuevas: solo tests y el script/flags ya
+  creados por HU-114. Los tests del paquete corren en verde y el total de `pnpm -r test`
+  sube desde 206 con las condiciones nuevas.
+
+*Traza: medición de cobertura del 30 dic 2026 y análisis post-HU-89 del 31 dic 2026 (pedido del autor); HU-114 (estándares y script `test` de mobile); HU-02 (el tipo `Money` del dominio y sus reglas ⚠️ de no mezclar monedas); HU-112/HU-113 (mecanismo del ratchet).*
+
+### HU-116 · Unit tests del generador de ingresos vencidos en mobile (S · enabler · Sprint 3 · máxima prioridad)
+
+**Como** autor del proyecto **quiero** que el generador de ingresos recurrentes vencidos
+de mobile (`generador.ts`) tenga unit tests con umbral verificable **para** que la
+idempotencia por período (la regla ⚠️ de generación determinista al abrir la app) quede
+cubierta en cada commit en vez de solo por el flujo dorado de E2E.
+
+El hueco está medido (dic 31 2026): `generador.ts` es lógica pura sobre el contrato
+`LocalStore` (sin imports de RN) y hoy tiene cobertura 0%. Es testable con un store falso
+en memoria sin tocar el producto (mismo patrón que las integration tests del monorepo).
+
+**Criterios de aceptación**
+- [ ] Tests de `serieADominio` (`src/generador.ts`): mapeo campo por campo del registro
+  `IngresoRecurrente` del storage al tipo del dominio (id, cuentaId, monto como `Money`
+  con su moneda, frecuencia, fechaInicio y actualizadoEn) y que el resultado queda
+  congelado (`Object.freeze`).
+- [ ] Tests de `generarIngresosVencidos` con un `LocalStore` falso en memoria: una serie
+  recurrente semanal/quincenal/mensual genera las instancias vencidas hasta la fecha dada
+  con los campos correctos (`tipoDeMovimiento: 'ingreso'`, moneda, monto entero, cuentaId
+  y fechas del dominio); **idempotencia**: las instancias ya persistidas (mismo id) no se
+  vuelven a guardar (segunda corrida → cero escrituras nuevas); serie sin vencimientos
+  hasta la fecha → cero escrituras; múltiples series en el mismo libro se generan todas;
+  y la fecha de hoy es inyectable (el parámetro `fechaHoy` existe para testear sin reloj).
+- [ ] Umbral de cobertura por ratchet sobre `generador.ts` con el mecanismo de HU-112/
+  HU-113: flags nativos de Node en el script `test` del paquete, métrica solo líneas y
+  piso fijado con la cobertura medida tras estos tests (solo se sube, nunca baja).
+- [ ] Cero cambios de código en `src/` y cero deps nuevas: solo tests. El store falso vive
+  en el archivo de test (no se exporta del producto). Los tests del paquete corren en
+  verde y el total de `pnpm -r test` sube desde 206 con las condiciones nuevas.
+
+*Traza: medición de cobertura del 30 dic 2026 y análisis post-HU-89 del 31 dic 2026 (pedido del autor); HU-114 (estándares y script `test` de mobile); HU-108 (el generador corre al abrir la app y antes del push del ciclo de sync); la regla ⚠️ de Features.md de generación determinista e idempotente por período al abrir la app (sin scheduler en background).*
+
+### HU-117 · Seam del ciclo de sync en mobile y sus unit tests (M · enabler · Sprint 3 · máxima prioridad)
+
+**Como** autor del proyecto **quiero** que el ciclo de sync de mobile
+(`sync.ts`, HU-108) quede extraído a un módulo puro con seam inyectable y testeado **para**
+que el orden del ciclo (generador → push → pull → marca solo tras éxito) y su manejo de
+fallos queden cubiertos en cada commit sin necesidad de un backend real.
+
+El hueco está medido (dic 31 2026): el cuerpo del ciclo de `cicloSincronizacion` está
+atado a los módulos reales de la app (`storage.ts` con efectos de módulo y `Alert` de
+React Native), así que hoy no es testeable sin un seam. La extracción es mínima y el
+comportamiento del producto **no cambia**: `cicloSincronizacion` queda como wrapper delgado
+que delega con las deps reales. Este es el único cambio de código de `src/` permitido en
+la cadena de cobertura de mobile (lo autoriza el estándar de HU-114).
+
+**Criterios de aceptación**
+- [ ] Extracción del cuerpo del ciclo a un módulo puro `src/ciclo.ts` con firma
+  `ejecutarCiclo({ store, online, proveedor, alertar })` (store y online como deps
+  inyectables del contrato, proveedor de metadatos y función de alerta inyectables);
+  `cicloSincronizacion` en `sync.ts` delega con las deps reales (`store`/`online` de
+  `storage.ts`, `proveedorMetadatosLocal` y `Alert.alert`) y conserva el guard de solapamiento
+  (`cicloEnCurso`) y el no-op puro sin adapter online. Comportamiento idéntico (mismo orden
+  de pasos y mismos textos de apoyo); cero cambios de contrato de storage y cero migraciones.
+- [ ] Tests de `ejecutarCiclo` con deps falsas en memoria (store falso, online falso,
+  proveedor falso y `alertar` capturando): sin `online` → no-op puro sin tocar nada; el
+  generador de ingresos vencidos corre **antes** del push; la cola se deriva con
+  `obtenerCambiosDesde` desde la marca leída del proveedor; el pull se hace con la marca;
+  los registros traídos se guardan en el store; y la marca se actualiza **solo tras ciclo
+  exitoso** con el valor autoritativo del servidor (`ultimoCambioEn`; si es `null` se
+  conserva la marca anterior).
+- [ ] Tests de los ramos de fallo: cualquier error del ciclo → `alertar` con el mensaje del
+  error (y el texto de apoyo fijo si no es `Error`), la marca **no** se actualiza y el
+  guard de solapamiento se libera (el siguiente ciclo puede correr; el reintento llega en
+  el siguiente primer plano).
+- [ ] Umbral de cobertura por ratchet sobre `src/ciclo.ts` con el mecanismo de HU-112/
+  HU-113: flags nativos de Node en el script `test` del paquete, métrica solo líneas y
+  piso fijado con la cobertura medida tras estos tests (solo se sube, nunca baja).
+- [ ] Cero deps nuevas y cero cambios de comportamiento del producto: el seam es la única
+  mudança en `src/` y `sync.ts` queda con el mismo comportamiento visible. Los tests del
+  paquete corren en verde y el total de `pnpm -r test` sube desde 206 con las condiciones
+  nuevas. El smoke manual del camino online en dispositivo real queda pendiente del autor
+  (procedimiento en `apps/mobile/README.md`).
+
+*Traza: medición de cobertura del 30 dic 2026 y análisis post-HU-89 del 31 dic 2026 (pedido del autor); HU-114 (estándares y el único seam permitido en la cadena); HU-108 (el ciclo de sync y el adapter cliente, entregada dic 30 2026); HU-116 (el generador que el ciclo invoca antes del push); la regla ⚠️ §11.5 de Features.md (el valor autoritativo de la marca es el último cambio del servidor).*
+
+### HU-118 · Helpers de mapeo puro de `servicio-datos.ts` en web (S · enabler · Sprint 3 · máxima prioridad)
+
+**Como** autor del proyecto **quiero** que los helpers de mapeo puro de `servicio-datos.ts`
+de la web (fila → señal, etiquetas y marcas temporales) tengan unit tests con umbral
+verificable **para** que el mapeo entre el JSON del backend y las señales de la web quede
+cubierto en cada commit en vez de solo verse por el E2E del flujo dorado.
+
+El hueco está medido (dic 31 2026, `pnpm test:coverage`):
+`apps/web/src/app/servicio-datos.ts` tiene **12.42%** de cobertura (ranges sin cubrir:
+84–198, 217–218, 223–224, 228–440, 446–451, 466–512). El bloque descubierto que
+corresponde a los helpers puros es 83–199 (`textoDeFilaCuenta`,
+`textoDeFilaTarjeta`, `textoDeFilaIngresoRecurrente`, `textoDeCuentaNueva`,
+`textoDeCategoria`, `textoDeMarcaTemporal`, `esMarcaTemporal`, `textoDeSubcategoria`,
+`textoDeFilaRegistro`, `etiquetaDeInstancia`, `textoDeFecha`): son privados de módulo (no
+exportados), así que esta HU los exporta como seam de testeo (solo la palabra `export`;
+cero cambio de comportamiento). El resto de la web: `servicio-auth.ts` ya está en 100%;
+`app.ts` en 50% y su rama de UI queda fuera del estándar de HU-114 (la UI se cubre por
+Playwright, incluido el spec de auth de HU-104).
+
+**Criterios de aceptación**
+- [ ] Los helpers puros de `servicio-datos.ts` (líneas 83–199) se exportan como seam de
+   testeo (solo `export`; cero cambio de comportamiento) y se testean con `ng test`: el
+   mapeo verbatim de filas de cuenta, tarjeta, ingreso recurrente, cuenta nueva, categoría,
+   subcategoría y registro de gasto; `etiquetaDeInstancia`; `textoDeFecha`; y las marcas
+   temporales (`textoDeMarcaTemporal`/`esMarcaTemporal`).
+- [ ] El dinero ⚠️ se preserva: los mapeos nunca mezclan monedas ni sobrescriben el
+   registro original; los tests assertions de montos enteros y de la `currency` de cada
+   fila como datos que ya viene del backend.
+- [ ] Ratchet de cobertura de la web (mecanismo de HU-110): el umbral uniforme `perFile`
+   de la config `coverage` de `angular.json` (hoy `lines: 12`) se fija con el mínimo de
+   las coberturas medidas tras estos tests (solo se sube, nunca baja; el tope lo pone
+   `app.ts` en 50%, cuya rama de UI queda fuera del estándar).
+- [ ] Cero deps nuevas y cero cambios de comportamiento: la única mudança en `src/` es el
+   export de los helpers. `servicio-auth.ts` queda en 100% y `app.ts` en 50% (no se tocan).
+- [ ] `apps/web/README.md` documenta las condiciones nuevas y el umbral del ratchet.
+
+*Traza: medición de cobertura del 31 dic 2026 (pedido del autor); HU-110 (cobertura de la
+web y umbral por archivo); HU-101/HU-107 (`servicio-datos` es el camino online de la web
+contra el backend Rust); HU-114 (estándar: UI por E2E, lógica pura por unit test);
+HU-112/HU-113 (precedente del ratchet).*
+
+### HU-119 · Tests de `ServicioDatos` (señales, CRUD y fetch) en web (M · enabler · Sprint 3 · máxima prioridad)
+
+**Como** autor del proyecto **quiero** que `ServicioDatos` de la web (señales y CRUD
+contra el backend) tenga unit tests con un seam de `fetch` inyectable y umbral verificable
+**para** que el camino de datos de la web quede cubierto en cada commit sin backend real,
+en vez de solo verse por el E2E.
+
+El hueco está medido (dic 31 2026): la clase `ServicioDatos` de `servicio-datos.ts`
+(líneas 202–514; sin cubrir 217–227, 228–440, 446–451, 466–512) llama `fetch`
+directamente con `urlBase = environment.backendUrl.trim()`; el único spec existente es
+`app.spec.ts` (2 tests). La rama de error de red (`TEXTO_SIN_CONEXION`, líneas 80–81) no
+tiene cobertura.
+
+**Criterios de aceptación**
+- [ ] Seam de `fetch` inyectable en `ServicioDatos` (parámetro de constructor con default
+   el `fetch` global; cero cambio de comportamiento, cero deps nuevas): los tests usan un
+   `fetch` falso que responde con el JSON del backend (protocolo `{ mensaje }` verbatim) y
+   uno que rechaza (error de red).
+- [ ] Tests de las 6 familias (cuentas, tarjetas, ingresos recurrentes, categorías,
+   subcategorías y registros): lectura (GET + mapeo a señales), escritura (POST/PUT y
+   upsert idempotente) y borrado; LWW por `updated_at` de cada registro; multi-moneda ₡/$
+   sin mezclar (⚠️ dinero entero); scope `book_id`.
+- [ ] La rama de error de red: `TEXTO_SIN_CONEXION` verbatim y sin fallback silencioso (la
+   web es solo online: sin conexión la app lo comunica, no hay fallback).
+- [ ] Config inválida y respuesta inválida: `backendUrl` vacío/solo espacios y respuestas
+   no JSON se mapean a mensajes de apoyo (verbatim solo cuando el backend ya tiene el
+   mensaje verbatim).
+- [ ] Ratchet de cobertura de la web (mecanismo de HU-110): el umbral uniforme `perFile`
+   se sube al mínimo de las coberturas medidas tras estos tests (solo se sube; el tope lo
+   pone `app.ts` en 50%).
+- [ ] Cero deps nuevas y cero cambios de comportamiento: el seam es la única mudança en
+   `src/` de esta HU. La suite de web y `pnpm -r test` quedan en verde.
+
+*Traza: medición de cobertura del 31 dic 2026 (pedido del autor); HU-118 (los helpers
+puros del mismo archivo, first en la cadena web); HU-101/HU-107 (el camino de la web
+contra el backend Rust, cero cambios de protocolo); HU-110 (cobertura/umbral); HU-104 (el
+E2E cubre la UI; esta HU cubre el servicio de datos).*
+
+### HU-120 · Ramas de error de la API del backend Rust (M · enabler · Sprint 3 · máxima prioridad)
+
+**Como** autor del proyecto **quiero** que las ramas de error del backend (400/404/405 y
+el `{ mensaje }` verbatim) tengan tests **para** que el contrato AC1 de HU-107 (el backend
+espeja al relay ruta por ruta y mensaje por mensaje) quede enforceado en cada commit en
+vez de solo estar cubierto por el camino feliz.
+
+El hueco está medido (dic 31 2026, `cargo llvm-cov` con `sd-backend-dev` levantada):
+`backend/src/api.rs` está en **75.90%**. Las ramas sin cubrir, con sus mensajes verbatim:
+70 (`"/ultimo-cambio" solo admite GET.`, 405), 98–101 (`"/registros" con POST necesita
+una lista de registros.`, 400), 106–107 (`"/registros" solo admite GET y POST.`, 405),
+121–125 (`"/registros/<id>" solo admite PUT y DELETE.`, 405), 131–141 (`La ruta "{ruta}"
+no existe en el relay.`, 404), 155–159 y 166–170 (`"{ruta}" solo admite GET y POST.` /
+`"{ruta}" no admite el método {method}.`, 405), 175 (`El cuerpo de la petición no es JSON
+válido.`, 400), 186–189 (`El cuerpo de "{ruta}" debe ser un objeto JSON.`, 400),
+208–215 (`La petición necesita el parámetro "libroId".`, 400), 228–237 (`El parámetro
+"desde" necesita un número.` / `…un número válido.`, 400) y 246–252 (`La petición necesita
+el id en la ruta "{prefijo}<id>".` / `El id de la ruta no está correctamente codificado.`,
+400).
+
+**Criterios de aceptación**
+- [ ] Tests de cada rama enumerada vía reqwest contra el servidor real en puerto efímero
+   (mismo patrón que la suite de conformidad de 20 condiciones): status y `{ mensaje }`
+   verbatim, con cero drift de los mensajes del relay (AC1 de HU-107).
+- [ ] Los OPTIONS 204 de las familias y la ausencia de `Authorization` en modo anónimo
+   (`user_id = null`, HU-108) siguen cubiertos; la suite queda en verde y `cargo test`
+   sube desde 37.
+- [ ] Caveats documentados, no perseguidos: los `unreachable!()` de api.rs (268, 303, 319)
+   son inalcanzables por construcción (el dispatcher solo enruta las familias registradas).
+   Cero cambios de código del servidor.
+- [ ] El umbral de HU-111 (`--fail-under-file-lines 62`) no se baja; api.rs sube desde
+   75.90% y el alzamiento se hace en HU-122 (piso único para todo el backend).
+
+*Traza: medición de cobertura del 31 dic 2026 (pedido del autor); HU-105/HU-109 (el
+backend Rust y su seam); HU-107 (AC1: cero cambios de protocolo, mensajes verbatim);
+HU-111 (umbral de cobertura del backend); HU-106/HU-108 (modo anónimo).*
+
+### HU-121 · Borrar código muerto del backend Rust (S · enabler · Sprint 3 · máxima prioridad)
+
+**Como** autor del proyecto **quiero** que el código muerto del backend (cero call sites)
+se borre y se verifique **para** que la cobertura de los archivos afectados deje de estar
+capada por código inalcanzable, en vez de testear código muerto en su sitio.
+
+El hueco está medido (dic 31 2026): `backend/src/errores.rs` está en **62.50%** (sin
+cubrir 19–21: `impl From<serde_json::Error> for ErrorPeticion` y 38–40: `cuerpo_error`) y
+`backend/src/modelos.rs` en **94.69%** (sin cubrir 78–83: el `impl Deserialize` manual de
+`EnteroSeguro`, líneas 77–84). Confirmado por grep y por cobertura: cero call sites de los
+tres (todo error de serde_json en api.rs usa `.map_err` explícito con `ErrorPeticion::nueva`
+y los macros `entero_con_campo!`/`entero_opcional!` llaman `es_entero_seguro` directo).
+Decisión del autor (dic 31 2026): borrar y verificar con `cargo test`; si algo se rompe,
+recuperar el código y testearlo — no se testea código muerto en su sitio.
+
+**Criterios de aceptación**
+- [ ] Borrar `cuerpo_error` (errores.rs 38–40) y el `impl Deserialize` manual de
+   `EnteroSeguro` (modelos.rs 77–84).
+- [ ] Borrar también `impl From<serde_json::Error> for ErrorPeticion` (errores.rs 18–22)
+   — **hallazgo nuevo, pendiente de aprobación del autor**: va más allá de los dos ítems
+   ya decididos, pero es la misma decisión (código muerto, cero call sites) y
+   `errores.rs` en 62.50% es el piso que fija el gate de HU-111, así que queda capado
+   mientras viva este impl muerto. Si el autor lo rechaza, el ítem sale de alcance y la HU
+   queda en los dos ítems de arriba.
+- [ ] `cargo test` en `backend/` queda en verde (37/37) y `cargo llvm-cov` sube:
+   errores.rs y modelos.rs pierden sus líneas muertas (errores.rs sube desde 62.50%,
+   modelos.rs desde 94.69%); el piso de HU-111 (62) no se baja.
+- [ ] Cero cambios de protocolo: el `{ mensaje }` verbatim no se toca (cero call sites =
+   cero cambio de comportamiento observable). Evidencia por grep de cero call sites antes
+   y después del borrado.
+- [ ] Si `cargo test` o `cargo llvm-cov` se rompe: recuperar el código borrado y
+   testearlo (decisión del autor); la evidencia rojo/verde queda documentada.
+
+*Traza: medición de cobertura del 31 dic 2026 (pedido del autor) y la decisión del autor
+sobre código muerto (dic 31 2026); HU-111 (gate de cobertura del backend, piso 62);
+HU-105/HU-109 (el backend y su seam); HU-107 (AC1: protocolo verbatim).*
+
+### HU-122 · Huecos de la cola del backend y alza del umbral de HU-111 (S · enabler · Sprint 3 · máxima prioridad)
+
+**Como** autor del proyecto **quiero** que la cola testeable de la cobertura del backend
+(firma, factory del adapter postgres y resolver) quede cubierta y que el umbral de HU-111
+se alce **para** que el gate deje de ser un piso lejos de la realidad y crezca en cada
+commit.
+
+El hueco está medido (dic 31 2026): `identidad.rs` **97.30%** (20 testeable: header no
+UTF-8 → 401 con `MENSAJE_FIRMA` verbatim; 29 y 37 inalcanzables),
+`adapters/postgres.rs` **94.64%** (731–747: los mensajes de ayuda del `.env` de la
+factory — `POSTGRES_URL` ausente, fallo de conexión, esquema y versión) y `registro.rs`
+**89.83%** (74: la ruta de fallo de la factory de `resolver`; 18–22: la rama
+multi-adapter de `lista_de_nombres`, inalcanzable mientras solo esté registrado
+`postgres`). TOTAL 88.80%; el piso de HU-111 es 62.
+
+**Criterios de aceptación**
+- [ ] Test de la línea 20 de `identidad.rs`: `HeaderValue::from_bytes(&[0xFF])` (byte
+   válido de header, UTF-8 inválido) → 401 con `MENSAJE_FIRMA` verbatim.
+- [ ] Test de la factory de `adapters/postgres.rs` (727–749): `POSTGRES_URL` ausente
+   (731–733) y fallo de conexión (737–739) mapean los mensajes de ayuda del `.env`
+   verbatim. El mecanismo de manipulación de env es process-wide (en edition 2024
+   `set_var` es `unsafe`), así que se decide en la implementación (seam de función pura
+   que recibe la URL, proceso aislado o `unsafe` documentado con serialización) y se
+   documenta.
+- [ ] Test de la ruta de fallo de la factory de `registro.rs` (74) con el mismo mecanismo
+   (la factory de postgres falla → `resolver` devuelve Err con el mensaje de ayuda).
+- [ ] Caveats documentados, no perseguidos: registro.rs 18–22 (inalcanzable mientras solo
+   esté registrado `postgres`), identidad.rs 29/37 (defensivos, inalcanzables),
+   postgres.rs 742/745–747 (fallo de esquema/versión, si no se pueden provocar sin
+   corromper la DB de desarrollo — se decide en la implementación) y los `unreachable!()`
+   de api.rs (268, 303, 319).
+- [ ] Alzar el umbral de HU-111: el paso 10 de `lefthook.yml` sube
+   `--fail-under-file-lines` desde 62 al piso de la cobertura medida tras estos tests y
+   HU-121 (solo se sube, nunca baja); el alzamiento se verifica por mutación con evidencia
+   rojo/verde y restauración.
+- [ ] `cargo test` queda en verde y sube desde 37; cero cambios de comportamiento del
+   producto.
+
+*Traza: medición de cobertura del 31 dic 2026 (pedido del autor); HU-111 (gate de
+cobertura del backend, piso 62); HU-121 (el borrado de código muerto sube errores.rs y
+modelos.rs); HU-109 (seam de adapter de DB y resolver); HU-105 (el backend y su `.env`).*
+
+### HU-123 · Ramas de validación de dinero y fecha en el dominio (S · enabler · Sprint 3 · máxima prioridad)
+
+**Como** autor del proyecto **quiero** que las ramas de validación de `gastos.ts` e
+`ingresos.ts` del dominio (throws con mensajes de apoyo verbatim y la rama `Date`) tengan
+unit tests con umbral verificable **para** que las reglas ⚠️ del dinero queden enforceadas
+en cada commit en vez de solo por el camino feliz.
+
+El hueco está medido (dic 31 2026, cobertura nativa de Node): `packages/domain/src/gastos.ts`
+está en **94.44%** (sin cubrir 44–47: la rama de objeto `Date` de `aMedianocheUtc` y
+58–59: el throw de `actualizadoEn debe ser un entero seguro`) y `ingresos.ts` en
+**96.65%** (sin cubrir 51: el retorno de objeto `Date`, 66–67: el throw de `diasEnMes` —
+**inalcanzable desde la API pública**, pues `descomponer` siempre genera un mes válido —
+y 120–121 y 124–125: los throws de id/cuentaId vacíos de `crearIngresoRecurrente`). El
+resto del dominio (money, cuentas, tarjetas) ya está en 100%.
+
+**Criterios de aceptación**
+- [ ] Tests de la rama `Date` de `gastos.ts` (44–47) e `ingresos.ts` (51): input de objeto
+   `Date` se convierte a enteros de milisegundos UTC de medianoche (mismo instante,
+   comportamiento verbatim).
+- [ ] Tests de los throws verbatim: `actualizadoEn debe ser un entero seguro` (gastos.ts
+   58–59) y `El ingreso recurrente debe tener un id no vacío` / `El ingreso recurrente
+   debe estar asignado a una cuenta con id no vacío` (ingresos.ts 120–121, 124–125).
+- [ ] Las reglas ⚠️ del dinero se preservan: los tests agregan condiciones a la suite
+   existente, no la sustituyen (la suite verificada por mutación queda intacta); cero
+   cambios de código del dominio.
+- [ ] Caveat documentado, no perseguido: ingresos.ts 66–67 (`diasEnMes` es inalcanzable
+   desde la API pública).
+- [ ] Ratchet de cobertura del dominio (mecanismo de HU-112/HU-113): flags en el script
+   `test` de `packages/domain` (`--experimental-test-coverage
+   --test-coverage-include='src/gastos.ts' --test-coverage-include='src/ingresos.ts'
+   --test-coverage-lines=<piso>`), métrica solo líneas y piso fijado con la cobertura
+   medida tras estos tests (solo se sube, nunca baja).
+- [ ] `pnpm -r test` queda en verde y sube desde 206 con las condiciones nuevas.
+
+*Traza: medición de cobertura del 31 dic 2026 (pedido del autor); HU-02 (las reglas ⚠️
+del dinero y la suite verificada por mutación); HU-06 (runner nativo de Node sobre `.ts`,
+cero deps de test); HU-112/HU-113 (mecanismo del ratchet).*
+
+### HU-124 · Huecos del registry y del adapter SQLite (S · enabler · Sprint 3 · máxima prioridad)
+
+**Como** autor del proyecto **quiero** que los últimos huecos de storage (el throw de
+sección no-objeto de `registry.ts` y el `cierra()` de `node-driver.ts`) tengan unit tests
+con umbral verificable **para** que el contrato de storage quede enforceado en cada commit
+en vez de solo por el camino feliz.
+
+El hueco está medido (dic 31 2026, cobertura nativa de Node): `packages/storage/src/registry.ts`
+está en **96.40%** (sin cubrir 37–40: el throw de la rama no-objeto de `validarSeccion`:
+`La sección "${nombreSeccion}" de storage.config.json debe ser un objeto con la clave
+"adapter".`) y `packages/storage/adapters/sqlite/src/node-driver.ts` en **95.65%** (línea
+16: `cierra()` → `baseDatos.close()`). `sqlite.ts` ya está en 100%. El 58.08% de
+`dist/conformance-tests.js` es un artefacto de medición (archivo buildido consumido de
+`dist/`) y queda fuera de alcance.
+
+**Criterios de aceptación**
+- [ ] Test de `validarSeccion` de registry.ts (37–40): config con una sección no-objeto
+   (`local` o `online` como string/número) → throw verbatim.
+- [ ] Test de `cierra()` de node-driver.ts (15–16): abrir una DB en memoria con el driver
+   `node:sqlite`, `cierra()` y asertar el cierre (las operaciones posteriores fallan).
+- [ ] Ratchet por paquete (mecanismo de HU-112/HU-113, dos alcances): flags en el script
+   `test` de `packages/storage` (include `src/registry.ts`) y en
+   `packages/storage/adapters/sqlite` (include `src/node-driver.ts`), métrica solo líneas
+   y cada piso fijado con la cobertura medida tras estos tests (solo se sube, nunca baja).
+- [ ] Cero cambios de los contratos de dominio/storage/conformidad y cero migraciones:
+   solo tests y flags. La suite de conformidad (11 condiciones de LocalStore y la online)
+   queda intacta.
+- [ ] `pnpm -r test` queda en verde y sube desde 206 con las condiciones nuevas.
+
+*Traza: medición de cobertura del 31 dic 2026 (pedido del autor); HU-05 (registry y
+config sin secretos); HU-04 (adapter SQLite y suite de conformidad); HU-06 (runner nativo
+de Node sobre `.ts`); HU-112/HU-113 (mecanismo del ratchet).*
+
 ---
 
 ## Verificación de cobertura (paso 6 de la skill)
@@ -2654,6 +3088,8 @@ INVEST (la otra mitad es HU-112, el adapter de auth Supabase).
 | Decisión del autor (dic 2026): la web de cuentas era en memoria (transicional) y el camino online se rediseñó — backend tonto en Rust con API HTTP como defecto (las apps hablan con el API y no tocan la DB; los adapters de driver `mongo`/`mssql` quedan diferidos como conexión directa self-hosted futura con sus caveats) | HU-101 (persistencia de la web, entregada dic 2026 con la decisión C del autor: el adapter `postgres` + el relay delgado `services/relay/` fueron el camino online en su momento) + el split del backend Rust en HU-105 y HU-109 a HU-108 (Sprint 3 con máxima prioridad por pedido del autor): HU-105 (backend tonto sin auth, entregada), HU-109 (seam de adapter de DB en Rust + selección por config propio del backend, al frente de la cadena por pedido del autor dic 27 2026, entregada), HU-106 (auth Supabase, entregada), HU-107 (corte de la web y jubilación del relay, entregada dic 28 2026) y HU-108 (mobile online opcional, cierra la AC6 de HU-101, entregada dic 30 2026). La UI de cuentas de la web ya persiste vía el backend Rust y su README lo documenta |
 | Pedido del autor (dic 2026): expandir el E2E de web con los flujos de É1 sin cobertura (ingresos, corrección de gastos, comercio, cuentas, categorías, monedas y tasa) y el flujo de auth contra el stack local | HU-104 (Sprint 2). Al entregarse verificaba el comportamiento de la UI en memoria; desde la persistencia de HU-101 (dic 2026; desde HU-107, entregada dic 28 2026, el camino es el backend Rust) los specs corren contra la DB real del harness (el `globalSetup` levanta Postgres, el backend y el stack local de Supabase de forma idempotente), y la verificación del saldo contra la persistencia real es HU-102 (desbloqueada con la persistencia). El banner offline queda fuera de alcance (Modo Pareja es futuro) |
 | Pedido del autor (dic 30 2026): tras medir la cobertura de unit tests por paquete, cerrar los puntos débiles con enablers medibles y con umbral que falle el gate | HU-110 (cobertura de la web con `@vitest/coverage-v8` 5.1.2 + umbral por archivo), HU-111 (cobertura del backend Rust con `cargo-llvm-cov` + umbral por módulo), HU-112 (cobertura del adapter de auth Supabase, 55.97% → umbral; traza a HU-07/HU-08 y HU-94) y HU-113 (cobertura del adapter cliente HTTP del backend, 82.18% → umbral; traza a HU-108; ✅ entregada dic 31 2026 con piso 100 medido tras los 15 tests nuevos y gate verificado por mutación) — enablers del Sprint 3 con máxima prioridad que se ejecutan primero; cero cambios de comportamiento del producto y los umbrales se fijan con la cobertura medida (solo se suben) |
+| Pedido del autor (dic 31 2026): cerrar el hueco de unit tests de mobile (0% medido tras HU-89) con estándares definidos ahora y sin deuda técnica | HU-114 (estándares de unit tests de mobile: solo lógica pura, cero deps de test, UI por E2E y ratchet HU-112/HU-113), HU-115 (tests de `dinero.ts` y `fechas.ts`), HU-116 (tests del generador de ingresos vencidos) y HU-117 (seam del ciclo de sync `src/ciclo.ts` + sus tests) — enablers del Sprint 3 con máxima prioridad; HU-114 va primera y el resto en cualquier orden; cero cambios de comportamiento del producto salvo el seam de HU-117 |
+| Pedido del autor (dic 31 2026): tras medir la cobertura por paquete, cerrar los huecos que queden fuera de mobile con enablers medibles y umbrales que fallen el gate | HU-118 (helpers de mapeo puro de `servicio-datos` en web), HU-119 (`ServicioDatos` con seam de fetch), HU-120 (ramas de error de la API del backend Rust), HU-121 (código muerto del backend), HU-122 (cola del backend y alza del piso de HU-111), HU-123 (ramas de validación de dinero/fecha en el dominio) y HU-124 (registry y adapter SQLite) — enablers del Sprint 3 con máxima prioridad; HU-118 va primera en la cadena web y HU-121 antes que HU-122; cero cambios de comportamiento del producto salvo seams y umbrales |
 
 ### Reglas ⚠️ → criterios de aceptación
 

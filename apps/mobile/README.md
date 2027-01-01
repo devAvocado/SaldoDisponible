@@ -70,6 +70,10 @@ el Modo Pareja (UI por zonas, avisos de conflicto) es futuro (HU-76+).
 - `src/ui/` — primitivas de diseño propias (HU-96): `Pantalla`, `Titulo`, `Texto`,
   `Aviso`, `Formulario`, `CampoTexto` y `Boton` (primario/secundario) estilizadas desde
   los tokens de `@saldo-disponible/design-tokens`, sin kit externo de componentes.
+  `Pantalla` es un `ScrollView` con `keyboardShouldPersistTaps="handled"`: todas las
+  pantallas scrollean (el formulario de gasto desborda en pantallas físicas pequeñas y
+  sin scroll sus campos de abajo no son alcanzables) y con el teclado abierto los
+  botones sí reciben el tap en vez de ser absorbidos por el scroll.
   `tema.ts` (`useTema()`, nombre de hook para la regla de lint de React) resuelve
   el tema con `useColorScheme()` de `react-native`:
   la app sigue el tema del sistema (`userInterfaceStyle: "automatic"` en `app.json`) y
@@ -139,6 +143,13 @@ el Modo Pareja (UI por zonas, avisos de conflicto) es futuro (HU-76+).
   `dist/` ignorado; deps exactas en `devDependencies`. Corre con
   `npx expo lint` (script `pnpm lint`), parte del gate de mobile junto con el
   typecheck.
+- `.maestro/flujo-dorado.yaml` — el flujo E2E de Android con Maestro (HU-89):
+  replica el flujo dorado de É1 (cuenta con saldo inicial → gasto con comercio →
+  la home refleja el saldo inicial de la cuenta creada y la pantalla de gastos
+  muestra la sección «Por comercio» y el historial). Los campos y el botón de
+  abajo de la pantalla se alcanzan con `hideKeyboard` + `scrollUntilVisible` +
+  `tapOn`. Ver la sección «E2E de Android con Maestro» abajo para prerequisitos
+  y comandos.
 - `app.json`, `tsconfig.json`, `package.json` — configuración de Expo: entry
   `expo-router/entry`, `scheme: "mobile"`, `typedRoutes` y el alias `@/*` →
   `./src/*`.
@@ -189,7 +200,10 @@ el Modo Pareja (UI por zonas, avisos de conflicto) es futuro (HU-76+).
   config plugin añadido a `app.json` por el instalador). En **Expo Go** el
   diálogo nativo no se puede estilizar con la línea gráfica de la app; el
   estilizado se difiere a un dev build con el plugin del paquete (opción
-  documentada, no implementada).
+  documentada, no implementada). El `onValueChange` está estabilizado con
+  `useCallback` (igual que en `gasto.tsx`): el componente headless de Android
+  reabre el diálogo cuando sus deps cambian, y una identidad inline en el
+  callback lo volvía a abrir en cada render.
 
 ## Probar auth en dispositivo real con el stack local
 
@@ -248,6 +262,86 @@ Supabase de la sección anterior, misma solución):
   sobreescritura.
 - Smoke negativo (AC1): sin `EXPO_PUBLIC_BACKEND_URL` en el `.env` de mobile la
   app corre 100% offline sin crashear y el ciclo de sync es un no-op puro.
+
+## E2E de Android con Maestro (HU-89)
+
+El flujo dorado de mobile vive en `.maestro/flujo-dorado.yaml` y corre con el
+comando del monorepo `pnpm test:android` desde la raíz. Ese comando es el
+asistente `scripts/e2e-android.mjs`: si el puerto 8081 ya tiene un servidor de
+desarrollo escuchando lo reutiliza y si no lo levanta con `npx expo start`
+(espera hasta que el puerto responda, con timeout de 90 segundos), monta el
+puente USB (`adb reverse tcp:8081 tcp:8081`) para cada dispositivo conectado,
+resetea los datos de la app del dispositivo (`pm clear` del `appId` de
+`app.json`) para que el SQLite local no acumule cuentas entre corridas, corre
+`maestro test .maestro` y detiene el servidor solo si él lo había levantado. El puente USB es necesario porque el dev build corre en
+`localhost:8081` del teléfono: sin él ese localhost no llega a Metro de la
+máquina y el teléfono muestra «no puede cargar el script» / «Unable to load
+script» aunque el servidor esté corriendo. Si el servidor no puede levantarse
+(el proceso de Expo muere o el puerto no responde en el timeout), el asistente
+falla con un error explícito que incluye las últimas líneas de su salida. Es el
+paso 9 del gate pre-commit (`lefthook.yml`): **sin emulador Android el commit
+falla** (AC5 de HU-89); la única salida para casos urgentes es el escape hatch
+de git `git commit --no-verify`.
+
+Prerequisitos (todos en la máquina desde donde se corre el flow o se commitea):
+
+1. **Maestro con el script oficial** de instalación:
+   `curl -fsSL https://get.maestro.mobile.dev | bash` (requiere Java 11+). El
+   paquete npm `maestro` es otro proyecto y **no se usa**. El instalador deja el
+   binario en `~/.maestro/bin`: ese PATH debe estar en el shell desde donde se
+   corre el flow o se commitea (si el hook dice `command not found`, añadir la
+   línea al perfil del shell, p. ej. `export PATH="$HOME/.maestro/bin:$PATH"`).
+2. **Android SDK + emulador** (Android Studio o SDK standalone con un AVD
+   creado); el flow corre contra el emulador por defecto o un dispositivo físico
+   con debugging USB activo.
+3. **Dev build instalado**: `npx expo run:android` desde `apps/mobile`
+   (Continuous Native Generation; el `appId` del flow es `com.devavocado.mobile`,
+   fijado en `android.package` de `app.json` — ese mismo campo lee el asistente
+   para resetear los datos). El SQLite del emulador persiste entre corridas,
+   pero el asistente lo resetea con `pm clear` antes de cada una: cada run
+   arranca con la app vacía y no se acumulan cuentas duplicadas en el
+   dispositivo.
+
+El servidor de desarrollo y el puente USB ya no son prerequisitos manuales:
+el asistente levanta y detiene el servidor solo si él lo levantó (si ya había
+uno en el puerto 8081, lo reutiliza y no lo toca) y monta el `adb reverse` por
+su cuenta. El caveat que el asistente **no** resuelve: si el teléfono se
+conecta por Wi-Fi (sin USB) el dev build usa la IP de la máquina y si esa IP
+cambió por DHCP el teléfono no reconecta aunque el servidor corra — la ruta
+USB con el puente es la que queda blindada contra el cambio de IP. Para el
+puente hace falta `adb` en el PATH (`$ANDROID_HOME/platform-tools`); sin él el
+asistente avisa y continua.
+
+El flow usa strings únicos creados por él mismo («Cuenta E2E Dorado», «Super E2E
+Dorado») y asserta por visibilidad de texto, **nunca totales exactos** (cero
+lógica de negocio en los specs, misma regla que los specs de web). Con el
+`pm clear` de cada corrida la home arranca vacía y el botón «Nueva cuenta»
+queda a la vista desde el primer run; sin el reset, la lista de cuentas
+acumulada entre corridas empuja el botón fuera de la pantalla y el `tapOn` de
+Maestro (que no scrollea) falla. Los inputs se apuntan con el `accessibilityLabel` del
+placeholder de `CampoTexto` en `src/ui/primitivas.tsx`: el placeholder de React
+Native es un hint, no texto visible, y el selector `text` de Maestro no lo
+matchea. El date picker nativo del gasto abre solo al montar el formulario y el
+paso `CANCELAR` del flow lo cierra y se queda cerrado: su callback está
+estabilizado con `useCallback` en `gasto.tsx` e `ingreso.tsx` — con una
+identidad inline el `useEffect` del componente headless de
+`@react-native-community/datetimepicker` volvía a abrir el diálogo en cada
+render y tapaba el formulario. El picker usa `onValueChange` y no el
+`onChange` deprecated: el warning de deprecación montaba el banner de
+dev-tools «Open debugger to view warnings» solapado sobre «Guardar gasto» en
+pantallas físicas y el banner absorbía el `tapOn` del flow, así que el gasto
+no se guardaba y el assert de «Por comercio» fallaba.
+
+En pantallas físicas pequeñas el formulario de gasto desborda la pantalla: el
+campo de comercio y el botón «Guardar gasto» quedan abajo de la pantalla y sin
+scroll no entran en la jerarquía de accesibilidad. El flow los alcanza con
+`hideKeyboard` (cierra el teclado abierto por el input anterior, en Android es
+el evento back estándar y no navega) + `scrollUntilVisible` + `tapOn`: el
+`tapOn` de Maestro no scrollea solo y en contenedores scrolleables puede «exitar
+sin tap en nada». El `ScrollView` de `Pantalla` con
+`keyboardShouldPersistTaps="handled"` es lo que hace que el botón sí reciba el
+tap con el teclado abierto (el default `never` lo absorbe el scroll y cierra el
+teclado sin disparar el botón).
 
 ## Contrato / interfaz pública
 

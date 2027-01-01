@@ -9,6 +9,10 @@
     "test:integration": "pnpm --filter @saldo-disponible/integration-tests test:integration",
     "test:ui": "pnpm --filter web test:e2e",
     "test:coverage": "pnpm --filter web test:coverage",
+    "test:android": "node scripts/e2e-android.mjs",
     "check:secretos": "node scripts/check-secretos.mjs"
+  },
+  "devDependencies": {
+    "lefthook": "2.3.3"
   }
 }

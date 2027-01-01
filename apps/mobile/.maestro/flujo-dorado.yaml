@@ -1,0 +1,30 @@
+appId: com.devavocado.mobile
+---
+- launchApp
+- tapOn: "Nueva cuenta"
+- tapOn: "Nombre de la cuenta"
+- inputText: "Cuenta E2E Dorado"
+- tapOn: "Saldo inicial en colones"
+- inputText: "500000"
+- tapOn: "Guardar cuenta"
+- assertVisible: "Cuenta E2E Dorado"
+- assertVisible: "Saldo inicial: ₡500000"
+- tapOn: "Gastos"
+- tapOn: "Nuevo gasto"
+- tapOn: "CANCELAR"
+- tapOn: "Cuenta E2E Dorado"
+- tapOn: "Comestible"
+- tapOn: "Monto en colones"
+- inputText: "15000"
+- hideKeyboard
+- scrollUntilVisible:
+    element: "Comercio o establecimiento \\(opcional\\)"
+- tapOn: "Comercio o establecimiento \\(opcional\\)"
+- inputText: "Super E2E Dorado"
+- hideKeyboard
+- scrollUntilVisible:
+    element: "Guardar gasto"
+- tapOn: "Guardar gasto"
+- assertVisible: "Por comercio"
+- assertVisible: "Ver compras de Super E2E Dorado"
+- assertVisible: "Cuenta E2E Dorado · ₡15000"

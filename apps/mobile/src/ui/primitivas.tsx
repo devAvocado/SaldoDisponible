@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Pressable, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import {
   ESPACIADO,
   FUENTE_MOVIL,
@@ -12,16 +12,14 @@ import { useTema } from './tema';
 export function Pantalla({ children }: { children: ReactNode }) {
   const t = useTema();
   return (
-    <View
-      style={{
-        flex: 1,
-        backgroundColor: t.superficie,
-        padding: ESPACIADO.xl,
-        gap: ESPACIADO.md,
-      }}
+    <ScrollView
+      style={{ flex: 1, backgroundColor: t.superficie }}
+      keyboardShouldPersistTaps="handled"
     >
-      {children}
-    </View>
+      <View style={{ padding: ESPACIADO.xl, gap: ESPACIADO.md }}>
+        {children}
+      </View>
+    </ScrollView>
   );
 }
 
@@ -96,6 +94,7 @@ export function CampoTexto({
   return (
     <TextInput
       placeholder={placeholder}
+      accessibilityLabel={placeholder}
       value={value}
       onChangeText={onChangeText}
       secureTextEntry={secureTextEntry}

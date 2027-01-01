@@ -57,10 +57,13 @@ del dominio sean correctas (eso lo hacen los tests de `packages/domain`).
   `OnlineAdapter` del lado TS **corrida literalmente contra el backend real**
   vía el adapter cliente HTTP de TS
   (`@saldo-disponible/storage-adapter-backend`, corte 2): levanta
-  `postgres:17-alpine` en un contenedor efímero (puerto 5434, libre del 5433 de
-  la suite PG), compila el backend con `cargo build` y hace spawn de
-  `backend/target/debug/backend` con su config propio (puerto 3005 y secreto
-  `SUPABASE_JWT_SECRET` de pruebas). Corre las **20 condiciones** de
+  `postgres:17-alpine` en un contenedor efímero con **puerto de host dinámico**
+  (`127.0.0.1:0` y lectura del puerto asignado con `docker port`), compila el
+  backend con `cargo build` y hace spawn de `backend/target/debug/backend` con
+  su config propio (puerto 3005 y secreto `SUPABASE_JWT_SECRET` de pruebas).
+  El puerto dinámico existe porque `sd-backend-dev` (DB de desarrollo, puerto
+  5434) lo exige levantado el paso `coverage-backend` del gate y un puerto
+  fijo colisionaría con él de forma determinista. Corre las **20 condiciones** de
   `conformidadOnlineAdapter` más las 8 del camino HTTP:
   1. Round-trip exacto de montos mayores a 2³¹ por push y pull del camino HTTP
      (₡ 5 000 000 000 y $ 3 000 000 000 sobreviven el camino
@@ -98,8 +101,21 @@ del dominio sean correctas (eso lo hacen los tests de `packages/domain`).
   de correr (mismo mensaje de apoyo si falta). Los contenedores son efímeros y
   se borran al terminar (teardown en el `after` del runner): cada corrida
   arranca con una DB fresh, como el contrato exige.
+- La readiness del contenedor PG se verifica por el camino real que usa el
+  adapter: un handshake completo desde el host al puerto publicado (conectar +
+  `SELECT 1`) con reintento cada 500 ms y límite de 90 s, en las dos suites con
+  DB (`pg.test.ts` y `backend-http.test.ts`). No se usa `pg_isready` dentro del
+  contenedor como señal única: el entrypoint de la imagen levanta un servidor
+  temporal solo por socket durante la inicialización y ese check responde antes
+  de que el puerto del host acepte conexiones reales — la ventana cortaba las
+  conexiones con «Connection terminated unexpectedly» bajo la carga del gate
+  (los 3 archivos de test corren en paralelo con `node --test`).
 - Las suites usan puertos libres del stack de Supabase local (54321/54323): la
-  PG usa **5433** y la del backend **5434** (DB) + **3005** (HTTP del backend).
+  PG usa **5433** y la del backend un puerto de host **dinámico** (DB: Docker
+  asigna un puerto libre con `127.0.0.1:0` y el test lo lee con `docker port`)
+  + **3005** (HTTP del backend). El puerto dinámico de la suite del backend
+  evita la colisión determinista con `sd-backend-dev` (5434), que el gate exige
+  levantada para su paso `coverage-backend`.
   Conecta con `usuarioId = null` (el caso normal del contrato: sin
   autenticación, toda la DB es de esa misma persona); el JWT de la suite del
   backend lo mintea el propio test con el secreto de pruebas (sin stack

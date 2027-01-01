@@ -1,0 +1,23 @@
+pre-commit:
+  parallel: false
+  commands:
+    build:
+      run: pnpm -r build
+    test-rapido:
+      run: pnpm -r test
+    coverage-web:
+      run: pnpm test:coverage
+    secretos:
+      run: pnpm check:secretos
+    lint-mobile:
+      run: cd apps/mobile && npx expo lint
+    typecheck-mobile:
+      run: cd apps/mobile && npx tsc --noEmit
+    integration:
+      run: pnpm test:integration
+    e2e-web:
+      run: pnpm test:ui
+    e2e-android:
+      run: pnpm test:android
+    coverage-backend:
+      run: cd backend && cargo llvm-cov --fail-under-file-lines 62 --ignore-filename-regex 'main\.rs'
