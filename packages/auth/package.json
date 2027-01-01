@@ -14,7 +14,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "node --test test/*.test.ts"
+    "test": "node --test --experimental-test-module-mocks --experimental-test-coverage --test-coverage-include='src/adaptador-supabase.ts' --test-coverage-lines=100 test/*.test.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.120.1"

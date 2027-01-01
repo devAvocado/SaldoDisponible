@@ -2468,13 +2468,39 @@ instalada en la máquina del autor y el crate no la configura; los 56 tests exis
 ningún comando reporta qué porcentaje cubren.
 
 **Criterios de aceptación**
-- [ ] Herramienta de coverage del backend instalada y documentada (`cargo-llvm-cov` con su prerequisite `rustup component add llvm-tools`, o el equivalente que prefiera el autor al implementar): prerequisito de máquina, **no** dep del crate.
-- [ ] Comando de coverage del backend configurado con **umbral mínimo por módulo** sobre los fuentes de `backend/src/`; el umbral inicial se fija con la cobertura actual medida y solo se sube cuando suban los tests (nunca al revés).
-- [ ] El comando de coverage **falla (exit ≠ 0)** si algún módulo de `backend/src/` queda por debajo del umbral (verificado por mutación: romper un test deja rojo el gate).
-- [ ] Cero cambios de código del servidor y cero cambios de comportamiento del producto: solo toolchain de medición y config del crate. El gate del backend (`cargo build`/`cargo test` en la carpeta, fuera de los gates de `pnpm -r`) se extiende con el comando de coverage documentado; los 56 tests de `cargo test` siguen en verde sin cambiar los mensajes.
-- [ ] `backend/README.md` documenta el comando de coverage, su prerequisite y el umbral vigente.
+- [x] Herramienta de coverage del backend instalada y documentada (`cargo-llvm-cov` con su prerequisite `rustup component add llvm-tools`, o el equivalente que prefiera el autor al implementar): prerequisito de máquina, **no** dep del crate. *Instalada la 0.9.4 (≥ 0.8.6 por el flag nativo `--fail-under-file-lines`); cero cambios en `Cargo.toml` y cero deps del crate.*
+- [x] Comando de coverage del backend configurado con **umbral mínimo por módulo** sobre los fuentes de `backend/src/`; el umbral inicial se fija con la cobertura actual medida y solo se sube cuando suban los tests (nunca al revés). *Mecanismo: flag nativo `--fail-under-file-lines 62` — un solo piso ratchet, sin script extra (decisión del plan); piso = mínimo medido entre los módulos del lib redondeado hacia abajo (`errores.rs` 62.50%, medido dic 30 2026 con los 56 tests y la DB encendida); `main.rs` excluido del gate por decisión del autor (`--ignore-filename-regex 'main\.rs'`; el flag no es inocuo: `main.rs` sí aparece en el reporte en 0% — el pegamento de arranque no lo ejercitan los tests).*
+- [x] El comando de coverage **falla (exit ≠ 0)** si algún módulo de `backend/src/` queda por debajo del umbral (verificado por mutación: romper un test deja rojo el gate). *Mutación: `#[ignore]` sobre `condicion_14` (el único test que ejerce el camino 500 de sqlx, el módulo del piso) → `errores.rs` 43.75% < 62 → exit 1; restaurado → exit 0. `--fail-under-file-lines` no emite mensaje explícito (a diferencia de vitest): la señal es el exit code y la tabla del reporte; documentado en el README.*
+- [x] Cero cambios de código del servidor y cero cambios de comportamiento del producto: solo toolchain de medición y config del crate. El gate del backend (`cargo build`/`cargo test` en la carpeta, fuera de los gates de `pnpm -r`) se extiende con el comando de coverage documentado; los 56 tests de `cargo test` siguen en verde sin cambiar los mensajes. *Cero cambios en `backend/src/` y `Cargo.toml`; `cargo build` exit 0 y `cargo test` 56/56 (27 lib + 20 conformidad + 9 auth) con los mensajes intactos; cero cambios TS (los gates del monorepo quedan intactos por construcción).*
+- [x] `backend/README.md` documenta el comando de coverage, su prerequisite y el umbral vigente. *Sección "Comandos" (comando, prerequisite de máquina, piso 62 con su medición, regla del ratchet, evidencia de mutación y cobertura por módulo) y orden del gate extendido en la intro: build → test → coverage.*
 
 *Traza: medición de cobertura del 30 dic 2026 (pedido del autor); cadena HU-105→HU-109 (el backend y su seam, ya entregados dic 28 2026); convención de README por carpeta y cero comentarios en el código.*
+
+> Estado (dic 30 2026): **entregada** — toolchain instalado como prerequisito de
+> máquina (`rustup component add llvm-tools` + `cargo install cargo-llvm-cov`,
+> versión 0.9.4 ≥ 0.8.6 que trae el flag nativo `--fail-under-file-lines`); cero
+> dep del crate y cero cambios en `Cargo.toml`/`src/`. Gate de coverage:
+> `cargo llvm-cov --fail-under-file-lines 62 --ignore-filename-regex 'main\.rs'`
+> en `backend/`, con los 56 tests y la DB de desarrollo encendida (sin DB falla
+> con el mensaje de ayuda del `.env`, sin verde silencioso). Medición
+> autoritativa (dic 2026): `errores.rs` 62.50% (marca el piso), `almacenamiento.rs`
+> 100%, `lib.rs` 100%, `identidad.rs` 97.30%, `adapters/postgres.rs` 94.64%,
+> `modelos.rs` 94.69%, `registro.rs` 89.83%, `api.rs` 75.90% y TOTAL 88.80% con
+> `main.rs` excluido del reporte (0% en la medición sin el flag: el flag de
+> exclusión no es inocuo sino necesario; decisión del autor — el pegamento de
+> arranque no lo ejercitan los tests). El piso del ratchet es **62** (mínimo
+> redondeado hacia abajo) y solo se sube cuando suban los tests, nunca al revés.
+> Gate del umbral verificado por mutación con evidencia rojo/verde y restauración:
+> `#[ignore]` sobre `condicion_14` (el único test que ejerce el camino 500 de
+> sqlx) → `errores.rs` 43.75% < 62 → exit 1; restaurado → exit 0 (el flag no
+> emite mensaje explícito: la señal es el exit code y la tabla del reporte). AC4:
+> `cargo build` exit 0 y `cargo test` **56/56** (27 lib + 20 conformidad + 9 auth)
+> sin cambios de mensajes; cero cambios TS y cero cambios de comportamiento del
+> producto. Documentado en `backend/README.md` (comando, prerequisite, umbral,
+> ratchet y orden del gate extendido: build → test → coverage). No entra a ningún
+> gate automático hasta HU-89: es un comando que el autor corre en la carpeta como
+> parte del gate propio del backend (fuera de los gates de `pnpm -r`), espejo de
+> cómo HU-110 dejó la coverage de la web sin entrar a ningún gate.
 
 ### HU-112 · Cobertura de unit tests del adapter de auth Supabase (S · enabler · Sprint 3 · máxima prioridad)
 
@@ -2489,13 +2515,48 @@ HU es la mitad auth del split de la HU-112 original por INVEST (la otra mitad es
 el adapter cliente del backend).
 
 **Criterios de aceptación**
-- [ ] Tests nuevos para los huecos de `packages/auth/src/adaptador-supabase.ts`: los métodos sin cobertura actual (registrar, iniciarSesion, cerrarSesion, obtenerSesionActual, obtenerToken, observarCambios, el refresco de tokens y el error de credenciales faltantes del `.env`). Cada test usa el **cliente falso inyectable** ya existente (cero deps de test nuevas; runner nativo de Node sobre `.ts`).
-- [ ] Los tests cubren los ramos de error mapeados del adapter (errores de Supabase → `MensajeApoyo` sin exponer detalles internos, incluido el estado de proyecto en pausa del free tier) y los ramos de éxito.
-- [ ] Umbral de cobertura mínimo del paquete auth fijado con la cobertura actual (55.97%) y solo subible cuando suban los tests (nunca al revés); el runner de tests del paquete lo reporta con el flag nativo de Node sobre `.ts`.
-- [ ] Cero cambios de código del adapter y cero cambios de comportamiento del producto: solo tests. Los 36 tests del paquete auth siguen en verde.
-- [ ] `packages/auth/README.md` documenta el umbral vigente.
+- [x] Tests nuevos para los huecos de `packages/auth/src/adaptador-supabase.ts`: los métodos sin cobertura actual (registrar, iniciarSesion, cerrarSesion, obtenerSesionActual, obtenerToken, observarCambios, el refresco de tokens y el error de credenciales faltantes del `.env`). Cada test usa el **cliente falso inyectable** ya existente (cero deps de test nuevas; runner nativo de Node sobre `.ts`). *23 condiciones nuevas en `test/adaptador-supabase.test.ts`. Sustitución documentada del «cliente falso inyectable»: el seam `crearCliente` de `OpcionesAuth` se consume en `servicio.ts` **antes** de llegar al adapter, así que inyectar un cliente falso prueba el servicio y omite por completo `crearClienteSupabase`; como la HU prohíbe tocar el adapter para darle un seam, el fake vive a nivel del módulo con `mock.module('@supabase/supabase-js')` (node:test; cero deps de test nuevas; runner nativo sobre `.ts`) y el adapter construye contra él.*
+- [x] Los tests cubren los ramos de error mapeados del adapter (errores de Supabase → `MensajeApoyo` sin exponer detalles internos, incluido el estado de proyecto en pausa del free tier) y los ramos de éxito. *Ramos del adapter en esa cadena: error del proveedor → `descripcionDe` (mensaje + estado, sin detalles internos) en `registrar`/`iniciarSesion`, lanzamiento no-`Error` → `String(error)` (la línea 19 era el hueco), el mapeo HU-94 del login sin sesión (error, no confirmación), fallos de `obtenerSesionActual`/`obtenerToken` → `null`, el catch silencioso de `cerrarSesion` y el rechazo del refresco tragado; más los ramos de éxito de los seis métodos y las dos variantes de opciones de `createClient`. La traducción a `MensajeApoyo` (incluido 503 → proyecto en pausa del free tier) vive en `servicio.ts`/`errores.ts` y ya estaba cubierta por `test/servicio.test.ts` y `test/errores.test.ts` (sin cambios).*
+- [x] Umbral de cobertura mínimo del paquete auth fijado con la cobertura actual (55.97%) y solo subible cuando suban los tests (nunca al revés); el runner de tests del paquete lo reporta con el flag nativo de Node sobre `.ts`. *El piso se fija con la cobertura medida **tras** los tests nuevos, redondeada hacia abajo (regla del plan): 100 — el archivo nuevo cierra el hueco completo y `adaptador-supabase.ts` queda al 100.00% en líneas (ramas y funciones también; el prototipo del plan había medido 93.98% con menos casos). El 55.97% era la medición previa y queda como referencia del hueco, no como piso. Mecanismo: flags nativos de Node dentro del script `test` del paquete (`--experimental-test-module-mocks --experimental-test-coverage --test-coverage-include='src/adaptador-supabase.ts' --test-coverage-lines=100`): el umbral se enforcea en cada corrida de los tests del paquete, así que corre dentro de `pnpm -r test` (paso 2 del orden obligatorio) y si la cobertura del adapter baja del piso ese paso falla y el gate no pasa — distinto de HU-110/HU-111, cuyos comandos de coverage viven fuera del runner rápido y esperan a HU-89. El reporte se acota al hueco y la métrica es solo líneas (mismo alcance que la medición del backlog y el precedente HU-111); ramas y funciones se agregan al umbral después si se quiere subir el ratchet. Caveat documentado en el README: `--experimental-test-module-mocks` es experimental en Node 24.18.0 (verificado funcional); si una versión futura lo retira el runner falla ruidoso, nunca verde silencioso.*
+- [x] Cero cambios de código del adapter y cero cambios de comportamiento del producto: solo tests. Los 36 tests del paquete auth siguen en verde. *Cero cambios en `src/` y cero deps nuevas (verificado por diff: el único archivo de código nuevo es el test; el resto es el script `test`, el README y el backlog). Los 36 tests previos quedan intactos y en verde — el paquete ahora corre **59** (36 + 23) sin rojo, y el total de `pnpm -r test` sube de 168 a 191.*
+- [x] `packages/auth/README.md` documenta el umbral vigente. *Sección «Cobertura de unit tests (HU-112)»: comando, alcance por archivo y métrica, piso 100 con su medición y regla del ratchet, sustitución del seam por `mock.module` y su caveat experimental, y evidencia de mutación. La sección Verificación queda actualizada a las 59 condiciones vigentes (decía 34 y ya estaba desactualizada frente al baseline de 36 tests del paquete).*
 
 *Traza: medición de cobertura del 30 dic 2026 (pedido del autor); HU-07 y HU-08 (la cadena de auth, ya entregada) y HU-94 (el fix del mapeo de respuesta del login, ya aplicado y cubierto); HU-06 (el runner nativo de Node sobre `.ts`).*
+
+> Estado (dic 31 2026): **entregada** — `packages/auth/test/adaptador-supabase.test.ts`
+> con **23 condiciones nuevas** (paquete auth de 36 → **59**; total de `pnpm -r test`
+> de 168 → **191** en verde). Cubre los huecos medidos del adapter: los seis métodos
+> (registrar, iniciarSesion, cerrarSesion, obtenerSesionActual, obtenerToken y
+> observarCambios con su refresco automático), las dos variantes de opciones de
+> `createClient`, el throw de credenciales faltantes y el lanzamiento no-`Error` de la
+> línea 19 (`String(error)`, el único hueco que ni el servicio ni el mapeo puro ejercitan).
+> Sustitución documentada del «cliente falso inyectable» del AC1: el seam `crearCliente`
+> se consume en `servicio.ts` antes de llegar al adapter, así que inyectar un falso
+> prueba el servicio y omite `crearClienteSupabase` por completo; como la HU prohíbe
+> tocar el adapter para darle un seam, el fake vive a nivel de módulo con
+> `mock.module('@supabase/supabase-js')` de node:test y cero deps de test nuevas.
+> Umbral de coverage: flags nativos de Node en el script `test` del paquete
+> (`--experimental-test-coverage --test-coverage-include='src/adaptador-supabase.ts'
+> --test-coverage-lines=100`), scope al archivo del hueco y métrica solo líneas (mismo
+> alcance que la medición del backlog y el precedente HU-111). El piso es **100** porque
+> la cobertura medida tras los tests nuevos es 100.00% en líneas (ramas y funciones
+> también) y el ratchet se fija con la medición redondeada hacia abajo; el 55.97% era
+> la medición previa y queda como referencia del hueco, no como piso. El umbral se
+> enforcea en cada corrida de los tests del paquete y por eso corre dentro del paso 2
+> de `pnpm -r test`. Gate del umbral verificado por mutación con evidencia rojo/verde
+> y restauración: (a) el archivo nuevo fuera → `Error: 55.97% line coverage does not
+> meet threshold of 100%.` → exit 1 (la mutación «piso artificialmente alto sobre la
+> cobertura real» del plan es infeasible con medición al 100 — no existe piso válido de
+> Node mayor que 100 — y se adapta con el precedente HU-110: quitar los tests deja la
+> cobertura real por debajo del piso); (b) quitar el test del lanzamiento no-`Error` →
+> `Error: 97.76% line coverage does not meet threshold of 100%.` (líneas 19 y 75-76, el
+> catch de `iniciarSesion`, sin cobertura) → exit 1; ambos restaurados → exit 0 y 59/59.
+> Caveat documentado en el README: `--experimental-test-module-mocks` es experimental en
+> Node 24.18.0 (verificado funcional); si una versión futura lo retira el runner falla
+> ruidoso, nunca verde silencioso. AC4: cero cambios en `src/` y cero deps nuevas — el
+> único archivo de código nuevo es el test; los 36 tests previos quedan intactos y en
+> verde. Documentado en `packages/auth/README.md` (sección «Cobertura de unit tests
+> (HU-112)» y la sección Verificación actualizada a las 59 condiciones vigentes).
 
 ### HU-113 · Cobertura de unit tests del adapter cliente HTTP del backend (S · enabler · Sprint 3 · máxima prioridad)
 
@@ -2511,13 +2572,49 @@ cobertura del adapter. Esta HU es la mitad backend del split de la HU-112 origin
 INVEST (la otra mitad es HU-112, el adapter de auth Supabase).
 
 **Criterios de aceptación**
-- [ ] Tests nuevos para los huecos de `packages/storage/adapters/backend/src/backend.ts`: los ramos de error del transporte de requests HTTP que hoy no se ejercitan con el **seam de transporte inyectable** ya existente (cero deps de test nuevas; runner nativo de Node sobre `.ts`) y los ramos de éxito de los métodos sin cobertura actual.
-- [ ] Los tests cubren el mapeo de errores HTTP del adapter a texto de apoyo (verbatim solo con `/entero/` y `/check constraint/i`) y los ramos de éxito del push/pull del ciclo de sync de HU-108.
-- [ ] Umbral de cobertura mínimo del paquete fijado con la cobertura actual (82.18%) y solo subible cuando suban los tests (nunca al revés); el runner de tests del paquete lo reporta con el flag nativo de Node sobre `.ts`.
-- [ ] Cero cambios de código del adapter y cero cambios de comportamiento del producto: solo tests. Los 11 tests del paquete adapter siguen en verde.
-- [ ] El README del adapter documenta el umbral vigente.
+- [x] Tests nuevos para los huecos de `packages/storage/adapters/backend/src/backend.ts`: los ramos de error del transporte de requests HTTP que hoy no se ejercitan con el **seam de transporte inyectable** ya existente (cero deps de test nuevas; runner nativo de Node sobre `.ts`) y los ramos de éxito de los métodos sin cobertura actual. *15 condiciones nuevas en dos archivos nuevos: `test/backend-lecturas.test.ts` (4, sobre el seam falso `crearTransporteFalso`: rutas y queries de recurrente/categorías/subcategorías, mapeo de campos y ramos de error) y `test/backend-transporte.test.ts` (11, sobre el transporte real interceptado con `mock.method(globalThis, 'fetch', …)` — API estable de node:test, sin flags experimentales — y un adapter construido sin `transport`): URL y query codificado, query vacío sin `?`, Content-Type, `body: undefined` en GET/DELETE, header Authorization presente/ausente, parseo de JSON, 204 sin cuerpo, cuerpo no-objeto/vacío, verbatim sobre el transporte real, fetch que rechaza, push/pull con `desde`, push de lote vacío y `ultimoCambioEn`. Sustitución documentada de la literalidad del AC1: el seam inyectable por definición no puede ejercitar `transporteDeFetch`/`cadenaDeQuery` (el seam lo sustituye), así que esas líneas — el hueco medido las incluye (236-241 y 243-273) — se cubren con el mock de `fetch`; documentado en el README del adapter.*
+- [x] Los tests cubren el mapeo de errores HTTP del adapter a texto de apoyo (verbatim solo con `/entero/` y `/check constraint/i`) y los ramos de éxito del push/pull del ciclo de sync de HU-108. *Verbatim solo para los dos patrones del adapter (test 21 sobre el transporte real: mensaje de entero seguro y violation de check constraint → verbatim; el resto de los 400 → texto de apoyo); los demás errores HTTP → textos de apoyo de familia (`textoGuardar`/`textoEliminar`, etc.) y cualquier fallo del transporte (incluido un fetch que rechaza) → `TEXTO_SIN_CONEXION`, no el texto de familia (tests de error del seam y test 22). Ramos de éxito del ciclo de sync de HU-108: push del lote mapeado con traducción del resultado del servidor y pull enviando `desde` (tests 23-24), push de lote vacío → `[]` sin enviar ninguna solicitud (test 25) y `ultimoCambioEn` numérico/null sobre el transporte real (test 26).*
+- [x] Umbral de cobertura mínimo del paquete fijado con la cobertura actual (82.18%) y solo subible cuando suban los tests (nunca al revés); el runner de tests del paquete lo reporta con el flag nativo de Node sobre `.ts`. *El piso se fija con la cobertura medida **tras** los tests nuevos, redondeada hacia abajo (regla del plan): **100** — `src/backend.ts` queda al 100.00% en líneas tras los 15 tests (ramas 92.17%, funciones 100%) y el ratchet se fija con esa medición. El 82.18% era la medición previa y queda como referencia del hueco, no como piso (sustituye la lectura literal del AC3, que dejaría ~18 puntos de headroom sobre el ~100% real y no lockearía el cierre del hueco — decisión 4 del plan). Mecanismo: flags nativos de Node dentro del script `test` del paquete (`--experimental-test-coverage --test-coverage-include='src/backend.ts' --test-coverage-lines=100`): el umbral se enforcea en cada corrida de los tests del paquete, así que corre dentro de `pnpm -r test` (paso 2 del orden obligatorio) y si la cobertura baja del piso ese paso falla y el gate no pasa. Distinto de HU-112 el script **no** lleva `--experimental-test-module-mocks`: `mock.method` es API estable y no requiere flag. El reporte se acota al archivo del hueco y la métrica es solo líneas (mismo alcance que la medición del backlog y el precedente HU-112); ramas y funciones se agregan al umbral después si se quiere subir el ratchet. Como el piso es 100, toda línea nueva de `backend.ts` exige su test para que el runner quede verde.*
+- [x] Cero cambios de código del adapter y cero cambios de comportamiento del producto: solo tests. Los 11 tests del paquete adapter siguen en verde. *Cero cambios en `src/` (`backend.ts`, `seam.ts`, `fake-transport.ts` e `index.ts` intactos — verificado por diff) y cero deps nuevas (runtime y test): los únicos archivos nuevos son los dos tests; el resto es el script `test`, el README y el backlog. Los 11 tests previos de `backend.test.ts` quedan intactos y en verde — el paquete ahora corre **26** (11 + 15) sin rojo, y el total de `pnpm -r test` sube de 191 a **206** (el 191 ya incluye los 23 de HU-112 del autor).*
+- [x] El README del adapter documenta el umbral vigente. *Sección «Cobertura de unit tests (HU-113)»: comando del runner con los flags, alcance por archivo y métrica, piso 100 con su medición y regla del ratchet, por qué `mock.method` y no solo el seam (la tensión con la literalidad del AC1) y evidencia de mutación. La sección «Comandos» queda actualizada a las 26 condiciones vigentes (decía 11).*
 
 *Traza: medición de cobertura del 30 dic 2026 (pedido del autor); HU-108 (el adapter cliente y el ciclo de sync de mobile online opcional, entregada dic 30 2026) y la cadena HU-105→HU-109 (el backend al que habla el adapter); HU-06 (el runner nativo de Node sobre `.ts`).*
+
+> Estado (dic 31 2026): **entregada** — `test/backend-lecturas.test.ts` (4 condiciones
+> sobre el seam falso) y `test/backend-transporte.test.ts` (11 sobre el transporte real
+> interceptado con `mock.method` de `globalThis.fetch`); el paquete pasa de 11 a **26** y el
+> total de `pnpm -r test` de 191 a **206** en verde (el 191 ya incluye los 23 de HU-112 del
+> autor). Cubre los huecos medidos: los ramos de error del transporte real de requests, el
+> mapeo a texto de apoyo (verbatim solo con `/entero/` y `/check constraint/i`; el resto →
+> textos de familia y el fallo de transporte → `TEXTO_SIN_CONEXION`) y los ramos de éxito del
+> push/pull del ciclo de sync de HU-108 (lote vacío sin solicitud y `ultimoCambioEn`
+> numérico/null incluidos). Sustitución documentada de la literalidad del AC1: el seam
+> inyectable por definición no puede ejercitar `transporteDeFetch`/`cadenaDeQuery` — el seam
+> lo sustituye — y el hueco medido incluye esas líneas, así que se cubren con el mock de
+> `fetch` sobre un adapter construido sin `transport` (documentado en el README del adapter).
+> Umbral de coverage: flags nativos de Node en el script `test` del paquete
+> (`--experimental-test-coverage --test-coverage-include='src/backend.ts'
+> --test-coverage-lines=100`), scope al archivo del hueco y métrica solo líneas (mismo
+> alcance que la medición del backlog y el precedente HU-112); distinto de HU-112 el script
+> no lleva `--experimental-test-module-mocks` (`mock.method` es API estable). El piso es
+> **100** porque la cobertura medida tras los tests nuevos es 100.00% en líneas (ramas
+> 92.17%, funciones 100%) y el ratchet se fija con la medición redondeada hacia abajo; el
+> 82.18% era la medición previa y queda como referencia del hueco, no como piso. El umbral se
+> enforcea en cada corrida de los tests del paquete y por eso corre dentro del paso 2 de
+> `pnpm -r test`. Gate del umbral verificado por mutación con evidencia rojo/verde y
+> restauración: la mutación «piso artificialmente alto sobre la cobertura real» del plan es
+> infeasible con medición al 100 — Node v24.18.0 rechaza pisos mayores que 100 en el parseo
+> (`--test-coverage-lines=101` → `RangeError ... must be >= 0 && <= 100`, exit 1) y entre el
+> piso 100 y el 100.00% medido no hay headroom — y se adapta con el precedente HU-110/HU-112
+> (mismo caveat que el backlog ya registró para HU-112): (a) el archivo nuevo
+> `backend-transporte.test.ts` fuera → `Error: 91.31% line coverage does not meet threshold
+> of 100%.` → exit 1; (b) quitar solo el test 20 (cuerpo no-objeto/vacío de `mensajeDelCuerpo`,
+> líneas 26-28) → `Error: 99.11% line coverage does not meet threshold of 100%.` → exit 1;
+> ambos restaurados → exit 0 con 26/26 y el reporte al 100%. AC4: cero cambios en `src/` y
+> cero deps nuevas — el único archivo de código nuevo son los tests; los 11 tests previos
+> quedan intactos y en verde. Documentado en
+> `packages/storage/adapters/backend/README.md` (sección «Cobertura de unit tests (HU-113)»
+> y la sección «Comandos» actualizada a las 26 condiciones vigentes).
 
 ---
 
@@ -2556,7 +2653,7 @@ INVEST (la otra mitad es HU-112, el adapter de auth Supabase).
 | No existía HU para "Olvidé contraseña" (Supabase `resetPasswordForEmail` sin cablear) | HU-98 (⏳ futuro). `correoYaRegistrado` hoy promete "recupera tu contraseña desde la app"; la promesa se vuelve cierta con HU-98 |
 | Decisión del autor (dic 2026): la web de cuentas era en memoria (transicional) y el camino online se rediseñó — backend tonto en Rust con API HTTP como defecto (las apps hablan con el API y no tocan la DB; los adapters de driver `mongo`/`mssql` quedan diferidos como conexión directa self-hosted futura con sus caveats) | HU-101 (persistencia de la web, entregada dic 2026 con la decisión C del autor: el adapter `postgres` + el relay delgado `services/relay/` fueron el camino online en su momento) + el split del backend Rust en HU-105 y HU-109 a HU-108 (Sprint 3 con máxima prioridad por pedido del autor): HU-105 (backend tonto sin auth, entregada), HU-109 (seam de adapter de DB en Rust + selección por config propio del backend, al frente de la cadena por pedido del autor dic 27 2026, entregada), HU-106 (auth Supabase, entregada), HU-107 (corte de la web y jubilación del relay, entregada dic 28 2026) y HU-108 (mobile online opcional, cierra la AC6 de HU-101, entregada dic 30 2026). La UI de cuentas de la web ya persiste vía el backend Rust y su README lo documenta |
 | Pedido del autor (dic 2026): expandir el E2E de web con los flujos de É1 sin cobertura (ingresos, corrección de gastos, comercio, cuentas, categorías, monedas y tasa) y el flujo de auth contra el stack local | HU-104 (Sprint 2). Al entregarse verificaba el comportamiento de la UI en memoria; desde la persistencia de HU-101 (dic 2026; desde HU-107, entregada dic 28 2026, el camino es el backend Rust) los specs corren contra la DB real del harness (el `globalSetup` levanta Postgres, el backend y el stack local de Supabase de forma idempotente), y la verificación del saldo contra la persistencia real es HU-102 (desbloqueada con la persistencia). El banner offline queda fuera de alcance (Modo Pareja es futuro) |
-| Pedido del autor (dic 30 2026): tras medir la cobertura de unit tests por paquete, cerrar los puntos débiles con enablers medibles y con umbral que falle el gate | HU-110 (cobertura de la web con `@vitest/coverage-v8` 5.1.2 + umbral por archivo), HU-111 (cobertura del backend Rust con `cargo-llvm-cov` + umbral por módulo), HU-112 (cobertura del adapter de auth Supabase, 55.97% → umbral; traza a HU-07/HU-08 y HU-94) y HU-113 (cobertura del adapter cliente HTTP del backend, 82.18% → umbral; traza a HU-108) — enablers del Sprint 3 con máxima prioridad que se ejecutan primero; cero cambios de comportamiento del producto y los umbrales se fijan con la cobertura medida (solo se suben) |
+| Pedido del autor (dic 30 2026): tras medir la cobertura de unit tests por paquete, cerrar los puntos débiles con enablers medibles y con umbral que falle el gate | HU-110 (cobertura de la web con `@vitest/coverage-v8` 5.1.2 + umbral por archivo), HU-111 (cobertura del backend Rust con `cargo-llvm-cov` + umbral por módulo), HU-112 (cobertura del adapter de auth Supabase, 55.97% → umbral; traza a HU-07/HU-08 y HU-94) y HU-113 (cobertura del adapter cliente HTTP del backend, 82.18% → umbral; traza a HU-108; ✅ entregada dic 31 2026 con piso 100 medido tras los 15 tests nuevos y gate verificado por mutación) — enablers del Sprint 3 con máxima prioridad que se ejecutan primero; cero cambios de comportamiento del producto y los umbrales se fijan con la cobertura medida (solo se suben) |
 
 ### Reglas ⚠️ → criterios de aceptación
 

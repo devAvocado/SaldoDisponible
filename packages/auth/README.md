@@ -36,6 +36,13 @@ introduce esos términos).
 - `test/adaptador-mapeo.test.ts` — `mapearRespuestaAuth`: el login sin sesión
   devuelve error (no confirmación), el registro conserva la confirmación, el
   error del proveedor tiene prioridad y se propaga con su estado.
+- `test/adaptador-supabase.test.ts` — el adapter Supabase con un fake de
+  supabase-js interceptado vía `mock.module` (node:test): las dos variantes de
+  opciones de `createClient` (con y sin `almacenamientoSesion`), el error de
+  credenciales faltantes de forma directa y los ramos de éxito y error de
+  `registrar`/`iniciarSesion`/`cerrarSesion`/`obtenerSesionActual`/
+  `obtenerToken`/`observarCambios` y el refresco automático, incluido el mapeo
+  HU-94 del login sin sesión y el lanzamiento no-`Error`.
 - `test/frontera.test.ts` — la frontera del dominio: ningún archivo de
   `packages/domain/src` ni dependencia menciona identidad ni auth.
 
@@ -156,10 +163,45 @@ DB propia o una DB online con `user_id = NULL`). No estar logueado no cambia nin
 cálculo ni regla ⚠️ del dominio; solo cambia qué zonas pueden sincronizar. Las apps
 montan la UI de auth como capa adicional sobre el flujo principal.
 
+## Cobertura de unit tests (HU-112)
+
+El runner del paquete mide y enforcea la cobertura de `src/adaptador-supabase.ts`
+en cada corrida, con flags nativos de Node dentro del script `test`:
+
+```bash
+node --test --experimental-test-module-mocks --experimental-test-coverage \
+  --test-coverage-include='src/adaptador-supabase.ts' --test-coverage-lines=100 \
+  test/*.test.ts
+```
+
+- **Alcance:** el reporte se acota al hueco (`src/adaptador-supabase.ts`, que era
+  55.97% líneas antes de HU-112); métrica solo de líneas, igual que la medición del
+  backlog y el precedente HU-111. Las ramas y funciones se agregan al umbral
+  después si se quiere subir el ratchet.
+- **Piso vigente: 100** de líneas. La cobertura medida tras los 23 tests nuevos de
+  `test/adaptador-supabase.test.ts` es 100.00% (el archivo cierra el hueco
+  completo: líneas, ramas y funciones) y el piso se fija con esa medición
+  redondeada hacia abajo. Regla del ratchet: el piso solo se sube cuando suban los
+  tests, nunca al revés; el runner falla (exit 1) si la cobertura baja del piso.
+- **Por qué `mock.module` y no el seam `crearCliente`:** el seam inyectable de
+  `OpcionesAuth` se consume en `servicio.ts` **antes** de llegar al adapter, así
+  que inyectar un cliente falso prueba el servicio y omite por completo
+  `crearClienteSupabase`. Como la HU prohíbe tocar el adapter para darle un seam,
+  el fake vive a nivel del módulo supabase-js: `mock.module('@supabase/supabase-js')`
+  intercepta el import y el adapter construye contra el fake. El flag
+  `--experimental-test-module-mocks` es experimental en Node 24.18.0 (verificado
+  funcional); si una versión futura lo cambia o retira, el runner falla con
+  mensaje claro y ruidoso — nunca verde silencioso.
+- **Verificación por mutación (dic 31 2026, evidencia rojo/verde y restauración):**
+  sin el archivo nuevo la cobertura real es 55.97% < 100 → exit 1
+  (`55.97% line coverage does not meet threshold of 100%`); quitar un solo test del
+  archivo nuevo deja 97.76% < 100 (líneas 19 y 75-76 sin cobertura) → exit 1;
+  restaurado → exit 0 con 59/59 y el reporte al 100%.
+
 ## Verificación
 
 ```bash
-pnpm --filter @saldo-disponible/auth test   # 34 condiciones, sin red
+pnpm --filter @saldo-disponible/auth test   # 59 condiciones, sin red; mide y enforcea el piso de cobertura de adaptador-supabase.ts (100% líneas)
 pnpm --filter @saldo-disponible/auth build  # tsc a dist/
 ```
 

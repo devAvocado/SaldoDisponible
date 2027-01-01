@@ -15,8 +15,8 @@ mismo dinero".
 Desde HU-107 (entregada) es el camino online de las apps en su puerto propio
 (`BACKEND_PORT`, defecto **3002**); el relay (`services/relay/`, puerto 3001)
 ya jubiló y se eliminó outright. El backend es Rust standalone: **fuera de los
-workspaces pnpm y de los gates de `pnpm -r`** (su verificación es `cargo build`
-y `cargo test` en esta carpeta).
+workspaces pnpm y de los gates de `pnpm -r`** (su verificación es `cargo build`,
+`cargo test` y el gate de coverage de `cargo llvm-cov` en esta carpeta).
 
 ## Qué contiene
 
@@ -171,6 +171,25 @@ hay escrituras parciales (verificado por `tests/auth.rs`).
 - Solo los unitarios puros (sin DB): `cargo test --lib` — 27 condiciones.
 - Ejecutar: `cargo run` (lee el `.env` y `backend.config.json` desde la
   carpeta; `BACKEND_PORT` defecto 3002).
+- Coverage (HU-111, requiere la DB de desarrollo, ver abajo): `cargo llvm-cov
+  --fail-under-file-lines 62 --ignore-filename-regex 'main\.rs'`. Prerequisito
+  de máquina (una vez, en la máquina del autor): `rustup component add
+  llvm-tools` y `cargo install cargo-llvm-cov` (≥ 0.8.6 por el flag
+  `--fail-under-file-lines`; instalada la 0.9.4) — **no es dep del crate**
+  (cero cambios en `Cargo.toml`). Umbral vigente: **62% de líneas por módulo**,
+  el mínimo medido entre los módulos del lib redondeado hacia abajo
+  (`errores.rs` 62.50%, medido dic 2026 con los 56 tests y la DB encendida);
+  `main.rs` queda excluido del gate por decisión del autor (pegamento de
+  arranque que los tests no ejercitan). El comando sale con exit 1 si algún
+  módulo queda bajo el umbral — sin mensaje explícito: la señal es el exit
+  code y la tabla del reporte, donde el archivo por debajo queda visible
+  (verificado por mutación con evidencia rojo/verde y restauración: ignorar
+  `condicion_14`, el único test que ejerce el camino 500 de sqlx →
+  `errores.rs` en 43.75% < 62 → exit 1; restaurado → exit 0). Regla del
+  ratchet: el umbral solo se sube cuando suban los tests, nunca al revés.
+  Cobertura por módulo (dic 2026): `almacenamiento.rs` 100%, `lib.rs` 100%,
+  `identidad.rs` 97.30%, `adapters/postgres.rs` 94.64%, `modelos.rs` 94.69%,
+  `registro.rs` 89.83%, `api.rs` 75.90%, `errores.rs` 62.50%.
 
 ## DB de desarrollo
 
